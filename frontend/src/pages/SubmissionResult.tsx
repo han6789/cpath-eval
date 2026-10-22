@@ -1,13 +1,39 @@
 import { Link } from "react-router-dom";
 import { CheckCircle2, Clock, LockKeyhole } from "lucide-react";
-import { statusLabel } from "../api";
+import { api, statusLabel } from "../api";
+import { useState } from "react";
+import CourseSources from "../CourseSources";
 import { Badge, Empty, ErrorBox } from "../components";
-import type { Submission } from "../types";
+import type { CourseRetrieval, Submission } from "../types";
 export default function SubmissionResult({
   submission: s,
 }: {
   submission: Submission;
 }) {
+  const [materials, setMaterials] = useState<{
+    id: string;
+    pending: boolean;
+    data?: CourseRetrieval;
+    error?: Error;
+  }>();
+  const currentMaterials = materials?.id === s.id ? materials : undefined;
+  async function findMaterials() {
+    const id = s.id;
+    setMaterials({ id, pending: true });
+    try {
+      setMaterials({
+        id,
+        pending: false,
+        data: await api<CourseRetrieval>(`/submissions/${id}/materials`),
+      });
+    } catch (e) {
+      setMaterials({
+        id,
+        pending: false,
+        error: e instanceof Error ? e : new Error("资料检索失败"),
+      });
+    }
+  }
   return (
     <div className="submission-result">
       <div
@@ -117,6 +143,17 @@ export default function SubmissionResult({
         </>
       )}
       <div className="flex-row">
+        {!["queued", "judging", "service_error"].includes(s.status) && (
+          <button
+            className="secondary"
+            disabled={currentMaterials?.pending}
+            onClick={() => void findMaterials()}
+          >
+            {currentMaterials?.pending
+              ? "正在检索课程资料…"
+              : "查找本题课程资料"}
+          </button>
+        )}
         <Link className="text-link" to="/path">
           查看更新后的路径
         </Link>
@@ -124,6 +161,10 @@ export default function SubmissionResult({
           获取分级提示
         </Link>
       </div>
+      {currentMaterials?.error && <ErrorBox error={currentMaterials.error} />}
+      {currentMaterials?.data && (
+        <CourseSources retrieval={currentMaterials.data} />
+      )}
     </div>
   );
 }

@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
+    embedding_base_url: str = "https://api.siliconflow.cn/v1"
+    embedding_api_key: str = ""
+    embedding_model: str = "BAAI/bge-m3"
+    rag_min_similarity: float = Field(default=0.45, ge=0, le=1)
     allow_demo_accounts: bool = False
     demo_password: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

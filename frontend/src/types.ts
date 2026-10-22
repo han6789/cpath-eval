@@ -31,6 +31,8 @@ export type TutorFeedback = {
     action: "review_resource" | "retry_problem" | "request_replan";
     target_id: string;
   }[];
+  course_answer_status?: "used" | "insufficient" | "not_requested";
+  course_citations?: { chunk_id: string; quote: string }[];
 };
 export type TutorReply = {
   session_id: string;
@@ -51,8 +53,42 @@ export type TutorReply = {
     validated_output: TutorFeedback | null;
     model_error: { code: string; issue_types?: string[] } | null;
     warning: string | null;
+    course_materials?: CourseRetrieval;
+    course_citations?: CourseSource[];
   };
   warning: string | null;
+};
+export type CourseSource = {
+  chunk_id: string;
+  document_id: string;
+  document_name: string;
+  course_id: string;
+  page: number | null;
+  chapter: string;
+  locator: string;
+  excerpt: string;
+  similarity: number;
+  document_revision: string;
+  quote?: string;
+};
+export type CourseRetrieval = {
+  version: "course-retrieval.v1";
+  status: "available" | "insufficient" | "unavailable";
+  message: string;
+  sources: CourseSource[];
+  resource_gaps: { knowledge_id: string; kind: string; message: string }[];
+};
+export type CourseDocument = {
+  id: string;
+  course_id: string;
+  filename: string;
+  status: string;
+  published: boolean;
+  knowledge_ids: string[];
+  chunk_count: number;
+  error: string;
+  warnings: string[];
+  embedding_space: string;
 };
 export type Knowledge = {
   id: string;

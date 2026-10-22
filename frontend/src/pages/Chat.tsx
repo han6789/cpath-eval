@@ -13,11 +13,12 @@ import {
 } from "../components";
 import { TUTOR_CONTEXT_VERSION } from "../types";
 import type { Problem, User, TutorRequest, TutorReply } from "../types";
+import CourseSources from "../CourseSources";
 type Message = {
   role: string;
   content: string;
   mode: string;
-  evidence?: Record<string, unknown>;
+  evidence?: Partial<TutorReply["evidence"]>;
 };
 type Session = { id: string; problem_id: string | null; created_at: string };
 export default function Chat() {
@@ -76,7 +77,7 @@ export default function Chat() {
       <PageTitle
         eyebrow="THINK TOGETHER, LEARN INDEPENDENTLY"
         title="AI 学伴"
-        description="先给方向，再给知识，最后给详细解释。提示依据来自课程图谱和你的评测记录。"
+        description="结合课程资料、当前代码和评测证据给出分级提示，并展示可核对的课程来源。"
       />
       <div className="chat-layout">
         <Panel title="学习对话" className="chat-sidebar">
@@ -164,6 +165,12 @@ export default function Chat() {
                           : "规则反馈"}
                     </Badge>
                     <p>{m.content}</p>
+                    {m.role === "assistant" && (
+                      <CourseSources
+                        retrieval={m.evidence?.course_materials}
+                        citations={m.evidence?.course_citations}
+                      />
+                    )}
                     {m.role === "assistant" && m.evidence && (
                       <details>
                         <summary>本条提示参考的证据</summary>

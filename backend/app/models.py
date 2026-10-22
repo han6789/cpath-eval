@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -52,6 +53,34 @@ class Course(Record, Base):
     __tablename__ = "courses"
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)
+
+
+class CourseDocument(Record, Base):
+    __tablename__ = "course_documents"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    filename: Mapped[str] = mapped_column(String(255))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    original: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    status: Mapped[str] = mapped_column(String(20), default="parsed")
+    published: Mapped[bool] = mapped_column(Boolean, default=False)
+    knowledge_ids: Mapped[list] = mapped_column(JSON, default=list)
+    embedding_space: Mapped[str] = mapped_column(String(500), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    warnings: Mapped[list] = mapped_column(JSON, default=list)
+    __table_args__ = (UniqueConstraint("course_id", "content_hash"),)
+
+
+class DocumentChunk(Record, Base):
+    __tablename__ = "document_chunks"
+    document_id: Mapped[str] = mapped_column(ForeignKey("course_documents.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    chapter: Mapped[str] = mapped_column(String(200), default="")
+    locator: Mapped[str] = mapped_column(String(120))
+    content: Mapped[str] = mapped_column(Text)
+    vector: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    __table_args__ = (UniqueConstraint("document_id", "position"),)
 
 
 class Classroom(Record, Base):

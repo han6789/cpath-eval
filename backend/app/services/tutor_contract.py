@@ -23,6 +23,7 @@ from app.models import (
     TestResult,
 )
 from .learning import states
+from .materials import Retrieval
 
 
 class Contract(BaseModel):
@@ -124,6 +125,7 @@ class TutorContext(Contract):
     hint_level: int
     history: list[Turn]
     limitations: list[str]
+    course_materials: Retrieval | None = None
 
     def revision(self):
         # Dialogue is not a learner-state revision; never cache state across turns.
@@ -156,12 +158,21 @@ class Suggestion(Contract):
     )
 
 
+class CourseCitation(Contract):
+    chunk_id: str
+    quote: str = Field(
+        min_length=8, max_length=400, description="Exact continuous quotation from the retrieved excerpt."
+    )
+
+
 class TutorOutput(Contract):
     version: Literal["tutor-feedback.v1"]
     status: Literal["hypotheses", "insufficient_evidence"]
     hypotheses: list[Hypothesis] = Field(max_length=3)
     feedback: Feedback
     suggested_actions: list[Suggestion] = Field(max_length=3)
+    course_answer_status: Literal["used", "insufficient", "not_requested"] = "not_requested"
+    course_citations: list[CourseCitation] = Field(default_factory=list, max_length=5)
 
     @model_validator(mode="after")
     def coherent_status(self):
@@ -379,7 +390,24 @@ def validate_output(raw: str, context: TutorContext) -> TutorOutput:
     output = TutorOutput.model_validate_json(raw, strict=True)
     if output.feedback.level != context.hint_level:
         raise ContractViolation("hint_policy_mismatch")
-    text = " ".join([output.feedback.text, *[h.statement for h in output.hypotheses]])
+    sources = {s.chunk_id: s for s in context.course_materials.sources} if context.course_materials else {}
+    for citation in output.course_citations:
+        source = sources.get(citation.chunk_id)
+        if not source or citation.quote not in source.excerpt:
+            raise ContractViolation("invalid_course_citation")
+    if output.course_answer_status == "used" and not output.course_citations:
+        raise ContractViolation("course_citation_required")
+    if output.course_citations and output.course_answer_status != "used":
+        raise ContractViolation("course_citation_status_mismatch")
+    if sources and output.course_answer_status == "not_requested":
+        raise ContractViolation("course_evidence_decision_required")
+    text = " ".join(
+        [
+            output.feedback.text,
+            *[h.statement for h in output.hypotheses],
+            *[c.quote for c in output.course_citations],
+        ]
+    )
     if context.hint_level == 1 and re.search(r"```|#include|int\s+main\s*\(", text):
         raise ContractViolation("hint_policy_solution_disclosure")
     known = {k.id for k in context.knowledge}

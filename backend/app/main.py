@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.api.routes import router, ok
 from app.api.teacher import router as teacher_router
 from app.api.project_work import router as project_router
+from app.api.materials import router as materials_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -28,6 +29,7 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(teacher_router)
 app.include_router(project_router)
+app.include_router(materials_router)
 
 
 @app.exception_handler(HTTPException)

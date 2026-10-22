@@ -15,6 +15,7 @@ import type { State } from "../types";
 import ResourceManager from "./teacher/ResourceManager";
 import GraphManager from "./teacher/GraphManager";
 import ProjectReviews from "./teacher/ProjectReviews";
+import CourseMaterials from "./teacher/CourseMaterials";
 type Student = {
   id: string;
   display_name: string;
@@ -90,6 +91,7 @@ export default function Teacher() {
           ["projects", "项目管理"],
           ["graph", "图谱管理"],
           ["reviews", "项目审核"],
+          ["materials", "课程资料"],
         ].map(([id, label]) => (
           <button
             className={tab === id ? "active" : ""}
@@ -277,6 +279,8 @@ export default function Teacher() {
             </>
           )
         )
+      ) : tab === "materials" ? (
+        <CourseMaterials />
       ) : tab === "graph" ? (
         <GraphManager />
       ) : tab === "reviews" ? (

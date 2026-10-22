@@ -8,14 +8,14 @@ Knowledge Graph-Driven Adaptive Programming Assessment System
 
 本版包含中文学生工作台、Monaco 在线练习、Cytoscape 局部图谱、可解释路径、学习报告、多轮学伴，以及教师班级分析、资源管理、CSV 报告和项目作品审核。初始资源是明确标记的通用 C 知识演示数据：**224 个知识点、1,102 条关系、52 个不同项目、22 道练习、71 个测试用例**。不预置学生成绩，不声称抽取自未提供教材，不包含教学实验结果。
 
-当前验收记录见 [实施进度](docs/IMPLEMENTATION_STATUS.md)。本机实际启动并验证的是 **SQLite + SQL 图投影开发模式**；PostgreSQL、Neo4j 和 Compose 已实现配置/适配，尚需运行实例验收。Judge0 CE 已通过正确、错误及编译错误的真实执行。未配置真实 LLM，学伴明确使用规则反馈。
+当前运行记录见 [实施进度](docs/IMPLEMENTATION_STATUS.md)。SQL 是业务与知识图谱权威数据源，本机使用 SQLite，可配置 PostgreSQL；Neo4j 保留为可选图投影，不是课程 RAG 的前置依赖。Judge0、DeepSeek 学伴合同及独立 Embedding 检索已通过真实服务测试。
 
 ## 技术栈与目录
 
 - 前端：React 19、TypeScript、Vite、Tailwind CSS 4、React Router、TanStack Query、Monaco、Cytoscape.js、ECharts、Lucide。
 - 后端：Python 3.11（Miniconda）、FastAPI、Pydantic 2、SQLAlchemy 2、Alembic、Pytest、Ruff。
-- 正式存储：PostgreSQL 16 + Neo4j 5；显式开发存储：SQLite + SQL 图投影。任务队列使用业务数据库，无 Redis。
-- 外部适配：Judge0 HTTP API；可配置 OpenAI 兼容 LLM。未配置或故障均显示真实错误。
+- 业务存储：SQL（本机 SQLite，可选 PostgreSQL）；图节点、先修关系、学习状态、资料分块与向量持久化在 SQL，Neo4j 为可选投影。任务队列使用业务数据库，无 Redis。
+- 外部适配：Judge0 HTTP API、OpenAI 兼容 LLM、独立 Embedding API。未配置或故障均显示真实错误。
 
 ```text
 CPathEval/
@@ -54,7 +54,7 @@ python -m pip install -e './backend[dev]' --no-deps
 cd frontend
 npm ci
 cd ..
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
 **已有 `.env` 时不要覆盖。** 编辑根目录 `.env`，设置至少12位的 `DEMO_PASSWORD`。本次本机已创建 `cpatheval` 环境并初始化本地 `.env`，可直接运行下面的初始化和三个启动脚本。
@@ -69,7 +69,9 @@ JUDGE0_URL=https://ce.judge0.com
 
 `JUDGE0_URL` 留空仍可浏览资源、编写代码、规划路径和获取规则提示；提交会明确返回服务未配置，不会执行本机代码。配置上述公开 CE 地址时，自行提交的代码与用例会发送到该服务，公共排队延迟不由本系统控制；正式使用应改为自托管地址。
 
-初始化数据库与资源（可重复执行，不覆盖已有密码、资源编辑或学习记录）：
+已有项目升级只执行 `cd backend; python -m alembic upgrade head`，不要重新运行 bootstrap 或种子导入。本机已升级到 0003，新增课程资料两张表，原有业务表记录保持不变。
+
+以下初始化命令仅用于全新部署：
 
 ```powershell
 cd backend
@@ -104,7 +106,7 @@ cd ..
 | teacher | 演示班教师 |
 | admin | 管理员 |
 
-**本次本机演示密码：`CPathEval-Local-2026!`**。此值仅用于本机初始化的四个账户；新部署密码以自己设置的 `DEMO_PASSWORD` 为准，仓库不含真实服务密钥。
+**本次本机演示密码：`请使用本机 .env 中的密码`**。此值仅用于本机初始化的四个账户；新部署密码以自己设置的 `DEMO_PASSWORD` 为准，仓库不含真实服务密钥。
 
 密码以随机盐 PBKDF2-SHA256 哈希存储。登录后到“账户与运行信息”修改，所有旧会话立即失效。重新导入 seed 不重置密码；改变 `.env` 中 DEMO_PASSWORD 只影响尚未创建的演示账户。正式部署设置 `ALLOW_DEMO_ACCOUNTS=false` 并使用真实用户/班级管理流程；本版未包含公开注册或学校 SSO。
 
@@ -170,9 +172,34 @@ LLM_MODEL=你选择的模型名
 LLM_API_KEY=你的密钥
 ```
 
-地址需包含服务要求的 `/v1` 前缀，应用追加 `/chat/completions`。重启后端后调用学伴，成功消息标记“模型辅助反馈”。传入最近评测摘要、候选弱知识、课程复习卡、当前题目和最近12条对话，不包含隐藏测试的输入/期望/实际输出。模型故障时明确显示错误并用规则提示；不修改客观分数。未配置时完全使用标明来源的三级规则反馈。
+地址需包含服务要求的 `/v1` 前缀，应用追加 `/chat/completions`。重启后端后调用学伴，成功消息标记“模型辅助反馈”。统一上下文包含当前代码、公开评测、知识状态、SQL先修、有效路径、检索课程片段及最近6条对话，不包含隐藏测试。模型输出受独立 schema、引用与提示层级校验；失败明确标为规则反馈。LLM 不能修改客观分数、掌握度或绕过路径规划器。
 
-本次没有模型服务凭证，真实模型调用**尚未验收**；兼容请求格式和服务异常使用明确的 mock 单元测试。
+## 课程资料 RAG 与学伴
+
+Embedding 独立于 DeepSeek 聊天接口。在根目录 `.env` 配置，密钥不会发送到前端：
+
+```dotenv
+EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1
+EMBEDDING_MODEL=BAAI/bge-m3
+EMBEDDING_API_KEY=你的硅基流动密钥
+RAG_MIN_SIMILARITY=0.45
+```
+
+1. 激活已有 Miniconda 环境后安装新增依赖：`cd backend; python -m pip install -r requirements.lock.txt`，然后运行 `python -m alembic upgrade head`。重启 API，按原命令启动 worker 与前端。
+2. 教师登录 → 教师管理 → 课程资料：选择课程、可选关联知识，导入 PDF/PPTX/TXT/MD。导入后解析并调用 Embedding 建立索引，核对后点击“发布”。索引失败时保留解析结果，可重试；相同文件与当前模型的有效索引会复用。
+3. 所属课程学生在现有 AI 学伴选择题目后提问。系统按问题、当前题目、公开评测和先修知识检索，回答展示可展开的真实来源原文，并支持下载原资料。刷新后可从历史会话回读相同引用。
+4. 代码评测结果页点击“查找本题课程资料”可检索复习依据，并进入原学伴。有效 Judge0 结果仍通过原 worker 更新掌握度与路径；看资料、聊天和模型建议都不增加掌握度。
+
+首版限制：单份 10MB、最多300页/幻灯片与300分块；旧 `.ppt` 需另存为 `.pptx`，扫描 PDF 需先 OCR。PDF 保留页码与可用书签章节，PPTX 保留幻灯片序号/标题，TXT 使用真实行号而不编造页码。缺少适用资料、知识映射或练习时显示资源缺口。低相关性、服务错误、未发布资料及不同向量模型的旧索引不能冒充有效来源。
+
+向量持久化在 SQL，使用归一化向量余弦检索、默认 Top5 和可调相关性门槛，适合当前课程规模；大规模语料的专用向量索引、OCR 与旧 PPT 转换尚未实现。模型/服务地址改变后应重新建立索引，不混用不同向量空间。
+
+可选真实自测（产生外部调用，仅在临时库创建人工测试数据，结束后销毁；不要放入普通测试）：
+
+```powershell
+cd backend
+python -m tools.check_course_rag --live --with-judge
+```
 
 ## 测试与真实验收
 
@@ -210,6 +237,6 @@ npm run e2e
 
 算法是独立、可替换的可解释基线：Beta(1,1)先验，每次不同代码最多2单位证据，同一题最多5份不同版本计入；先修阈值0.6，路径权重为薄弱覆盖.35、准备度.25、目标.20、难度.15、多样性.05，认知负荷为硬限制。详见 [算法设计](docs/ALGORITHM_DESIGN.md)。
 
-当前限制：课程复习卡和先修关系需要教师复核；知识状态和诊断置信度尚未校准；暂不含知识追踪模型比较、教材/PPT抽取管线、文件上传、SSO、用户/班级创建界面、正式教学实验与生产监控。教师作品审核不能冒充自动项目执行。正式部署还需验证 PostgreSQL/Neo4j/自托管 Judge0、HTTPS反代、备份与恢复和服务容量。
+当前限制：课程复习卡和先修关系需要教师复核；知识状态和诊断置信度尚未校准；暂不含知识追踪模型比较、SSO、用户/班级创建界面、正式教学实验与生产监控。教师作品审核不能冒充自动项目执行。正式部署还需验证 PostgreSQL/Neo4j/自托管 Judge0、HTTPS反代、备份与恢复和服务容量。
 
 更多文档：[架构](docs/ARCHITECTURE.md)、[数据模型](docs/DATABASE_SCHEMA.md)、[API](docs/API.md)、[测试计划](docs/TEST_PLAN.md)、[开发计划](PLANS.md)。Gitee 主分支为 master，遵守 AGENTS.md，不进行 force push，不提交 `.env`、密钥或 `.workbuddy/`。
