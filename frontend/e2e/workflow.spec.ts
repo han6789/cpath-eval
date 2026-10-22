@@ -2,8 +2,12 @@ import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-const password = process.env.E2E_PASSWORD || "CPathEval-Local-2026!";
+const password = process.env.E2E_PASSWORD;
 async function login(page: Page, username = "student") {
+  if (!password)
+    throw new Error(
+      "请先设置 E2E_PASSWORD，真实浏览器测试不使用内置账户密码。",
+    );
   await page.goto("/");
   await page.getByLabel("用户名", { exact: true }).fill(username);
   await page.getByLabel("密码", { exact: true }).fill(password);
@@ -74,7 +78,7 @@ test("Monaco -> real Judge0 -> diagnosis -> mastery -> learning path", async ({
   await page.keyboard.insertText(
     '#include <stdio.h>\nint main(void) { int a,b; if(scanf("%d%d", &a, &b)!=2) return 1; printf("%d\\n", a+b); return 0; }\n',
   );
-  await page.getByRole("button", { name: "提交并评测" }).click();
+  await page.getByRole("button", { name: "正式提交" }).click();
   await expect(
     page.getByRole("heading", { name: "全部通过", exact: true }),
   ).toBeVisible({ timeout: 240000 });
@@ -101,7 +105,7 @@ test("Monaco -> real Judge0 -> diagnosis -> mastery -> learning path", async ({
   await page.keyboard.insertText(
     '#include <stdio.h>\nint main(void) { puts("WRONG"); return 0; }\n',
   );
-  await page.getByRole("button", { name: "提交并评测" }).click();
+  await page.getByRole("button", { name: "正式提交" }).click();
   await expect(page.getByRole("heading", { name: "答案未通过" })).toBeVisible({
     timeout: 240000,
   });

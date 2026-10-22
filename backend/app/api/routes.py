@@ -24,11 +24,12 @@ from app.models import (
     User,
 )
 from app.repositories.catalog import node_public, problem_public, project_public, validate_knowledge_ids
-from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, PathInput
+from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, PathInput, RunInput
 from app.security import current_user, hash_password, issue_token, token_hash, verify_password
 from app.services import learning
 from app.services.chat import chat
 from app.services.judging import enqueue, submission_public
+from app.services.execution import get_judge, require_runtime, run_code, runtime_status
 
 router = APIRouter(prefix="/api/v1")
 attempts = defaultdict(deque)
@@ -141,8 +142,33 @@ def project(id: str, user: User = Depends(current_user), db: Session = Depends(g
 
 
 @router.post("/submissions", status_code=201)
-def submit(payload: CodeInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def submit(
+    payload: CodeInput,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    runtime=Depends(runtime_status),
+):
+    require_runtime(runtime)
     return ok(submission_public(db, enqueue(db, user, require(db, Problem, payload.problem_id), payload.code)))
+
+
+@router.get("/judge/runtime")
+def judge_runtime(user: User = Depends(current_user), runtime=Depends(runtime_status)):
+    return ok(runtime)
+
+
+@router.post("/runs")
+def self_test(
+    payload: RunInput,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    runtime=Depends(runtime_status),
+    judge=Depends(get_judge),
+):
+    require_runtime(runtime)
+    # Only caller-provided input is used; never load public/hidden TestCase data.
+    result = run_code(user.id, require(db, Problem, payload.problem_id), payload, judge)
+    return ok({**result, "runtime": runtime})
 
 
 @router.get("/submissions")

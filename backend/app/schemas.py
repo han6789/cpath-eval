@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class LoginInput(BaseModel):
@@ -13,8 +13,14 @@ class PasswordInput(BaseModel):
 
 
 class CodeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     problem_id: str = Field(max_length=80)
     code: str = Field(min_length=1, max_length=30000)
+    language: Literal["c"] = "c"
+
+
+class RunInput(CodeInput):
+    stdin: str = Field(default="", max_length=20000)
 
 
 class PathInput(BaseModel):

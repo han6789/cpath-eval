@@ -102,11 +102,20 @@ def factory(tmp_path, seeded_db):
 
 @pytest.fixture
 def client(factory, monkeypatch):
+    from app.services.execution import runtime_status
+
     def override():
         with factory() as db:
             yield db
 
     app.dependency_overrides[get_db] = override
+    app.dependency_overrides[runtime_status] = lambda: {
+        "status": "ready",
+        "language": "c",
+        "language_id": 50,
+        "compiler": "C (test_mock)",
+        "message": "test_mock",
+    }
     monkeypatch.setattr("app.main.SessionLocal", factory)
     with TestClient(app) as client:
         yield client

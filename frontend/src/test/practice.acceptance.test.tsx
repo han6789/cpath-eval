@@ -45,9 +45,16 @@ it("terminal assessment in Practice invalidates the path and learner queries", a
   vi.mocked(api).mockImplementation(async (url) => {
     if (url === "/problems") return [problem] as never;
     if (url === "/problems/problem-001") return problem as never;
+    if (url === "/judge/runtime")
+      return {
+        status: "ready",
+        language: "c",
+        compiler: "C (test_mock)",
+      } as never;
     if (url === "/submissions/assessment-1")
       return {
         id: "assessment-1",
+        problem_id: "problem-001",
         status: "accepted",
         feedback: { mastery_updated: true },
       } as never;

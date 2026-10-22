@@ -60,10 +60,21 @@ export default function SubmissionResult({
         提交编号 {s.id.slice(0, 12)} ·{" "}
         {new Date(s.created_at).toLocaleString("zh-CN")}
       </p>
+      {s.feedback?.runtime?.compiler && (
+        <p className="fine">实际编译器：{s.feedback.runtime.compiler}</p>
+      )}
       {["queued", "judging"].includes(s.status) && (
         <Empty>
           <Clock className="spin" />
-          正在等待隔离评测服务，结果会自动刷新。请确保评测 worker 已运行。
+          {s.status === "queued"
+            ? "提交已入队，等待评测 worker。"
+            : "Judge0 正在逐个评测测试用例。"}
+          {s.progress && (
+            <p>
+              已完成 {s.progress.completed}/{s.progress.total}{" "}
+              个测试用例，结果会自动刷新。
+            </p>
+          )}
         </Empty>
       )}
       <div className="test-results">

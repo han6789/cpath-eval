@@ -18,6 +18,9 @@ class TestJudge:
         self.calls.append((code, stdin, expected))
         return str(len(self.calls))
 
+    def ensure_c(self):
+        return {"language": "c", "language_id": 50, "compiler": "C (test_mock)"}
+
     def poll(self, token):
         return JudgeResult(
             status=self.status or ("Accepted" if self.passed else "Wrong Answer"),

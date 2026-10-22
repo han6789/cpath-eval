@@ -141,11 +141,13 @@ export type Submission = {
   pass_ratio: number | null;
   judge_mode: string;
   created_at: string;
+  progress?: { completed: number; total: number };
   diagnostics: Diagnostic[];
   feedback: {
     message: string;
     mode: string;
     mastery_updated: boolean;
+    runtime?: JudgeRuntime | null;
     static_signals?: {
       source: string;
       pattern: string;
@@ -169,6 +171,29 @@ export type Submission = {
     stdin?: string;
     expected_output?: string;
   }[];
+};
+export type JudgeRuntime = {
+  status?: "ready" | "mismatch" | "unavailable";
+  language: "c";
+  language_id?: number;
+  compiler?: string;
+  message?: string;
+};
+export type SelfTest = {
+  purpose: "self_test";
+  problem_id: string;
+  status: string;
+  stdout: string;
+  stderr: string;
+  compile_output: string;
+  time: number | null;
+  memory: number | null;
+  token: string;
+  judge_mode: "judge0" | "test_mock";
+  output_truncated: boolean;
+  elapsed_seconds: number;
+  message: string;
+  runtime: JudgeRuntime;
 };
 export type PathItem = {
   id: string;

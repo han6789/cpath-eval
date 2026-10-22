@@ -1,4 +1,5 @@
 import base64
+import re
 import time
 from dataclasses import dataclass
 from typing import Protocol
@@ -8,6 +9,10 @@ from app.config import Settings
 
 
 class JudgeUnavailable(RuntimeError):
+    pass
+
+
+class JudgeLanguageMismatch(JudgeUnavailable):
     pass
 
 
@@ -26,7 +31,8 @@ class JudgeResult:
 class Judge(Protocol):
     mode: str
 
-    def submit(self, code: str, stdin: str, expected: str, time_limit: float, memory_limit: int) -> str: ...
+    def ensure_c(self) -> dict: ...
+    def submit(self, code: str, stdin: str, expected: str | None, time_limit: float, memory_limit: int) -> str: ...
     def poll(self, token: str) -> JudgeResult: ...
 
 
@@ -55,8 +61,26 @@ class Judge0:
             )
             response.raise_for_status()
             return response.json()
+        except httpx.HTTPStatusError as exc:
+            raise JudgeUnavailable(f"Judge0 服务 HTTP {exc.response.status_code}，请检查服务、认证和语言配置") from None
         except (httpx.HTTPError, ValueError) as exc:
             raise JudgeUnavailable(f"Judge0 请求失败 ({type(exc).__name__})，请检查地址、认证和服务健康状态") from exc
+
+    def ensure_c(self):
+        data = self._request("GET", f"/languages/{self.settings.judge0_language_id}")
+        if (
+            not isinstance(data, dict)
+            or data.get("id") != self.settings.judge0_language_id
+            or not isinstance(data.get("name"), str)
+        ):
+            raise JudgeUnavailable("Judge0 返回的语言信息无效，无法确认 C 编译器。")
+        name = data["name"][:100]
+        if not re.match(r"^C(?:\s|\(|$)", name):
+            raise JudgeLanguageMismatch(
+                f"当前题目只支持 C，但 JUDGE0_LANGUAGE_ID={self.settings.judge0_language_id} 对应 {name}。"
+                "请管理员依据当前 Judge0 实例的语言列表配置 C 编译器并重启 API 和 worker。"
+            )
+        return {"language": "c", "language_id": self.settings.judge0_language_id, "compiler": name}
 
     def submit(self, code, stdin, expected, time_limit, memory_limit) -> str:
         data = self._request(
@@ -66,7 +90,8 @@ class Judge0:
                 "source_code": encode(code),
                 "language_id": self.settings.judge0_language_id,
                 "stdin": encode(stdin),
-                "expected_output": encode(expected),
+                # Self-tests have no oracle: null disables output comparison in Judge0.
+                "expected_output": encode(expected) if expected is not None else None,
                 "cpu_time_limit": time_limit,
                 "wall_time_limit": time_limit + 3,
                 "memory_limit": memory_limit,

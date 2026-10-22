@@ -1084,6 +1084,46 @@ main {
   padding: 0 20px 17px;
   font-size: 9px;
 }
+.execution-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.self-test-input,
+.self-test-result,
+.execution-error {
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+}
+.self-test-input label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.self-test-input textarea {
+  width: 100%;
+  min-height: 84px;
+  font-family: Consolas, monospace;
+}
+.execution-wait {
+  display: flex;
+  gap: 10px;
+  padding: 14px 20px;
+  color: var(--teal);
+  background: #f3f8f4;
+}
+.execution-wait p {
+  margin: 5px 0;
+  font-size: 12px;
+}
+.self-test-result pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px;
+  background: #f5f7f3;
+}
 .submission-result {
   padding: 22px;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -21,7 +21,7 @@ import {
   Search,
   Terminal,
 } from "lucide-react";
-import { api, post, statusLabel } from "../api";
+import { api, ApiError, post, statusLabel } from "../api";
 import {
   Badge,
   Empty,
@@ -30,8 +30,15 @@ import {
   PageTitle,
   Panel,
 } from "../components";
-import type { Problem, Submission, User } from "../types";
+import type {
+  JudgeRuntime,
+  Problem,
+  SelfTest,
+  Submission,
+  User,
+} from "../types";
 import SubmissionResult from "./SubmissionResult";
+import { SelfTestResult, Waiting } from "./ExecutionStatus";
 (self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
   getWorker: () => new EditorWorker(),
 };
@@ -45,7 +52,15 @@ export default function Practice() {
   const [search, setSearch] = useState(""),
     [difficulty, setDifficulty] = useState(""),
     [code, setCode] = useState(""),
+    [stdin, setStdin] = useState(""),
     [activeTab, setActiveTab] = useState<"problem" | "result">("problem");
+  const activeProblem = useRef(id);
+  useEffect(() => {
+    activeProblem.current = id;
+    return () => {
+      activeProblem.current = undefined;
+    };
+  }, [id]);
   const me = client.getQueryData<User>(["me"]);
   const list = useQuery({
     queryKey: ["problems"],
@@ -57,35 +72,65 @@ export default function Practice() {
     enabled: !!id,
   });
   const submissionId = params.get("submission");
+  const runtime = useQuery({
+    queryKey: ["judge-runtime"],
+    queryFn: () => api<JudgeRuntime>("/judge/runtime"),
+    enabled: !!id,
+    staleTime: 60000,
+    retry: false,
+  });
   const result = useQuery({
     queryKey: ["submission", submissionId],
     queryFn: () => api<Submission>(`/submissions/${submissionId}`),
     enabled: !!submissionId,
     refetchInterval: (q) =>
-      ["queued", "judging"].includes(q.state.data?.status || "") ? 1200 : false,
+      q.state.error
+        ? false
+        : ["queued", "judging"].includes(q.state.data?.status || "")
+          ? 1200
+          : false,
   });
+  type Request = { problem_id: string; code: string; language: "c" };
+  const refreshRuntimeOnFailure = (error: Error) => {
+    if (error instanceof ApiError && error.status === 503)
+      client.invalidateQueries({ queryKey: ["judge-runtime"] });
+  };
   const submit = useMutation({
-    mutationFn: () =>
-      post<Submission>("/submissions", { problem_id: id, code }),
-    onSuccess: (s) => {
+    mutationFn: (request: Request) => post<Submission>("/submissions", request),
+    retry: false,
+    onError: refreshRuntimeOnFailure,
+    onSuccess: (s, request) => {
+      if (activeProblem.current !== request.problem_id) return;
+      client.setQueryData(["submission", s.id], s);
       setParams({ submission: s.id });
       setActiveTab("result");
       client.invalidateQueries({ queryKey: ["submissions"] });
     },
   });
+  const selfTest = useMutation({
+    mutationFn: (request: Request & { stdin: string }) =>
+      post<SelfTest>("/runs", request),
+    retry: false,
+    onError: refreshRuntimeOnFailure,
+  });
   useEffect(() => {
     if (problem.data) {
       const draft = sessionStorage.getItem(`draft-${me?.id}-${id}`);
       setCode(draft ?? problem.data.starter_code);
+      setStdin("");
       setActiveTab(submissionId ? "result" : "problem");
     }
   }, [problem.data, id, me?.id]);
   useEffect(() => {
-    if (result.data && !["queued", "judging"].includes(result.data.status)) {
+    if (
+      result.data &&
+      result.data.problem_id === id &&
+      !["queued", "judging"].includes(result.data.status)
+    ) {
       for (const key of ["states", "path", "report", "submissions"])
         client.invalidateQueries({ queryKey: [key] });
     }
-  }, [result.data?.status, client]);
+  }, [result.data?.status, result.data?.problem_id, id, client]);
   if (list.isLoading) return <Loading />;
   if (list.error) return <ErrorBox error={list.error} />;
   if (!id) {
@@ -152,9 +197,19 @@ export default function Practice() {
   if (problem.isLoading) return <Loading />;
   if (problem.error) return <ErrorBox error={problem.error} />;
   const p = problem.data!,
-    busy =
-      submit.isPending ||
-      ["queued", "judging"].includes(result.data?.status || "");
+    currentResult = result.data?.problem_id === id ? result.data : undefined,
+    formalPending =
+      (submit.isPending && submit.variables?.problem_id === id) ||
+      ["queued", "judging"].includes(currentResult?.status || ""),
+    runPending = selfTest.isPending && selfTest.variables?.problem_id === id,
+    busy = formalPending || runPending,
+    runtimeReady = runtime.data?.status === "ready" && !runtime.isError,
+    currentRun =
+      selfTest.variables?.problem_id === id ? selfTest.data : undefined,
+    likelyCpp =
+      /#include\s*[<"](?:iostream|vector|bits\/stdc\+\+\.h)|\busing\s+namespace\s+std\b/.test(
+        code,
+      );
   return (
     <>
       <PageTitle
@@ -226,9 +281,20 @@ export default function Practice() {
           ) : result.isLoading ? (
             <Loading />
           ) : result.error ? (
-            <ErrorBox error={result.error} />
+            <div className="submission-result">
+              <ErrorBox error={result.error} />
+              <button
+                className="secondary"
+                disabled={result.isFetching}
+                onClick={() => void result.refetch()}
+              >
+                重新获取评测进度
+              </button>
+            </div>
+          ) : currentResult ? (
+            <SubmissionResult submission={currentResult} />
           ) : result.data ? (
-            <SubmissionResult submission={result.data} />
+            <ErrorBox error="这条评测记录不属于当前题目，请返回对应题目查看。" />
           ) : (
             <Empty>
               <Terminal size={30} />
@@ -242,7 +308,7 @@ export default function Practice() {
               <span className="dot teal" />
               main.c
             </span>
-            <span>C · Judge0</span>
+            <span>{runtime.data?.compiler || "C · Judge0"}</span>
             <button
               aria-label="恢复当前草稿为题目初始代码"
               className="icon-button"
@@ -256,7 +322,8 @@ export default function Practice() {
           </div>
           <Editor
             height="550px"
-            language="c"
+            // Monaco registers the shared C/C++ syntax grammar as "cpp"; execution language remains C.
+            language="cpp"
             theme="vs-light"
             value={code}
             loading={<Loading />}
@@ -275,24 +342,131 @@ export default function Practice() {
               tabSize: 4,
             }}
           />
+          <div className="self-test-input">
+            <label htmlFor="custom-stdin">自定义输入（stdin）</label>
+            <textarea
+              id="custom-stdin"
+              maxLength={20000}
+              rows={4}
+              value={stdin}
+              onChange={(e) => setStdin(e.target.value)}
+              placeholder="输入本次自测需要的数据；留空表示空输入。"
+            />
+            {!!p.samples.length && (
+              <button
+                className="text-link"
+                onClick={() => setStdin(p.samples[0].stdin)}
+              >
+                填入第一个公开样例
+              </button>
+            )}
+          </div>
           <div className="editor-footer">
             <small>
               <Check size={14} />
               草稿保存在当前会话
             </small>
-            <button
-              className="primary"
-              disabled={busy || !code.trim()}
-              onClick={() => submit.mutate()}
-            >
-              <Play size={15} />
-              {busy ? "正在评测…" : "提交并评测"}
-            </button>
+            <div className="execution-actions">
+              <button
+                className="secondary"
+                disabled={busy || !code.trim() || !runtimeReady}
+                onClick={() =>
+                  selfTest.mutate({
+                    problem_id: p.id,
+                    code,
+                    stdin,
+                    language: "c",
+                  })
+                }
+              >
+                <Play size={15} />
+                {runPending ? "正在自测…" : "运行自测"}
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !code.trim() || !runtimeReady}
+                onClick={() =>
+                  submit.mutate({ problem_id: p.id, code, language: "c" })
+                }
+              >
+                <Play size={15} />
+                {formalPending ? "正式评测中…" : "正式提交"}
+              </button>
+            </div>
           </div>
-          {submit.error && <ErrorBox error={submit.error} />}
+          {runtime.isLoading && (
+            <p className="fine editor-note">正在核对 C 编译器配置…</p>
+          )}
+          {(runtime.error || (runtime.data && !runtimeReady)) && (
+            <div className="execution-error">
+              <ErrorBox
+                error={runtime.error || runtime.data?.message || "编译器不可用"}
+              />
+              <button
+                className="text-link"
+                disabled={runtime.isFetching}
+                onClick={() => void runtime.refetch()}
+              >
+                重新检查编译器
+              </button>
+            </div>
+          )}
+          {likelyCpp && (
+            <p className="notice">
+              检测到可能的 C++ 头文件或命名空间。本练习仅支持 C，请使用 C
+              语法；不会自动切换编译语言。
+            </p>
+          )}
+          {submit.error && submit.variables?.problem_id === id && (
+            <ErrorBox error={submit.error} />
+          )}
+          {selfTest.error && selfTest.variables?.problem_id === id && (
+            <ErrorBox error={selfTest.error} />
+          )}
+          {runPending && (
+            <Waiting title="自测等待 / 执行中" since={selfTest.submittedAt}>
+              仅运行你的自定义输入，不评分；可继续编辑草稿。
+            </Waiting>
+          )}
+          {formalPending && (
+            <Waiting
+              title={
+                currentResult?.status === "queued"
+                  ? "正式提交排队中"
+                  : "正式评测中"
+              }
+              since={
+                currentResult
+                  ? Date.parse(currentResult.created_at)
+                  : submit.submittedAt
+              }
+            >
+              {currentResult?.progress
+                ? `已完成 ${currentResult.progress.completed}/${currentResult.progress.total} 个测试用例。`
+                : "正在读取评测进度。"}
+              评测使用提交时的代码，可继续编辑草稿。
+              {result.error && (
+                <button
+                  className="text-link"
+                  onClick={() => void result.refetch()}
+                >
+                  重新获取评测进度
+                </button>
+              )}
+            </Waiting>
+          )}
+          {currentRun && !runPending && (
+            <SelfTestResult
+              result={currentRun}
+              stale={
+                selfTest.variables?.code !== code ||
+                selfTest.variables?.stdin !== stdin
+              }
+            />
+          )}
           <p className="fine editor-note">
-            代码仅发送到配置的 Judge0
-            隔离环境。评测记录将用于更新掌握度和学习路径。
+            代码仅在配置的 Judge0
+            隔离环境执行。自测不判题；只有正式提交的有效评测证据会更新掌握度和学习路径。
           </p>
         </Panel>
       </div>

@@ -69,7 +69,10 @@ def process_one(session_factory, judge) -> bool:
         if not claimed.rowcount:
             return False
         submission_id = s.id
+        runtime = None
         try:
+            # Recheck in the worker: configuration can change while a submission is queued.
+            runtime = judge.ensure_c()
             p = db.get(Problem, s.problem_id)
             tests = list(db.scalars(select(TestCase).where(TestCase.problem_id == p.id).order_by(TestCase.id)))
             if not tests:
@@ -106,6 +109,7 @@ def process_one(session_factory, judge) -> bool:
             s.diagnostics = diagnose(evidence, tags)
             changed = apply_evidence(db, s, tags)
             s.feedback = {
+                "runtime": runtime,
                 "mode": "rules",
                 "message": rule_feedback(s.status, s.pass_ratio, s.diagnostics),
                 "mastery_updated": changed,
@@ -152,7 +156,7 @@ def process_one(session_factory, judge) -> bool:
             )
             s.score = None
             s.pass_ratio = None
-            s.feedback = {"mode": "rules", "message": rule_feedback("service_error", None, [])}
+            s.feedback = {"mode": "rules", "message": rule_feedback("service_error", None, []), "runtime": runtime}
             db.commit()
             import logging
 
@@ -187,4 +191,8 @@ def submission_public(db, s):
             row.update(stdout=r.stdout, stderr=r.stderr, stdin=t.stdin, expected_output=t.expected_output)
         rows.append(row)
     data["tests"] = rows
+    data["progress"] = {
+        "completed": sum(r["status"] != "Processing" for r in rows),
+        "total": len(list(db.scalars(select(TestCase.id).where(TestCase.problem_id == s.problem_id)))),
+    }
     return data
