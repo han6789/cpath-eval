@@ -116,14 +116,23 @@ def review_work(id: str, payload: ReviewInput, user: User = Depends(teacher), db
         s.alpha, s.beta, changed = update_mastery(s.alpha, s.beta, w.score / 100, previous)
         s.observations += int(changed)
     if w.score >= 60:
-        ids = list(db.scalars(select(LearningPath.id).where(LearningPath.user_id == w.user_id)))
+        ids = list(
+            db.scalars(select(LearningPath.id).where(LearningPath.user_id == w.user_id, LearningPath.active.is_(True)))
+        )
         for i in db.scalars(
             select(PathItem).where(
-                PathItem.path_id.in_(ids), PathItem.task_type == "project", PathItem.target_id == w.project_id
+                PathItem.path_id.in_(ids),
+                PathItem.task_type == "project",
+                PathItem.target_id == w.project_id,
+                PathItem.completed.is_(False),
             )
         ):
             i.completed = True
     db.flush()
-    generate_path(db, w.user_id)
+    generate_path(
+        db,
+        w.user_id,
+        trigger={"kind": "project_review", "work_id": w.id, "reason": "项目审核完成，依据审核证据检查路径变化"},
+    )
     db.commit()
     return ok(public(w))

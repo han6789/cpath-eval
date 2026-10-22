@@ -1,0 +1,30 @@
+{
+  "status": "FAIL",
+  "submission_id": "7fface0ddeb64db68ea302aa19996c0f",
+  "judge_status": "wrong_answer",
+  "judge_mode": "judge0",
+  "path_id": "d556f2c2fa9a4ec6a4ef19b2f41fec94",
+  "session_id": "687c9f2759b947f2bbf49ea54b6f2bd8",
+  "response": {
+    "session_id": "687c9f2759b947f2bbf49ea54b6f2bd8",
+    "content": "部分测试未通过。先检查输入边界和输出格式，候选知识关联见下方证据。",
+    "mode": "rules",
+    "evidence": {
+      "context_version": "tutor-context.v1",
+      "context_revision": "4d81a927ad17341aaae7d43de6ee847db9198b49c26ca21e0cf003b956565431",
+      "problem_id": "p15-problem-a",
+      "submission_id": "7fface0ddeb64db68ea302aa19996c0f",
+      "assessment_applicability": "current",
+      "path_id": "d556f2c2fa9a4ec6a4ef19b2f41fec94",
+      "path_version": "d556f2c2fa9a4ec6a4ef19b2f41fec94",
+      "code_hash": "42ac8772618bf0d8639c0adfc26f92053a5956630396793687de84190defc77d",
+      "hint_level": 1,
+      "limitations": [],
+      "validated_output": null,
+      "warning": "模型输出未通过学习上下文或输出合同校验，本条使用规则反馈。"
+    },
+    "warning": "模型输出未通过学习上下文或输出合同校验，本条使用规则反馈。"
+  },
+  "business_state_unchanged_by_chat": true,
+  "saved_response_matches": true
+}

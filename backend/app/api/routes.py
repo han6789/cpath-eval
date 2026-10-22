@@ -297,7 +297,10 @@ def new_path(payload: PathInput, user: User = Depends(current_user), db: Session
     if payload.goals and not validate_knowledge_ids(db, payload.goals):
         raise HTTPException(422, "目标包含无效知识点")
     db.scalar(select(User).where(User.id == user.id).with_for_update())
-    p = learning.generate_path(db, user.id, payload.goals or None, payload.max_load)
+    try:
+        p = learning.generate_path(db, user.id, payload.goals or None, payload.max_load)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     db.commit()
     return ok(learning.path_public(db, p))
 
@@ -311,9 +314,21 @@ def complete_item(id: str, user: User = Depends(current_user), db: Session = Dep
     if item.task_type != "knowledge":
         raise HTTPException(409, "练习由通过评测自动完成；项目需教师按评分标准审核")
     db.scalar(select(User).where(User.id == user.id).with_for_update())
+    db.refresh(path)
+    if item.completed:
+        active = db.scalar(select(LearningPath).where(LearningPath.user_id == user.id, LearningPath.active.is_(True)))
+        return ok(learning.path_public(db, active))
+    if not path.active:
+        raise HTTPException(409, "路径已更新，请刷新后完成当前版本的任务")
+    if item.evidence.get("resource_gap"):
+        raise HTTPException(409, "该项是补充诊断资源建议，不能标记为已完成评测")
     item.completed = True
     db.flush()
-    p = learning.generate_path(db, user.id)
+    p = learning.generate_path(
+        db,
+        user.id,
+        trigger={"kind": "reading", "item_id": item.id, "reason": "知识卡已阅读；只更新学习进度，不增加掌握度证据"},
+    )
     db.commit()
     return ok(learning.path_public(db, p))
 

@@ -1,0 +1,10 @@
+{
+  "source": "Phase 1.5 synthetic-only fixture copy",
+  "users": [
+    "p15-api",
+    "p15-browser",
+    "p15-graph"
+  ],
+  "schema_created": false,
+  "seed_imported": false
+}

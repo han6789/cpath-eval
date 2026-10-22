@@ -23,8 +23,12 @@ class PathInput(BaseModel):
 
 
 class ChatInput(BaseModel):
+    context_version: Literal["tutor-context.v1"] = "tutor-context.v1"
     session_id: str | None = None
     problem_id: str | None = None
+    current_code: str | None = Field(default=None, max_length=30000)
+    expected_path_id: str | None = None
+    expected_submission_id: str | None = None
     message: str = Field(min_length=1, max_length=4000)
     hint_level: int = Field(default=1, ge=1, le=3)
 

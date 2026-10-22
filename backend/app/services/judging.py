@@ -113,15 +113,31 @@ def process_one(session_factory, judge) -> bool:
                 "static_signals": analyze(s.code, tags),
             }
             if s.pass_ratio == 1:
-                paths = list(db.scalars(select(LearningPath.id).where(LearningPath.user_id == s.user_id)))
+                paths = list(
+                    db.scalars(
+                        select(LearningPath.id).where(LearningPath.user_id == s.user_id, LearningPath.active.is_(True))
+                    )
+                )
                 for item in db.scalars(
                     select(PathItem).where(
-                        PathItem.path_id.in_(paths), PathItem.task_type == "exercise", PathItem.target_id == p.id
+                        PathItem.path_id.in_(paths),
+                        PathItem.task_type.in_(["exercise", "diagnostic"]),
+                        PathItem.target_id == p.id,
+                        PathItem.completed.is_(False),
                     )
                 ):
                     item.completed = True
                     item.submission_id = s.id
-            generate_path(db, s.user_id)
+            generate_path(
+                db,
+                s.user_id,
+                trigger={
+                    "kind": "assessment",
+                    "submission_id": s.id,
+                    "mastery_updated": changed,
+                    "reason": "客观评测完成，检查任务和证据是否有实质变化",
+                },
+            )
             db.commit()  # Results -> diagnosis -> mastery -> path are committed together here.
         except Exception as exc:
             db.rollback()

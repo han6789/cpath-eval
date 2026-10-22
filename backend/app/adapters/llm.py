@@ -5,18 +5,24 @@ class LLMUnavailable(RuntimeError):
     pass
 
 
-def complete(settings, messages: list[dict]) -> str:
+def complete(settings, messages: list[dict], *, json_output: bool = False) -> str:
     try:
+        body = {"model": settings.llm_model, "messages": messages, "temperature": 0.3, "max_tokens": 1000}
+        if json_output:
+            body["response_format"] = {"type": "json_object"}
         response = httpx.post(
             settings.llm_base_url.rstrip("/") + "/chat/completions",
             headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-            json={"model": settings.llm_model, "messages": messages, "temperature": 0.3, "max_tokens": 1000},
+            json=body,
             timeout=30,
         )
         response.raise_for_status()
-        text = response.json()["choices"][0]["message"]["content"]
+        choice = response.json()["choices"][0]
+        if choice.get("finish_reason") in {"length", "content_filter"}:
+            raise ValueError("incomplete response")
+        text = choice["message"]["content"]
         if not isinstance(text, str) or not text:
             raise ValueError("empty content")
         return text
-    except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
+    except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
         raise LLMUnavailable("模型服务调用失败，本条改用规则反馈；请检查模型配置。") from exc

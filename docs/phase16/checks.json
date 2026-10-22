@@ -1,0 +1,35 @@
+{
+  "baseline_backend": {
+    "status": "MOCK PASS",
+    "passed": 81
+  },
+  "final_backend": {
+    "status": "MOCK PASS",
+    "passed": 106,
+    "seconds": 32.26
+  },
+  "tutor_isolated": {
+    "status": "MOCK PASS",
+    "passed": 25
+  },
+  "frontend": {
+    "status": "MOCK PASS",
+    "passed": 14,
+    "files": 6
+  },
+  "ruff": "PASS",
+  "ruff_format_new_python_files": "PASS",
+  "typescript": "PASS",
+  "vite_build": "PASS",
+  "real_llm_attempts": [
+    "FAIL",
+    "PASS"
+  ],
+  "neo4j_auth": "PASS",
+  "neo4j_projection_and_consistency": "FAIL",
+  "browser_e2e_this_round": "NOT RUN",
+  "dev_db_unchanged": true,
+  "env_unchanged": true,
+  "secret_scan_new_and_modified_files": "PASS",
+  "acceptance_api_worker_stopped": true
+}

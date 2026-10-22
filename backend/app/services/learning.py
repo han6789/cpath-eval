@@ -1,7 +1,11 @@
 from sqlalchemy import select, update
 from datetime import timezone
+import hashlib
+import json
 from app.algorithms.assessment import posterior, update_mastery
-from app.algorithms.planner import plan
+from app.algorithms.planner import build_plan
+from app.algorithms.planning_policy import knowledge_status
+from app.config import get_settings
 from app.models import (
     GraphEdge,
     GraphNode,
@@ -19,6 +23,14 @@ from app.repositories.catalog import knowledge_ids
 
 def states(db, user_id):
     existing = {s.knowledge_id: s for s in db.scalars(select(KnowledgeState).where(KnowledgeState.user_id == user_id))}
+    policy = get_settings().path_policy
+    read = set(
+        db.scalars(
+            select(PathItem.target_id)
+            .join(LearningPath, PathItem.path_id == LearningPath.id)
+            .where(LearningPath.user_id == user_id, PathItem.task_type == "knowledge", PathItem.completed.is_(True))
+        )
+    )
     return [
         {
             "knowledge_id": n.id,
@@ -26,7 +38,15 @@ def states(db, user_id):
             "chapter": n.chapter,
             **(posterior(existing[n.id].alpha, existing[n.id].beta) if n.id in existing else posterior(1, 1)),
             "observations": existing[n.id].observations if n.id in existing else 0,
-            "data_source": "submission_evidence" if n.id in existing else "unobserved_prior",
+            "data_source": "submission_evidence"
+            if n.id in existing and existing[n.id].observations
+            else "unobserved_prior",
+            "knowledge_status": knowledge_status(
+                existing[n.id].alpha / (existing[n.id].alpha + existing[n.id].beta), existing[n.id].observations, policy
+            )
+            if n.id in existing
+            else "unobserved",
+            "reading_completed": n.id in read,
         }
         for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint").order_by(GraphNode.id))
     ]
@@ -68,7 +88,7 @@ def apply_evidence(db, s: Submission, tags: list[str]):
     return True
 
 
-def generate_path(db, user_id, goals=None, max_load=None):
+def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None):
     latest = db.scalar(
         select(LearningPath)
         .where(LearningPath.user_id == user_id, LearningPath.active.is_(True))
@@ -80,6 +100,7 @@ def generate_path(db, user_id, goals=None, max_load=None):
         recent = list(
             db.scalars(
                 select(Submission)
+                .join(MasteryEvidence, MasteryEvidence.submission_id == Submission.id)
                 .where(Submission.user_id == user_id, Submission.pass_ratio < 1)
                 .order_by(Submission.created_at.desc())
                 .limit(5)
@@ -91,7 +112,9 @@ def generate_path(db, user_id, goals=None, max_load=None):
                     goals.append(d["knowledge_id"])
     max_load = max_load if max_load is not None else latest.max_load if latest else 6
     knowledge = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint"))}
-    mastery = {s["knowledge_id"]: s["mastery"] for s in states(db, user_id)}
+    learner_states = states(db, user_id)
+    mastery = {s["knowledge_id"]: s["mastery"] for s in learner_states}
+    observations = {s["knowledge_id"]: s["observations"] for s in learner_states}
     prerequisites = [
         (e.source, e.target) for e in db.scalars(select(GraphEdge).where(GraphEdge.kind == "PREREQUISITE_OF"))
     ]
@@ -103,7 +126,13 @@ def generate_path(db, user_id, goals=None, max_load=None):
         )
     )
     completed = set()
-    failures = list(db.scalars(select(Submission).where(Submission.user_id == user_id, Submission.pass_ratio < 1)))
+    failures = list(
+        db.scalars(
+            select(Submission)
+            .join(MasteryEvidence, MasteryEvidence.submission_id == Submission.id)
+            .where(Submission.user_id == user_id, Submission.pass_ratio < 1)
+        )
+    )
     for item in completed_items:
         if not any(
             s.updated_at.replace(tzinfo=timezone.utc) > item.updated_at.replace(tzinfo=timezone.utc)
@@ -150,7 +179,48 @@ def generate_path(db, user_id, goals=None, max_load=None):
                 "cognitive_load": p.cognitive_load,
             }
         )
-    tasks = plan(knowledge, prerequisites, mastery, candidates, goals, max_load, completed)
+    result = build_plan(
+        knowledge,
+        prerequisites,
+        mastery,
+        candidates,
+        goals,
+        max_load,
+        completed,
+        observations=observations,
+        policy=get_settings().path_policy,
+    )
+    tasks = result.tasks
+    # Compare the effective task/evidence snapshot, not trigger IDs/timestamps or
+    # raw pool sizes. Identical code submissions remain audited in submissions.
+    payload = {
+        "goals": goals,
+        "max_load": max_load,
+        "tasks": tasks,
+        "warnings": result.warnings,
+        "policy": result.policy,
+        "planner_version": 2,
+    }
+    signature = hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    if latest:
+        previous = list(db.scalars(select(PathItem).where(PathItem.path_id == latest.id).order_by(PathItem.position)))
+        metadata = previous[0].evidence.get("_planning", {}) if previous else {}
+        if metadata.get("signature") == signature or (
+            not previous and not tasks and latest.goals == goals and latest.max_load == max_load
+        ):
+            return latest
+    if tasks:
+        tasks[0]["evidence"]["_planning"] = {
+            "signature": signature,
+            "planner_version": 2,
+            "status": result.status,
+            "warnings": result.warnings,
+            "stats": result.stats,
+            "policy": result.policy,
+            "trigger": trigger or {"kind": "manual", "reason": "学习目标或负荷设置触发规划"},
+        }
     db.execute(
         update(LearningPath).where(LearningPath.user_id == user_id, LearningPath.active.is_(True)).values(active=False)
     )
@@ -189,4 +259,12 @@ def path_public(db, p):
             s = db.get(Submission, i.submission_id)
             data["assessment"] = {"status": s.status, "score": s.score}
         items.append(data)
-    return {"id": p.id, "goals": p.goals, "max_load": p.max_load, "created_at": p.created_at, "items": items}
+    metadata = items[0]["evidence"].get("_planning") if items else None
+    return {
+        "id": p.id,
+        "goals": p.goals,
+        "max_load": p.max_load,
+        "created_at": p.created_at,
+        "items": items,
+        "planning": metadata or {"status": "goals_ready" if not items else "legacy", "warnings": [], "stats": None},
+    }

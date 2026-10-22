@@ -17,6 +17,7 @@ include = ["app*", "seed*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["external: requires explicit --run-external and separately supplied test-service configuration", "integration: API/service integration using isolated temporary databases and fake adapters"]
 
 [tool.ruff]
 line-length = 120

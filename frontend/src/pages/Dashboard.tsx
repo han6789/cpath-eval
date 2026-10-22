@@ -75,8 +75,9 @@ export default function Dashboard({ user }: { user: User }) {
     },
   );
   const recommended =
-    path.data?.items.filter((i) => i.task_type === "exercise").slice(0, 3) ||
-    [];
+    path.data?.items
+      .filter((i) => i.task_type === "exercise" || i.task_type === "diagnostic")
+      .slice(0, 3) || [];
   return (
     <>
       <PageTitle
@@ -185,7 +186,8 @@ export default function Dashboard({ user }: { user: User }) {
                 <Link
                   key={item.id}
                   to={
-                    item.task_type === "exercise"
+                    item.task_type === "exercise" ||
+                    item.task_type === "diagnostic"
                       ? `/practice/${item.target_id}`
                       : item.task_type === "project"
                         ? `/projects/${item.target_id}`
@@ -199,9 +201,11 @@ export default function Dashboard({ user }: { user: User }) {
                     <Badge>
                       {item.task_type === "knowledge"
                         ? "知识复习"
-                        : item.task_type === "exercise"
-                          ? "专项练习"
-                          : "综合项目"}
+                        : item.task_type === "diagnostic"
+                          ? "诊断任务"
+                          : item.task_type === "exercise"
+                            ? "专项练习"
+                            : "综合项目"}
                     </Badge>
                     <h3>{item.title}</h3>
                     <p>{item.reason}</p>

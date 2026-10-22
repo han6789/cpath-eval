@@ -1,16 +1,85 @@
+import os
+import tempfile
+from pathlib import Path
+
+import httpx
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import sessionmaker
-from app.db import Base, get_db, make_engine
-from app.main import app
-from seed.import_data import import_seed
+from sqlalchemy import Engine, event
+
+# Configure before importing app.db/app.main: even accidental global SessionLocal
+# access must never point at a developer's database or read their .env credentials.
+from app.config import Settings, get_settings
+
+_bootstrap = tempfile.TemporaryDirectory(prefix="cpatheval-tests-")
+_allowed_roots = {Path(_bootstrap.name).resolve()}
+for _field in Settings.model_fields:
+    os.environ.pop(_field.upper(), None)
+Settings.model_config["env_file"] = None
+os.environ["DATABASE_URL"] = "sqlite:///" + str(Path(_bootstrap.name) / "bootstrap.db")
+get_settings.cache_clear()
+
+from fastapi.testclient import TestClient  # noqa: E402 -- isolate settings before importing the application
+from sqlalchemy.orm import sessionmaker  # noqa: E402
+from app.db import Base, get_db, make_engine  # noqa: E402
+from app.main import app  # noqa: E402
+from seed.import_data import import_seed  # noqa: E402
 
 PASSWORD = "Tests-Only-Password!"
 
 
+def pytest_addoption(parser):
+    parser.addoption("--run-external", action="store_true", help="显式启用标记为 external 的外部服务测试")
+    parser.addoption("--path-report", default=None, help="将本轮路径回归的实际场景结果写入指定JSON文件")
+
+
+@pytest.fixture(scope="session")
+def path_cases(request):
+    import json
+
+    cases = []
+    yield cases
+    filename = request.config.getoption("--path-report")
+    if filename:
+        Path(filename).write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def pytest_collection_modifyitems(config, items):
+    if not config.getoption("--run-external"):
+        for item in items:
+            if item.get_closest_marker("external"):
+                item.add_marker(pytest.mark.skip(reason="真实外部服务需 --run-external 显式启用"))
+
+
+@event.listens_for(Engine, "do_connect")
+def temporary_database_only(dialect, record, args, kwargs):
+    if dialect.name != "sqlite" or (
+        args[0] != ":memory:" and not any(Path(args[0]).resolve().is_relative_to(root) for root in _allowed_roots)
+    ):
+        raise AssertionError("测试禁止连接开发数据库；只能使用已登记的临时 SQLite 库")
+
+
+@pytest.fixture(autouse=True)
+def isolate_runtime(monkeypatch, tmp_path, request):
+    _allowed_roots.add(tmp_path.resolve())
+    get_settings.cache_clear()
+    if not request.node.get_closest_marker("external"):
+
+        def deny(*args, **kwargs):
+            raise AssertionError("普通测试禁止真实外部请求，请注入 fake 或 MockTransport")
+
+        monkeypatch.setattr(httpx.HTTPTransport, "handle_request", deny)
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", deny)
+        # Neo4j and other synchronous adapters must not bypass the HTTP guard.
+        monkeypatch.setattr("socket.create_connection", deny)
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture(scope="session")
 def seeded_db(tmp_path_factory):
-    engine = make_engine("sqlite:///" + str(tmp_path_factory.mktemp("db") / "template.db"))
+    directory = tmp_path_factory.mktemp("db")
+    _allowed_roots.add(directory.resolve())
+    engine = make_engine("sqlite:///" + str(directory / "template.db"))
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
     with factory() as db:
@@ -32,12 +101,13 @@ def factory(tmp_path, seeded_db):
 
 
 @pytest.fixture
-def client(factory):
+def client(factory, monkeypatch):
     def override():
         with factory() as db:
             yield db
 
     app.dependency_overrides[get_db] = override
+    monkeypatch.setattr("app.main.SessionLocal", factory)
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()

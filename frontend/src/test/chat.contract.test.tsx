@@ -1,0 +1,75 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import Chat from "../pages/Chat";
+import { api, post } from "../api";
+
+vi.mock("../api", () => ({ api: vi.fn(), post: vi.fn() }));
+
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.mocked(api).mockReset();
+  vi.mocked(post).mockReset();
+  vi.mocked(api).mockImplementation(async (url) => {
+    if (url === "/problems") return [{ id: "p", title: "测试题" }] as never;
+    if (url === "/learning/path") return { id: "fresh-path" } as never;
+    return [] as never;
+  });
+  vi.mocked(post).mockResolvedValue({
+    session_id: "s",
+    content: "请先检查输入",
+    mode: "rules",
+    evidence: {},
+    warning: "模型输出未通过合同校验，本条使用规则反馈。",
+  });
+});
+
+function mount() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  client.setQueryData(["me"], { id: "student" });
+  client.setQueryData(["path"], { id: "cached-old-path" });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/chat?problem=p"]}>
+        <Chat />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+it("sends the current student's latest draft and freshly read effective path version", async () => {
+  sessionStorage.setItem("draft-student-p", "current draft");
+  sessionStorage.setItem("draft-other-p", "OTHER-PRIVATE-CODE");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("发送给学伴的消息"), "如何检查？");
+  // The draft can change after the page mounts; read it at send time.
+  sessionStorage.setItem("draft-student-p", "updated draft");
+  await user.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/chat", {
+      context_version: "tutor-context.v1",
+      session_id: null,
+      problem_id: "p",
+      message: "如何检查？",
+      hint_level: 1,
+      current_code: "updated draft",
+      expected_path_id: "fresh-path",
+    }),
+  );
+  expect(await screen.findByText(/模型输出未通过合同校验/)).toBeInTheDocument();
+});
+
+it("does not send another user's draft when the current user has none", async () => {
+  sessionStorage.setItem("draft-other-p", "OTHER-PRIVATE-CODE");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("发送给学伴的消息"), "给我方向");
+  await user.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(vi.mocked(post).mock.calls[0][1]).not.toHaveProperty("current_code");
+});

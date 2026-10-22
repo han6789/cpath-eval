@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -30,7 +30,14 @@ export default function Path() {
   const path = useQuery({
     queryKey: ["path"],
     queryFn: () => api<LearningPath | null>("/learning/path"),
+    refetchOnMount: "always",
   });
+  useEffect(() => {
+    if (path.data) {
+      setGoals(path.data.goals);
+      setLoad(path.data.max_load);
+    }
+  }, [path.data?.id]);
   const generate = useMutation({
     mutationFn: () =>
       post<LearningPath>("/learning/path", { goals, max_load: load }),
@@ -113,12 +120,22 @@ export default function Path() {
         </span>
         <span>先修约束 · 薄弱覆盖 · 负荷限制 · 多样性</span>
       </div>
+      {path.data?.planning?.warnings.map((warning, i) => (
+        <div
+          className="notice"
+          role="status"
+          key={`${warning.knowledge_id}-${i}`}
+        >
+          {warning.message} {warning.suggestion}
+        </div>
+      ))}
       {path.data?.items.length ? (
         <div className="learning-timeline">
           {path.data.items.map((item, i) => {
             const Icon = {
               knowledge: BookOpen,
               exercise: Code2,
+              diagnostic: Code2,
               project: Layers,
             }[item.task_type];
             return (
@@ -140,6 +157,7 @@ export default function Path() {
                         {
                           knowledge: "知识学习",
                           exercise: "专项练习",
+                          diagnostic: "诊断任务",
                           project: "综合项目",
                         }[item.task_type]
                       }
@@ -173,7 +191,8 @@ export default function Path() {
                       to={
                         item.task_type === "knowledge"
                           ? `/graph?center=${item.target_id}`
-                          : item.task_type === "exercise"
+                          : item.task_type === "exercise" ||
+                              item.task_type === "diagnostic"
                             ? `/practice/${item.target_id}`
                             : `/projects/${item.target_id}`
                       }
@@ -181,16 +200,22 @@ export default function Path() {
                       开始{item.task_type === "knowledge" ? "学习" : "任务"}
                       <ArrowRight size={15} />
                     </Link>
-                    {item.task_type === "knowledge" && !item.completed && (
-                      <button
-                        className="secondary"
-                        disabled={complete.isPending}
-                        onClick={() => complete.mutate(item.id)}
-                      >
-                        已阅读，继续下一步
-                      </button>
+                    {item.task_type === "knowledge" &&
+                      !item.completed &&
+                      !item.evidence.resource_gap && (
+                        <button
+                          className="secondary"
+                          disabled={complete.isPending}
+                          onClick={() => complete.mutate(item.id)}
+                        >
+                          已阅读，继续下一步
+                        </button>
+                      )}
+                    {item.completed && (
+                      <Badge tone="mint">
+                        {item.task_type === "knowledge" ? "已阅读" : "已完成"}
+                      </Badge>
                     )}
-                    {item.completed && <Badge tone="mint">已完成</Badge>}
                   </div>
                 </div>
               </article>

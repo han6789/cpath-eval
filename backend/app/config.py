@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from .algorithms.planning_policy import PlanningPolicy
 
 
 class Settings(BaseSettings):
@@ -12,6 +13,7 @@ class Settings(BaseSettings):
     neo4j_uri: str = "bolt://localhost:7687"
     neo4j_user: str = "neo4j"
     neo4j_password: str = ""
+    neo4j_database: str = ""  # Empty selects the authenticated user's home database.
     judge0_url: str = ""
     judge0_api_key: str = ""
     judge0_auth_header: str = "X-Auth-Token"
@@ -28,6 +30,7 @@ class Settings(BaseSettings):
     token_hours: int = 12
     max_pending_per_user: int = 3
     worker_stale_seconds: int = 600
+    path_policy: PlanningPolicy = Field(default_factory=PlanningPolicy)
 
     @model_validator(mode="after")
     def queue_lease(self):

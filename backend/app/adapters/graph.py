@@ -10,6 +10,7 @@ class GraphUnavailable(RuntimeError):
 
 class Neo4jGraph:
     def __init__(self, settings):
+        self.session_options = {"database": settings.neo4j_database} if settings.neo4j_database else {}
         self.driver = GraphDatabase.driver(
             settings.neo4j_uri, auth=(settings.neo4j_user, settings.neo4j_password), connection_timeout=5
         )
@@ -17,7 +18,7 @@ class Neo4jGraph:
     def sync(self, db):
         # Labels/types are selected from a fixed allowlist; values always use parameters.
         try:
-            with self.driver.session() as session:
+            with self.driver.session(**self.session_options) as session:
                 session.run("CREATE CONSTRAINT stable_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE").consume()
                 for kind in NODE_KINDS:
                     rows = [
@@ -52,7 +53,7 @@ class Neo4jGraph:
 
     def query(self, ids: list[str]):
         try:
-            with self.driver.session() as session:
+            with self.driver.session(default_access_mode="READ", **self.session_options) as session:
                 nodes = [dict(r["n"]) for r in session.run("MATCH (n:Entity) WHERE n.id IN $ids RETURN n", ids=ids)]
                 edges = [
                     {"id": r["r"].get("id"), "source": r["a"], "target": r["b"], "kind": r["t"]}

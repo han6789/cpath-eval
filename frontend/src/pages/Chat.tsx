@@ -11,7 +11,8 @@ import {
   PageTitle,
   Panel,
 } from "../components";
-import type { Problem } from "../types";
+import { TUTOR_CONTEXT_VERSION } from "../types";
+import type { Problem, User, TutorRequest, TutorReply } from "../types";
 type Message = {
   role: string;
   content: string;
@@ -19,13 +20,6 @@ type Message = {
   evidence?: Record<string, unknown>;
 };
 type Session = { id: string; problem_id: string | null; created_at: string };
-type Reply = {
-  session_id: string;
-  content: string;
-  mode: string;
-  evidence: Record<string, unknown>;
-  warning?: string;
-};
 export default function Chat() {
   const [params] = useSearchParams(),
     client = useQueryClient(),
@@ -47,13 +41,24 @@ export default function Chat() {
     enabled: !!session,
   });
   const send = useMutation({
-    mutationFn: (text: string) =>
-      post<Reply>("/chat", {
+    mutationFn: async (text: string) => {
+      const me = client.getQueryData<User>(["me"]);
+      const path = await api<{ id: string } | null>("/learning/path");
+      const draft =
+        me && problem
+          ? sessionStorage.getItem(`draft-${me.id}-${problem}`)
+          : null;
+      const request: TutorRequest = {
+        context_version: TUTOR_CONTEXT_VERSION,
         session_id: session,
         problem_id: problem || null,
         message: text,
         hint_level: level,
-      }),
+        expected_path_id: path?.id ?? null,
+        ...(draft !== null ? { current_code: draft } : {}),
+      };
+      return post<TutorReply>("/chat", request);
+    },
     onSuccess: (r) => {
       setSession(r.session_id);
       setMessage("");

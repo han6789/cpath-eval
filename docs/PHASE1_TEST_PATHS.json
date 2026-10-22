@@ -1,0 +1,749 @@
+[
+  {
+    "scenario": "新学生",
+    "input": {
+      "goal": "c",
+      "observations": 0,
+      "load": 6
+    },
+    "expected": "真实基础诊断可用；综合应用和项目受必要先修限制",
+    "actual": {
+      "path_id": "2290e7e44de84063bfb287b9d767764a",
+      "status": "ready",
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "a",
+          "title": "变量基础",
+          "reason": "服务于目标综合应用；变量基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "b",
+          "title": "数组基础",
+          "reason": "服务于目标综合应用；数组基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "c",
+          "title": "综合应用",
+          "reason": "服务于目标综合应用；综合应用：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "diagnostic",
+          "target": "problem-004",
+          "title": "a练习4",
+          "reason": "关联目标：综合应用。相关证据：变量基础：未观测（0次证据）。必要先修：无必要先修。难度2/5、认知负荷3/6；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：优先取得必要先修的首次或补充诊断证据；主要评分贡献为先修准备（0.250）。"
+        },
+        {
+          "type": "diagnostic",
+          "target": "problem-001",
+          "title": "a练习1",
+          "reason": "关联目标：综合应用。相关证据：变量基础：未观测（0次证据）。必要先修：无必要先修。难度1/5、认知负荷2/6；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.250）。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 4,
+          "project": 3
+        },
+        "eligible_candidates": {
+          "diagnostic": 2
+        },
+        "selected": {
+          "diagnostic": 2,
+          "knowledge": 3
+        },
+        "excluded": {
+          "prerequisite_not_ready": 4,
+          "project_evidence_insufficient": 1
+        }
+      },
+      "warnings": []
+    }
+  },
+  {
+    "scenario": "读完知识卡仍可继续诊断",
+    "input": {
+      "goal": "c",
+      "read": [
+        "a",
+        "b",
+        "c"
+      ],
+      "observations": 0
+    },
+    "expected": "阅读不提高掌握度；移除已读知识任务，保留基础诊断",
+    "actual": {
+      "path_id": "b32cc2dc8ede4f8080746fd35c2c2e2d",
+      "status": "ready",
+      "tasks": [
+        {
+          "type": "diagnostic",
+          "target": "problem-004",
+          "title": "a练习4",
+          "reason": "关联目标：综合应用。相关证据：变量基础：未观测（0次证据）。必要先修：无必要先修。难度2/5、认知负荷3/6；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：优先取得必要先修的首次或补充诊断证据；主要评分贡献为先修准备（0.250）。"
+        },
+        {
+          "type": "diagnostic",
+          "target": "problem-001",
+          "title": "a练习1",
+          "reason": "关联目标：综合应用。相关证据：变量基础：未观测（0次证据）。必要先修：无必要先修。难度1/5、认知负荷2/6；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.250）。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 4,
+          "project": 3
+        },
+        "eligible_candidates": {
+          "diagnostic": 2
+        },
+        "selected": {
+          "diagnostic": 2
+        },
+        "excluded": {
+          "prerequisite_not_ready": 4,
+          "project_evidence_insufficient": 1
+        }
+      },
+      "warnings": []
+    }
+  },
+  {
+    "scenario": "已有两次失败证据",
+    "input": {
+      "goal": "c",
+      "a_mastery": 0.1667,
+      "a_observations": 2
+    },
+    "expected": "补学a与a专项，b/c继续受先修保护",
+    "actual": {
+      "path_id": "4c1999f4228c439a85d3d6fa1f13290c",
+      "status": "ready",
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "a",
+          "title": "变量基础",
+          "reason": "服务于目标综合应用；变量基础：已有薄弱证据（2次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "b",
+          "title": "数组基础",
+          "reason": "服务于目标综合应用；数组基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "c",
+          "title": "综合应用",
+          "reason": "服务于目标综合应用；综合应用：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-004",
+          "title": "a练习4",
+          "reason": "关联目标：综合应用。相关证据：变量基础：已有薄弱证据（2次证据）。必要先修：无必要先修。难度2/5、认知负荷3/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：保留独立专项练习机会，避免项目池规模挤占练习；主要评分贡献为薄弱覆盖（0.292）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-001",
+          "title": "a练习1",
+          "reason": "关联目标：综合应用。相关证据：变量基础：已有薄弱证据（2次证据）。必要先修：无必要先修。难度1/5、认知负荷2/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：保留独立专项练习机会，避免项目池规模挤占练习；主要评分贡献为薄弱覆盖（0.292）。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 4,
+          "project": 3
+        },
+        "eligible_candidates": {
+          "exercise": 2
+        },
+        "selected": {
+          "exercise": 2,
+          "knowledge": 3
+        },
+        "excluded": {
+          "prerequisite_not_ready": 4,
+          "project_evidence_insufficient": 1
+        }
+      },
+      "warnings": []
+    }
+  },
+  {
+    "scenario": "已有两次通过证据",
+    "input": {
+      "goal": "c",
+      "a_mastery": 0.8333,
+      "a_observations": 2
+    },
+    "expected": "转入b诊断，c仍需b准备证据",
+    "actual": {
+      "path_id": "f1c96b8a96044e5f94038f024694f561",
+      "status": "ready",
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "b",
+          "title": "数组基础",
+          "reason": "服务于目标综合应用；数组基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "c",
+          "title": "综合应用",
+          "reason": "服务于目标综合应用；综合应用：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "diagnostic",
+          "target": "problem-002",
+          "title": "b练习2",
+          "reason": "关联目标：综合应用。相关证据：数组基础：未观测（0次证据）。必要先修：变量基础：达到当前准备阈值（2次证据）。难度2/5、认知负荷3/6；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：优先取得必要先修的首次或补充诊断证据；主要评分贡献为先修准备（0.208）。"
+        },
+        {
+          "type": "project",
+          "target": "project-001",
+          "title": "a项目",
+          "reason": "关联目标：综合应用。相关证据：变量基础：达到当前准备阈值（2次证据）。必要先修：无必要先修。难度3/5、认知负荷5/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.250）。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 2,
+          "project": 3
+        },
+        "eligible_candidates": {
+          "diagnostic": 1,
+          "project": 1
+        },
+        "selected": {
+          "diagnostic": 1,
+          "knowledge": 2,
+          "project": 1
+        },
+        "excluded": {
+          "prerequisite_not_ready": 2,
+          "project_evidence_insufficient": 1
+        }
+      },
+      "warnings": []
+    }
+  },
+  {
+    "scenario": "负荷上限1",
+    "input": {
+      "goal": "c",
+      "load": 1
+    },
+    "expected": "明确负荷限制，不伪造题目或绕过先修",
+    "actual": {
+      "path_id": "87007ec4c2d541ddb15a32089336afb8",
+      "status": "resources_insufficient",
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "a",
+          "title": "变量基础",
+          "reason": "服务于目标综合应用；变量基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "b",
+          "title": "数组基础",
+          "reason": "服务于目标综合应用；数组基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "c",
+          "title": "综合应用",
+          "reason": "服务于目标综合应用；综合应用：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 4,
+          "project": 3
+        },
+        "eligible_candidates": {},
+        "selected": {
+          "knowledge": 3
+        },
+        "excluded": {
+          "load_limit": 7
+        }
+      },
+      "warnings": [
+        {
+          "code": "LOAD_LIMIT",
+          "knowledge_id": "a",
+          "message": "变量基础：当前负荷上限下没有可用的基础评测任务。",
+          "suggestion": "可调整负荷上限或请教师补充低负荷题，不能绕过必要先修。"
+        }
+      ]
+    }
+  },
+  {
+    "scenario": "负荷上限3",
+    "input": {
+      "goal": "c",
+      "load": 3
+    },
+    "expected": "基础诊断进入路径，综合任务仍受保护",
+    "actual": {
+      "path_id": "b5f6c7a1335245beae943d4005e06735",
+      "status": "ready",
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "a",
+          "title": "变量基础",
+          "reason": "服务于目标综合应用；变量基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "b",
+          "title": "数组基础",
+          "reason": "服务于目标综合应用；数组基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "c",
+          "title": "综合应用",
+          "reason": "服务于目标综合应用；综合应用：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "diagnostic",
+          "target": "problem-004",
+          "title": "a练习4",
+          "reason": "关联目标：综合应用。相关证据：变量基础：未观测（0次证据）。必要先修：无必要先修。难度2/5、认知负荷3/3；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：优先取得必要先修的首次或补充诊断证据；主要评分贡献为先修准备（0.250）。"
+        },
+        {
+          "type": "diagnostic",
+          "target": "problem-001",
+          "title": "a练习1",
+          "reason": "关联目标：综合应用。相关证据：变量基础：未观测（0次证据）。必要先修：无必要先修。难度1/5、认知负荷2/3；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.250）。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 4,
+          "project": 3
+        },
+        "eligible_candidates": {
+          "diagnostic": 2
+        },
+        "selected": {
+          "diagnostic": 2,
+          "knowledge": 3
+        },
+        "excluded": {
+          "load_limit": 4,
+          "prerequisite_not_ready": 1
+        }
+      },
+      "warnings": []
+    }
+  },
+  {
+    "scenario": "有效评测后的动态路径",
+    "input": {
+      "before_path": "df267e87195748ca93b3dbac1b411e1c",
+      "a_observations": 1,
+      "a_mastery": 0.75
+    },
+    "expected": "a诊断完成，进入b诊断，新版本保留旧任务完成证据",
+    "actual": {
+      "path_id": "373846030f8846f3b796051b42391556",
+      "status": "ready",
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "b",
+          "title": "数组基础",
+          "reason": "服务于目标综合应用；数组基础：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "c",
+          "title": "综合应用",
+          "reason": "服务于目标综合应用；综合应用：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "diagnostic",
+          "target": "problem-002",
+          "title": "b练习2",
+          "reason": "关联目标：综合应用。相关证据：数组基础：未观测（0次证据）。必要先修：变量基础：达到当前准备阈值（1次证据）。难度2/5、认知负荷3/6；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：优先取得必要先修的首次或补充诊断证据；主要评分贡献为目标覆盖（0.200）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-004",
+          "title": "a练习4",
+          "reason": "关联目标：综合应用。相关证据：变量基础：达到当前准备阈值（1次证据）。必要先修：无必要先修。难度2/5、认知负荷3/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：保留独立专项练习机会，避免项目池规模挤占练习；主要评分贡献为先修准备（0.250）。"
+        },
+        {
+          "type": "project",
+          "target": "project-001",
+          "title": "a项目",
+          "reason": "关联目标：综合应用。相关证据：变量基础：达到当前准备阈值（1次证据）。必要先修：无必要先修。难度3/5、认知负荷5/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.250）。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 3,
+          "project": 3
+        },
+        "eligible_candidates": {
+          "diagnostic": 1,
+          "exercise": 1,
+          "project": 1
+        },
+        "selected": {
+          "diagnostic": 1,
+          "exercise": 1,
+          "knowledge": 2,
+          "project": 1
+        },
+        "excluded": {
+          "prerequisite_not_ready": 2,
+          "project_evidence_insufficient": 1
+        }
+      },
+      "warnings": []
+    }
+  },
+  {
+    "scenario": "缺少诊断资源",
+    "input": {
+      "goal": "no-question",
+      "observations": 0
+    },
+    "expected": "返回资源缺口与真实知识ID的补题建议，不构造题目ID",
+    "actual": {
+      "path_id": "decb8a78e7364bcfaafd33d9d8742736",
+      "status": "resources_insufficient",
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "no-question",
+          "title": "缺题知识",
+          "reason": "缺题知识：缺少同时满足必要先修、诊断难度与负荷限制的基础题。请教师补充覆盖该知识点的诊断题；已有阅读进度不能替代评测证据。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 4,
+          "project": 3
+        },
+        "eligible_candidates": {},
+        "selected": {
+          "knowledge": 1
+        },
+        "excluded": {
+          "unrelated": 7
+        }
+      },
+      "warnings": [
+        {
+          "code": "RESOURCE_GAP",
+          "knowledge_id": "no-question",
+          "message": "缺题知识：缺少同时满足必要先修、诊断难度与负荷限制的基础题。",
+          "suggestion": "请教师补充覆盖该知识点的诊断题；已有阅读进度不能替代评测证据。"
+        }
+      ]
+    }
+  },
+  {
+    "scenario": "22题与52项目的候选池平衡",
+    "input": {
+      "exercise": 22,
+      "project": 52,
+      "mastery": 0.8,
+      "observations": 3
+    },
+    "expected": "项目最多2，专项练习仍有保障；配额可关闭项目",
+    "actual": {
+      "default": {
+        "raw_candidates": {
+          "exercise": 22,
+          "project": 52
+        },
+        "eligible_candidates": {
+          "exercise": 22,
+          "project": 52
+        },
+        "selected": {
+          "exercise": 16,
+          "project": 2
+        },
+        "excluded": {}
+      },
+      "project_limit_0": {
+        "raw_candidates": {
+          "exercise": 22,
+          "project": 52
+        },
+        "eligible_candidates": {
+          "exercise": 22,
+          "project": 52
+        },
+        "selected": {
+          "exercise": 18
+        },
+        "excluded": {}
+      }
+    }
+  },
+  {
+    "scenario": "先修已达标而目标未观测",
+    "input": {
+      "goal": "c",
+      "a_mastery": 0.75,
+      "b_mastery": 0.75,
+      "c_observations": 0
+    },
+    "expected": "允许c的3级专项取得首次目标证据；不要求目标先掌握自身",
+    "actual": {
+      "path_id": "127888b2122e4e8e8df7b64d2844fee7",
+      "status": "ready",
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "c",
+          "title": "综合应用",
+          "reason": "服务于目标综合应用；综合应用：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-003",
+          "title": "c练习3",
+          "reason": "关联目标：综合应用。相关证据：综合应用：未观测（0次证据）。必要先修：变量基础：达到当前准备阈值（1次证据）、数组基础：达到当前准备阈值（1次证据）。难度3/5、认知负荷4/6；能力尚未知，难度排序使用先验参考，不是已测得的能力。选择原因：保留独立专项练习机会，避免项目池规模挤占练习；主要评分贡献为目标覆盖（0.200）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-004",
+          "title": "a练习4",
+          "reason": "关联目标：综合应用。相关证据：变量基础：达到当前准备阈值（1次证据）。必要先修：无必要先修。难度2/5、认知负荷3/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：保留独立专项练习机会，避免项目池规模挤占练习；主要评分贡献为先修准备（0.250）。"
+        },
+        {
+          "type": "project",
+          "target": "project-001",
+          "title": "a项目",
+          "reason": "关联目标：综合应用。相关证据：变量基础：达到当前准备阈值（1次证据）。必要先修：无必要先修。难度3/5、认知负荷5/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.250）。"
+        },
+        {
+          "type": "project",
+          "target": "project-002",
+          "title": "b项目",
+          "reason": "关联目标：综合应用。相关证据：数组基础：达到当前准备阈值（1次证据）。必要先修：变量基础：达到当前准备阈值（1次证据）。难度3/5、认知负荷5/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为目标覆盖（0.200）。"
+        }
+      ],
+      "stats": {
+        "raw_candidates": {
+          "exercise": 2,
+          "project": 3
+        },
+        "eligible_candidates": {
+          "exercise": 2,
+          "project": 2
+        },
+        "selected": {
+          "exercise": 2,
+          "knowledge": 1,
+          "project": 2
+        },
+        "excluded": {
+          "project_evidence_insufficient": 1
+        }
+      },
+      "warnings": []
+    }
+  },
+  {
+    "scenario": "已有种子库-新学生",
+    "input": {
+      "goals": [
+        "kp-01-01",
+        "kp-02-01",
+        "kp-03-01",
+        "kp-04-01",
+        "kp-05-01",
+        "kp-06-01",
+        "kp-07-01",
+        "kp-08-01",
+        "kp-09-01",
+        "kp-10-01"
+      ],
+      "load": 6,
+      "data": "temporary seed copy; advanced observations are explicit test fixtures"
+    },
+    "expected": "新学生先基础诊断；已有证据学生保留专项练习且项目不超过2",
+    "actual": {
+      "stats": {
+        "raw_candidates": {
+          "exercise": 22,
+          "project": 52
+        },
+        "eligible_candidates": {
+          "diagnostic": 1
+        },
+        "selected": {
+          "diagnostic": 1,
+          "knowledge": 8
+        },
+        "excluded": {
+          "prerequisite_not_ready": 44,
+          "project_evidence_insufficient": 1,
+          "unrelated": 28
+        }
+      },
+      "warnings": [],
+      "tasks": [
+        {
+          "type": "knowledge",
+          "target": "kp-01-01",
+          "reason": "服务于目标变量声明、if条件、数组声明、字符数组、函数声明、递归基例、地址运算符、指针形参、结构体声明、malloc分配；变量声明：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "kp-02-01",
+          "reason": "服务于目标if条件；if条件：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "kp-03-01",
+          "reason": "服务于目标数组声明、字符数组、地址运算符、指针形参、malloc分配；数组声明：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "kp-04-01",
+          "reason": "服务于目标字符数组；字符数组：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "kp-05-01",
+          "reason": "服务于目标函数声明、递归基例、结构体声明；函数声明：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "kp-05-02",
+          "reason": "服务于目标递归基例；函数定义：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "kp-06-01",
+          "reason": "服务于目标递归基例；递归基例：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "knowledge",
+          "target": "kp-07-01",
+          "reason": "服务于目标地址运算符、指针形参、malloc分配；地址运算符：未观测（0次证据）。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。"
+        },
+        {
+          "type": "diagnostic",
+          "target": "problem-001",
+          "reason": "关联目标：变量声明、if条件、数组声明、字符数组、函数声明、递归基例、地址运算符、指针形参、结构体声明、malloc分配。相关证据：变量声明：未观测（0次证据）、算术运算：未观测（0次证据）。必要先修：变量声明：未观测（0次证据）。难度1/5、认知负荷2/6；能力尚未知，难度排序使用先验参考，不是已测得的能力。本基础题同时测查部分先修，只用于取得或补充其评测证据，不表示该先修已掌握。选择原因：优先取得必要先修的首次或补充诊断证据；主要评分贡献为先修准备（0.250）。"
+        }
+      ]
+    }
+  },
+  {
+    "scenario": "已有种子库-有通过证据学生",
+    "input": {
+      "goals": [
+        "kp-01-01",
+        "kp-02-01",
+        "kp-03-01",
+        "kp-04-01",
+        "kp-05-01",
+        "kp-06-01",
+        "kp-07-01",
+        "kp-08-01",
+        "kp-09-01",
+        "kp-10-01"
+      ],
+      "load": 6,
+      "data": "temporary seed copy; advanced observations are explicit test fixtures"
+    },
+    "expected": "新学生先基础诊断；已有证据学生保留专项练习且项目不超过2",
+    "actual": {
+      "stats": {
+        "raw_candidates": {
+          "exercise": 22,
+          "project": 52
+        },
+        "eligible_candidates": {
+          "exercise": 9,
+          "project": 37
+        },
+        "selected": {
+          "exercise": 9,
+          "project": 2
+        },
+        "excluded": {
+          "unrelated": 28
+        }
+      },
+      "warnings": [],
+      "tasks": [
+        {
+          "type": "exercise",
+          "target": "problem-018",
+          "reason": "关联目标：malloc分配。相关证据：malloc分配：达到当前准备阈值（3次证据）、free释放：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、数组声明：达到当前准备阈值（3次证据）、地址运算符：达到当前准备阈值（3次证据）、指针声明：达到当前准备阈值（3次证据）、malloc分配：达到当前准备阈值（3次证据）。难度3/5、认知负荷4/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：保留独立专项练习机会，避免项目池规模挤占练习；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-017",
+          "reason": "关联目标：结构体声明。相关证据：结构体声明：达到当前准备阈值（3次证据）、结构体数组：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、函数声明：达到当前准备阈值（3次证据）、结构体声明：达到当前准备阈值（3次证据）。难度3/5、认知负荷4/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：保留独立专项练习机会，避免项目池规模挤占练习；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-014",
+          "reason": "关联目标：指针形参。相关证据：指针形参：达到当前准备阈值（3次证据）、指针交换：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、数组声明：达到当前准备阈值（3次证据）、地址运算符：达到当前准备阈值（3次证据）、指针声明：达到当前准备阈值（3次证据）、指针形参：达到当前准备阈值（3次证据）。难度3/5、认知负荷4/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "project",
+          "target": "project-019",
+          "reason": "关联目标：函数声明、递归基例、结构体声明。相关证据：函数声明：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）。难度2/5、认知负荷4/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-008",
+          "reason": "关联目标：数组声明、字符数组、地址运算符、指针形参、malloc分配。相关证据：数组声明：达到当前准备阈值（3次证据）、数组最大值：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、数组声明：达到当前准备阈值（3次证据）。难度2/5、认知负荷3/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "project",
+          "target": "project-016",
+          "reason": "关联目标：字符数组。相关证据：字符数组：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、数组声明：达到当前准备阈值（3次证据）。难度2/5、认知负荷4/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-007",
+          "reason": "关联目标：递归基例。相关证据：递归基例：达到当前准备阈值（3次证据）、最大公约数递归：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、函数声明：达到当前准备阈值（3次证据）、函数定义：达到当前准备阈值（3次证据）、递归基例：达到当前准备阈值（3次证据）。难度2/5、认知负荷3/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-006",
+          "reason": "关联目标：递归基例。相关证据：递归基例：达到当前准备阈值（3次证据）、阶乘递归：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、函数声明：达到当前准备阈值（3次证据）、函数定义：达到当前准备阈值（3次证据）、递归基例：达到当前准备阈值（3次证据）。难度2/5、认知负荷3/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-001",
+          "reason": "关联目标：变量声明、if条件、数组声明、字符数组、函数声明、递归基例、地址运算符、指针形参、结构体声明、malloc分配。相关证据：变量声明：达到当前准备阈值（3次证据）、算术运算：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）。难度1/5、认知负荷2/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.250）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-004",
+          "reason": "关联目标：if条件。相关证据：if条件：达到当前准备阈值（3次证据）、嵌套分支：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、if条件：达到当前准备阈值（3次证据）。难度1/5、认知负荷2/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.219）。"
+        },
+        {
+          "type": "exercise",
+          "target": "problem-003",
+          "reason": "关联目标：if条件。相关证据：if条件：达到当前准备阈值（3次证据）、if-else分支：达到当前准备阈值（3次证据）。必要先修：变量声明：达到当前准备阈值（3次证据）、if条件：达到当前准备阈值（3次证据）。难度1/5、认知负荷2/6；难度排序参考已有评测均值，仍是启发式估计。选择原因：在先修与负荷约束内按任务类型轮换，并在类型内按评分排序；主要评分贡献为先修准备（0.219）。"
+        }
+      ]
+    }
+  }
+]

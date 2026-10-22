@@ -1,0 +1,6 @@
+{
+  "authentication_restored": true,
+  "status": "PASS",
+  "data_reimported": false,
+  "password_source": "existing_project_env"
+}

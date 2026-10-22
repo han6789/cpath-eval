@@ -4,6 +4,56 @@ export type User = {
   display_name: string;
   role: "student" | "teacher" | "admin";
 };
+export const TUTOR_CONTEXT_VERSION = "tutor-context.v1" as const;
+// Backend ChatInput / TutorContext reject unknown contract versions.
+export type TutorRequest = {
+  context_version: typeof TUTOR_CONTEXT_VERSION;
+  session_id: string | null;
+  problem_id: string | null;
+  message: string;
+  hint_level: number;
+  current_code?: string;
+  expected_path_id: string | null;
+  expected_submission_id?: string | null;
+};
+export type TutorFeedback = {
+  version: "tutor-feedback.v1";
+  status: "hypotheses" | "insufficient_evidence";
+  hypotheses: {
+    statement: string;
+    certainty: "hypothesis";
+    confidence: number;
+    evidence_ids: string[];
+    knowledge_ids: string[];
+  }[];
+  feedback: { level: number; text: string };
+  suggested_actions: {
+    action: "review_resource" | "retry_problem" | "request_replan";
+    target_id: string;
+  }[];
+};
+export type TutorReply = {
+  session_id: string;
+  content: string;
+  mode: "llm" | "rules";
+  evidence: {
+    context_version: typeof TUTOR_CONTEXT_VERSION;
+    context_revision: string;
+    problem_id: string | null;
+    submission_id: string | null;
+    assessment_applicability:
+      "current" | "stale_code" | "pending" | "unavailable" | "missing";
+    path_id: string | null;
+    path_version: string | null;
+    code_hash: string | null;
+    hint_level: number;
+    limitations: string[];
+    validated_output: TutorFeedback | null;
+    model_error: { code: string; issue_types?: string[] } | null;
+    warning: string | null;
+  };
+  warning: string | null;
+};
 export type Knowledge = {
   id: string;
   name: string;
@@ -88,7 +138,7 @@ export type PathItem = {
   id: string;
   target_id: string;
   title: string;
-  task_type: "knowledge" | "exercise" | "project";
+  task_type: "knowledge" | "diagnostic" | "exercise" | "project";
   reason: string;
   knowledge_ids: string[];
   prerequisites: string[];
@@ -103,6 +153,17 @@ export type LearningPath = {
   max_load: number;
   created_at: string;
   items: PathItem[];
+  planning?: {
+    status: string;
+    warnings: {
+      code: string;
+      knowledge_id: string;
+      message: string;
+      suggestion: string;
+    }[];
+    stats?: unknown;
+    trigger?: unknown;
+  };
 };
 export type Project = {
   id: string;
