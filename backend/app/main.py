@@ -1,0 +1,94 @@
+import logging
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException
+from sqlalchemy import text
+from app.adapters.graph import GraphUnavailable
+from app.config import get_settings
+from app.db import SessionLocal
+from app.api.routes import router, ok
+from app.api.teacher import router as teacher_router
+from app.api.project_work import router as project_router
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+app = FastAPI(
+    title="CPathEval API", version="0.1.0", description="知识图谱驱动的个性化 C 语言自动评测；API 前缀 /api/v1"
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origins.split(","),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.include_router(router)
+app.include_router(teacher_router)
+app.include_router(project_router)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"data": None, "meta": {}, "error": {"code": f"HTTP_{exc.status_code}", "message": str(exc.detail)}},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    fields = [{"field": ".".join(str(x) for x in e["loc"]), "message": e["msg"]} for e in exc.errors()]
+    return JSONResponse(
+        status_code=422,
+        content={
+            "data": None,
+            "meta": {},
+            "error": {"code": "VALIDATION_ERROR", "message": "参数校验失败", "fields": fields},
+        },
+    )
+
+
+@app.exception_handler(GraphUnavailable)
+async def graph_error(request, exc):
+    return JSONResponse(
+        status_code=503, content={"data": None, "meta": {}, "error": {"code": "GRAPH_UNAVAILABLE", "message": str(exc)}}
+    )
+
+
+@app.exception_handler(Exception)
+async def internal_error(request, exc):
+    logging.getLogger(__name__).error("Unhandled API error on %s (%s)", request.url.path, type(exc).__name__)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "data": None,
+            "meta": {},
+            "error": {"code": "INTERNAL_ERROR", "message": "服务器处理失败，请联系管理员检查日志"},
+        },
+    )
+
+
+@app.get("/api/v1/health")
+def health():
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"data": None, "meta": {}, "error": {"code": "DATABASE_UNAVAILABLE", "message": "数据库不可用"}},
+        )
+    s = get_settings()
+    return ok(
+        {
+            "status": "ok",
+            "database": "sqlite_dev" if s.database_url.startswith("sqlite") else "postgresql",
+            "graph_backend": s.graph_backend,
+            "judge_configured": bool(s.judge0_url),
+            "feedback_mode": "llm" if s.llm_base_url and s.llm_model else "rules",
+            "demo_accounts_enabled": s.allow_demo_accounts,
+        }
+    )

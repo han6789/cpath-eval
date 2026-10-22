@@ -1,0 +1,192 @@
+from sqlalchemy import select, update
+from datetime import timezone
+from app.algorithms.assessment import posterior, update_mastery
+from app.algorithms.planner import plan
+from app.models import (
+    GraphEdge,
+    GraphNode,
+    KnowledgeState,
+    LearningPath,
+    MasteryEvidence,
+    PathItem,
+    Problem,
+    Project,
+    ProjectWork,
+    Submission,
+)
+from app.repositories.catalog import knowledge_ids
+
+
+def states(db, user_id):
+    existing = {s.knowledge_id: s for s in db.scalars(select(KnowledgeState).where(KnowledgeState.user_id == user_id))}
+    return [
+        {
+            "knowledge_id": n.id,
+            "name": n.name,
+            "chapter": n.chapter,
+            **(posterior(existing[n.id].alpha, existing[n.id].beta) if n.id in existing else posterior(1, 1)),
+            "observations": existing[n.id].observations if n.id in existing else 0,
+            "data_source": "submission_evidence" if n.id in existing else "unobserved_prior",
+        }
+        for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint").order_by(GraphNode.id))
+    ]
+
+
+def apply_evidence(db, s: Submission, tags: list[str]):
+    duplicate = (
+        db.scalar(
+            select(MasteryEvidence.id).where(
+                MasteryEvidence.user_id == s.user_id,
+                MasteryEvidence.problem_id == s.problem_id,
+                MasteryEvidence.code_hash == s.code_hash,
+            )
+        )
+        is not None
+    )
+    evidence_count = len(
+        list(
+            db.scalars(
+                select(MasteryEvidence.id).where(
+                    MasteryEvidence.user_id == s.user_id, MasteryEvidence.problem_id == s.problem_id
+                )
+            )
+        )
+    )
+    if duplicate or evidence_count >= 5:
+        return False
+    db.add(MasteryEvidence(user_id=s.user_id, problem_id=s.problem_id, code_hash=s.code_hash, submission_id=s.id))
+    for k in tags:
+        state = db.scalar(
+            select(KnowledgeState).where(KnowledgeState.user_id == s.user_id, KnowledgeState.knowledge_id == k)
+        )
+        if not state:
+            state = KnowledgeState(user_id=s.user_id, knowledge_id=k, alpha=1, beta=1, observations=0)
+            db.add(state)
+        state.alpha, state.beta, changed = update_mastery(state.alpha, state.beta, s.pass_ratio, evidence_count)
+        state.observations += int(changed)
+    db.flush()
+    return True
+
+
+def generate_path(db, user_id, goals=None, max_load=None):
+    latest = db.scalar(
+        select(LearningPath)
+        .where(LearningPath.user_id == user_id, LearningPath.active.is_(True))
+        .order_by(LearningPath.created_at.desc())
+    )
+    if goals is None:
+        goals = list(latest.goals) if latest else ["kp-01-01", "kp-01-09", "kp-02-01", "kp-02-06"]
+        # Keep explicit goals while adding recent inferred gaps for remediation.
+        recent = list(
+            db.scalars(
+                select(Submission)
+                .where(Submission.user_id == user_id, Submission.pass_ratio < 1)
+                .order_by(Submission.created_at.desc())
+                .limit(5)
+            )
+        )
+        for submission in recent:
+            for d in submission.diagnostics:
+                if d["knowledge_id"] not in goals and len(goals) < 10:
+                    goals.append(d["knowledge_id"])
+    max_load = max_load if max_load is not None else latest.max_load if latest else 6
+    knowledge = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint"))}
+    mastery = {s["knowledge_id"]: s["mastery"] for s in states(db, user_id)}
+    prerequisites = [
+        (e.source, e.target) for e in db.scalars(select(GraphEdge).where(GraphEdge.kind == "PREREQUISITE_OF"))
+    ]
+    completed_items = list(
+        db.scalars(
+            select(PathItem)
+            .join(LearningPath, PathItem.path_id == LearningPath.id)
+            .where(LearningPath.user_id == user_id, PathItem.completed.is_(True), PathItem.task_type == "knowledge")
+        )
+    )
+    completed = set()
+    failures = list(db.scalars(select(Submission).where(Submission.user_id == user_id, Submission.pass_ratio < 1)))
+    for item in completed_items:
+        if not any(
+            s.updated_at.replace(tzinfo=timezone.utc) > item.updated_at.replace(tzinfo=timezone.utc)
+            and any(d["knowledge_id"] == item.target_id for d in s.diagnostics)
+            for s in failures
+        ):
+            completed.add(item.target_id)
+    candidates = []
+    for p in db.scalars(select(Problem)):
+        passed = db.scalar(
+            select(Submission.id).where(
+                Submission.user_id == user_id, Submission.problem_id == p.id, Submission.pass_ratio == 1
+            )
+        )
+        if passed:
+            continue
+        candidates.append(
+            {
+                "task_type": "exercise",
+                "target_id": p.id,
+                "title": p.title,
+                "knowledge_ids": knowledge_ids(db, "problem", p.id),
+                "difficulty": p.difficulty,
+                "cognitive_load": p.difficulty + 1,
+            }
+        )
+    for p in db.scalars(select(Project)):
+        if db.scalar(
+            select(ProjectWork.id).where(
+                ProjectWork.user_id == user_id,
+                ProjectWork.project_id == p.id,
+                ProjectWork.status == "reviewed",
+                ProjectWork.score >= 60,
+            )
+        ):
+            continue
+        candidates.append(
+            {
+                "task_type": "project",
+                "target_id": p.id,
+                "title": p.title,
+                "knowledge_ids": knowledge_ids(db, "project", p.id),
+                "difficulty": p.difficulty,
+                "cognitive_load": p.cognitive_load,
+            }
+        )
+    tasks = plan(knowledge, prerequisites, mastery, candidates, goals, max_load, completed)
+    db.execute(
+        update(LearningPath).where(LearningPath.user_id == user_id, LearningPath.active.is_(True)).values(active=False)
+    )
+    path = LearningPath(user_id=user_id, goals=goals, max_load=max_load, active=True)
+    db.add(path)
+    db.flush()
+    for i, task in enumerate(tasks):
+        db.add(PathItem(path_id=path.id, position=i, **task))
+    db.flush()
+    return path
+
+
+def path_public(db, p):
+    if not p:
+        return None
+    items = []
+    for i in db.scalars(select(PathItem).where(PathItem.path_id == p.id).order_by(PathItem.position)):
+        data = {
+            k: getattr(i, k)
+            for k in (
+                "id",
+                "position",
+                "task_type",
+                "target_id",
+                "title",
+                "reason",
+                "knowledge_ids",
+                "prerequisites",
+                "evidence",
+                "difficulty",
+                "completed",
+                "submission_id",
+            )
+        }
+        if i.submission_id:
+            s = db.get(Submission, i.submission_id)
+            data["assessment"] = {"status": s.status, "score": s.score}
+        items.append(data)
+    return {"id": p.id, "goals": p.goals, "max_load": p.max_load, "created_at": p.created_at, "items": items}

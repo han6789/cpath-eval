@@ -61,3 +61,12 @@ git push origin master
 ## 辅助仓库内容
 
 `.workbuddy/memory/` 下有按日期记录的项目工作日志，若需了解历史决策背景**可以读取**，但不要提交或修改。
+
+## 开发环境与验收补充
+
+- Python 环境统一使用 Miniconda 的 `cpatheval`，不创建 venv/virtualenv。
+- 后端在 `backend/` 执行；前端在 `frontend/` 执行，运行步骤见 README。
+- 数据库结构通过 Alembic 管理；`app/migration_schema_v1.py` 是初始迁移冻结快照，不随模型演进修改。
+- 真实应用只能使用 Judge0 运行代码，禁止宿主机执行或悄悄启用 mock。测试 mock 必须标记 `test_mock`。
+- 资源保留来源与演示标记；不预置假学生成绩。隐藏测试不能出现在学生结果、对话上下文或日志中。
+- 改动后执行 Pytest、Ruff、前端测试及 build；外部服务验证和未验收情况写入 `docs/IMPLEMENTATION_STATUS.md`。

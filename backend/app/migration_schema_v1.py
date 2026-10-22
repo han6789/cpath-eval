@@ -1,0 +1,262 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def uid() -> str:
+    return uuid4().hex
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Record:
+    id: Mapped[str] = mapped_column(String(80), primary_key=True, default=uid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class User(Record, Base):
+    __tablename__ = "users"
+    username: Mapped[str] = mapped_column(String(100), unique=True)
+    display_name: Mapped[str] = mapped_column(String(100))
+    password_hash: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(String(20))
+    __table_args__ = (CheckConstraint("role in ('student','teacher','admin')"),)
+
+
+class AuthSession(Record, Base):
+    __tablename__ = "auth_sessions"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Course(Record, Base):
+    __tablename__ = "courses"
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+
+
+class Classroom(Record, Base):
+    __tablename__ = "classes"
+    title: Mapped[str] = mapped_column(String(200))
+    teacher_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"))
+
+
+class Enrollment(Record, Base):
+    __tablename__ = "course_enrollments"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    class_id: Mapped[str] = mapped_column(ForeignKey("classes.id"))
+    __table_args__ = (UniqueConstraint("user_id", "class_id"),)
+
+
+class GraphNode(Record, Base):
+    __tablename__ = "graph_nodes"
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    name: Mapped[str] = mapped_column(String(200), index=True)
+    chapter: Mapped[str] = mapped_column(String(80), default="", index=True)
+    knowledge_type: Mapped[str] = mapped_column(String(30), default="概念")
+    description: Mapped[str] = mapped_column(Text)
+    source_type: Mapped[str] = mapped_column(String(60), default="general_c_demo")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class GraphEdge(Record, Base):
+    __tablename__ = "graph_edges"
+    source: Mapped[str] = mapped_column(ForeignKey("graph_nodes.id"), index=True)
+    target: Mapped[str] = mapped_column(ForeignKey("graph_nodes.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    __table_args__ = (UniqueConstraint("source", "target", "kind"), CheckConstraint("source != target"))
+
+
+class Problem(Record, Base):
+    __tablename__ = "problems"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    input_description: Mapped[str] = mapped_column(Text)
+    output_description: Mapped[str] = mapped_column(Text)
+    starter_code: Mapped[str] = mapped_column(Text)
+    difficulty: Mapped[int] = mapped_column(Integer)
+    time_limit: Mapped[float] = mapped_column(Float, default=2)
+    memory_limit: Mapped[int] = mapped_column(Integer, default=128000)
+    weights: Mapped[dict] = mapped_column(JSON, default=lambda: {"correctness": 1.0})
+    source_type: Mapped[str] = mapped_column(String(60), default="general_c_demo")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    __table_args__ = (
+        CheckConstraint("difficulty between 1 and 5"),
+        CheckConstraint("time_limit > 0 and time_limit <= 10"),
+        CheckConstraint("memory_limit >= 16000 and memory_limit <= 256000"),
+    )
+
+
+class TestCase(Record, Base):
+    __tablename__ = "test_cases"
+    problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"), index=True)
+    stdin: Mapped[str] = mapped_column(Text)
+    expected_output: Mapped[str] = mapped_column(Text)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=True)
+    knowledge_ids: Mapped[list] = mapped_column(JSON, default=list)
+    weight: Mapped[float] = mapped_column(Float, default=1)
+    __table_args__ = (CheckConstraint("weight > 0"),)
+
+
+class ProblemKnowledge(Record, Base):
+    __tablename__ = "problem_knowledge_mappings"
+    problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"), index=True)
+    knowledge_id: Mapped[str] = mapped_column(ForeignKey("graph_nodes.id"))
+    __table_args__ = (UniqueConstraint("problem_id", "knowledge_id"),)
+
+
+class Project(Record, Base):
+    __tablename__ = "projects"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    difficulty: Mapped[int] = mapped_column(Integer)
+    cognitive_load: Mapped[int] = mapped_column(Integer)
+    skills: Mapped[list] = mapped_column(JSON)
+    recommendation_conditions: Mapped[dict] = mapped_column(JSON)
+    rubric: Mapped[dict] = mapped_column(JSON)
+    source_type: Mapped[str] = mapped_column(String(60), default="general_c_demo")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    __table_args__ = (CheckConstraint("difficulty between 1 and 5"), CheckConstraint("cognitive_load between 1 and 10"))
+
+
+class ProjectKnowledge(Record, Base):
+    __tablename__ = "project_knowledge_mappings"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    knowledge_id: Mapped[str] = mapped_column(ForeignKey("graph_nodes.id"))
+    __table_args__ = (UniqueConstraint("project_id", "knowledge_id"),)
+
+
+class ProjectProblem(Record, Base):
+    __tablename__ = "project_problem_mappings"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"))
+    __table_args__ = (UniqueConstraint("project_id", "problem_id"),)
+
+
+class Resource(Record, Base):
+    __tablename__ = "learning_resources"
+    knowledge_id: Mapped[str] = mapped_column(ForeignKey("graph_nodes.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    source_type: Mapped[str] = mapped_column(String(60), default="general_c_demo")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Submission(Record, Base):
+    __tablename__ = "submissions"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"), index=True)
+    code: Mapped[str] = mapped_column(Text)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pass_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    diagnostics: Mapped[list] = mapped_column(JSON, default=list)
+    feedback: Mapped[dict] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    judge_mode: Mapped[str] = mapped_column(String(20), default="judge0")
+    __table_args__ = (Index("ix_submission_user_code", "user_id", "problem_id", "code_hash"),)
+
+
+class TestResult(Record, Base):
+    __tablename__ = "submission_test_results"
+    submission_id: Mapped[str] = mapped_column(ForeignKey("submissions.id"), index=True)
+    test_case_id: Mapped[str] = mapped_column(ForeignKey("test_cases.id"))
+    token: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    status: Mapped[str] = mapped_column(String(80))
+    passed: Mapped[bool] = mapped_column(Boolean)
+    stdout: Mapped[str] = mapped_column(Text, default="")
+    stderr: Mapped[str] = mapped_column(Text, default="")
+    compile_output: Mapped[str] = mapped_column(Text, default="")
+    time: Mapped[float | None] = mapped_column(Float, nullable=True)
+    memory: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    __table_args__ = (UniqueConstraint("submission_id", "test_case_id"),)
+
+
+class KnowledgeState(Record, Base):
+    __tablename__ = "learner_knowledge_states"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    knowledge_id: Mapped[str] = mapped_column(ForeignKey("graph_nodes.id"))
+    alpha: Mapped[float] = mapped_column(Float, default=1)
+    beta: Mapped[float] = mapped_column(Float, default=1)
+    observations: Mapped[int] = mapped_column(Integer, default=0)
+    __table_args__ = (UniqueConstraint("user_id", "knowledge_id"), CheckConstraint("alpha >= 1 and beta >= 1"))
+
+
+class MasteryEvidence(Record, Base):
+    __tablename__ = "mastery_evidence"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    submission_id: Mapped[str] = mapped_column(ForeignKey("submissions.id"))
+    __table_args__ = (UniqueConstraint("user_id", "problem_id", "code_hash"),)
+
+
+class LearningPath(Record, Base):
+    __tablename__ = "learning_paths"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    goals: Mapped[list] = mapped_column(JSON)
+    max_load: Mapped[int] = mapped_column(Integer, default=6)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+
+
+class PathItem(Record, Base):
+    __tablename__ = "learning_path_items"
+    path_id: Mapped[str] = mapped_column(ForeignKey("learning_paths.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    task_type: Mapped[str] = mapped_column(String(30))
+    target_id: Mapped[str] = mapped_column(String(80))
+    title: Mapped[str] = mapped_column(String(200))
+    reason: Mapped[str] = mapped_column(Text)
+    knowledge_ids: Mapped[list] = mapped_column(JSON)
+    prerequisites: Mapped[list] = mapped_column(JSON)
+    evidence: Mapped[dict] = mapped_column(JSON)
+    difficulty: Mapped[int] = mapped_column(Integer)
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    submission_id: Mapped[str | None] = mapped_column(ForeignKey("submissions.id"), nullable=True)
+    __table_args__ = (UniqueConstraint("path_id", "position"),)
+
+
+class ChatSession(Record, Base):
+    __tablename__ = "chat_sessions"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    problem_id: Mapped[str | None] = mapped_column(ForeignKey("problems.id"), nullable=True)
+
+
+class ChatMessage(Record, Base):
+    __tablename__ = "chat_messages"
+    session_id: Mapped[str] = mapped_column(ForeignKey("chat_sessions.id"), index=True)
+    role: Mapped[str] = mapped_column(String(20))
+    content: Mapped[str] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(30))
+    evidence: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+metadata = Base.metadata

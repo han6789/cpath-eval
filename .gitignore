@@ -45,3 +45,9 @@ dist/
 *.tmp
 outputs/
 runs/
+*.db
+*.db-shm
+*.db-wal
+test-results/
+playwright-report/
+*.tsbuildinfo

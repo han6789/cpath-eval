@@ -1,0 +1,426 @@
+import time
+from datetime import datetime, timezone
+from collections import defaultdict, deque
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.config import get_settings
+from app.db import get_db
+from app.models import (
+    AuthSession,
+    ChatMessage,
+    ChatSession,
+    Course,
+    GraphEdge,
+    GraphNode,
+    LearningPath,
+    PathItem,
+    Problem,
+    Project,
+    Resource,
+    Submission,
+    User,
+)
+from app.repositories.catalog import node_public, problem_public, project_public, validate_knowledge_ids
+from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, PathInput
+from app.security import current_user, hash_password, issue_token, token_hash, verify_password
+from app.services import learning
+from app.services.chat import chat
+from app.services.judging import enqueue, submission_public
+
+router = APIRouter(prefix="/api/v1")
+attempts = defaultdict(deque)
+
+
+def ok(data, **meta):
+    # SQLite returns timezone-naive UTC timestamps; always send an explicit offset.
+    encoded = jsonable_encoder(
+        data,
+        custom_encoder={
+            datetime: lambda value: (
+                value.replace(tzinfo=timezone.utc).isoformat()
+                if value.tzinfo is None
+                else value.astimezone(timezone.utc).isoformat()
+            )
+        },
+    )
+    return {"data": encoded, "meta": meta, "error": None}
+
+
+def require(db, model, id):
+    obj = db.get(model, id)
+    if not obj:
+        raise HTTPException(404, "资源不存在")
+    return obj
+
+
+@router.post("/auth/login")
+def login(payload: LoginInput, request: Request, db: Session = Depends(get_db)):
+    key = (request.client.host if request.client else "unknown", payload.username)
+    stamp = time.monotonic()
+    if len(attempts) > 10000:
+        attempts.clear()
+    queue = attempts[key]
+    while queue and queue[0] < stamp - 60:
+        queue.popleft()
+    if len(queue) >= 10:
+        raise HTTPException(429, "登录尝试过多，请一分钟后重试")
+    queue.append(stamp)
+    user = db.scalar(select(User).where(User.username == payload.username))
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(401, "用户名或密码错误")
+    queue.clear()
+    return ok({"token": issue_token(db, user), "user": user_public(user)})
+
+
+def user_public(user):
+    return {"id": user.id, "username": user.username, "display_name": user.display_name, "role": user.role}
+
+
+@router.get("/auth/me")
+def me(user: User = Depends(current_user)):
+    return ok(user_public(user))
+
+
+@router.post("/auth/logout")
+def logout(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    digest = token_hash(request.headers["Authorization"].split(" ", 1)[1])
+    session = db.scalar(select(AuthSession).where(AuthSession.token_hash == digest))
+    if session:
+        db.delete(session)
+    db.commit()
+    return ok({"logged_out": True})
+
+
+@router.post("/auth/password")
+def change_password(payload: PasswordInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(400, "原密码错误")
+    user.password_hash = hash_password(payload.new_password)
+    for session in db.scalars(select(AuthSession).where(AuthSession.user_id == user.id)):
+        db.delete(session)
+    db.commit()
+    return ok({"changed": True, "message": "密码已修改，所有登录会话已失效"})
+
+
+@router.get("/courses")
+def courses(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok([{"id": c.id, "title": c.title, "description": c.description} for c in db.scalars(select(Course))])
+
+
+@router.get("/problems")
+def problems(
+    q: str = Query(default="", max_length=100),
+    difficulty: int | None = Query(default=None, ge=1, le=5),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    query = select(Problem).order_by(Problem.created_at, Problem.id)
+    if q:
+        query = query.where(Problem.title.contains(q, autoescape=True))
+    if difficulty:
+        query = query.where(Problem.difficulty == difficulty)
+    return ok([problem_public(db, p) for p in db.scalars(query.limit(200))])
+
+
+@router.get("/problems/{id}")
+def problem(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(problem_public(db, require(db, Problem, id), True))
+
+
+@router.get("/projects")
+def projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok([project_public(db, p) for p in db.scalars(select(Project).order_by(Project.id).limit(300))])
+
+
+@router.get("/projects/{id}")
+def project(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(project_public(db, require(db, Project, id)))
+
+
+@router.post("/submissions", status_code=201)
+def submit(payload: CodeInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(submission_public(db, enqueue(db, user, require(db, Problem, payload.problem_id), payload.code)))
+
+
+@router.get("/submissions")
+def submissions(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(
+        select(Submission).where(Submission.user_id == user.id).order_by(Submission.created_at.desc()).limit(50)
+    )
+    return ok(
+        [
+            {
+                k: getattr(s, k)
+                for k in ("id", "problem_id", "status", "score", "pass_ratio", "judge_mode", "created_at")
+            }
+            for s in rows
+        ]
+    )
+
+
+@router.get("/submissions/{id}")
+def submission(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = require(db, Submission, id)
+    if s.user_id != user.id:
+        raise HTTPException(404, "提交不存在")
+    return ok(submission_public(db, s))
+
+
+@router.get("/knowledge")
+def knowledge(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(
+        [
+            node_public(n)
+            for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint").order_by(GraphNode.id))
+        ]
+    )
+
+
+@router.get("/graph")
+def graph(
+    q: str = Query(default="", max_length=100),
+    chapter: str = "",
+    knowledge_type: str = "",
+    center: str | None = None,
+    depth: int = Query(default=1, ge=1, le=2),
+    relation: str = "",
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    from app.adapters.graph import Neo4jGraph
+
+    query = select(GraphNode).where(GraphNode.kind == "KnowledgePoint").order_by(GraphNode.id)
+    if q:
+        query = query.where(GraphNode.name.contains(q, autoescape=True))
+    if chapter:
+        query = query.where(GraphNode.chapter == chapter)
+    if knowledge_type:
+        query = query.where(GraphNode.knowledge_type == knowledge_type)
+    if center:
+        require(db, GraphNode, center)
+        ids = {center}
+        for _ in range(depth):
+            edges = db.scalars(select(GraphEdge).where((GraphEdge.source.in_(ids)) | (GraphEdge.target.in_(ids))))
+            for e in edges:
+                if (
+                    (not relation or e.kind == relation)
+                    and db.get(GraphNode, e.source).kind == "KnowledgePoint"
+                    and db.get(GraphNode, e.target).kind == "KnowledgePoint"
+                ):
+                    ids.update((e.source, e.target))
+        ids = {center} | set(sorted(ids - {center})[:59])
+    else:
+        ids = set(db.scalars(query.with_only_columns(GraphNode.id).limit(32)))
+    settings = get_settings()
+    if settings.graph_backend == "neo4j":
+        adapter = Neo4jGraph(settings)
+        try:
+            nodes, edges = adapter.query(list(ids))
+        finally:
+            adapter.close()
+    else:
+        nodes = [node_public(n) for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(ids)))]
+        edges = [
+            {k: getattr(e, k) for k in ("id", "source", "target", "kind")}
+            for e in db.scalars(select(GraphEdge).where(GraphEdge.source.in_(ids), GraphEdge.target.in_(ids)))
+        ]
+    if relation:
+        edges = [e for e in edges if e["kind"] == relation]
+    mastery = {s["knowledge_id"]: s["mastery"] if s["observations"] else None for s in learning.states(db, user.id)}
+    for n in nodes:
+        n["mastery"] = mastery.get(n["id"])
+    return ok({"nodes": nodes, "edges": edges}, backend=settings.graph_backend, limit=60 if center else 32)
+
+
+@router.get("/knowledge/{id}")
+def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.models import ProblemKnowledge, ProjectKnowledge
+
+    n = require(db, GraphNode, id)
+    if n.kind != "KnowledgePoint":
+        raise HTTPException(404, "知识点不存在")
+    before = list(
+        db.scalars(select(GraphEdge.source).where(GraphEdge.target == id, GraphEdge.kind == "PREREQUISITE_OF"))
+    )
+    after = list(
+        db.scalars(select(GraphEdge.target).where(GraphEdge.source == id, GraphEdge.kind == "PREREQUISITE_OF"))
+    )
+    return ok(
+        {
+            **node_public(n),
+            "prerequisites": [node_public(db.get(GraphNode, k)) for k in before],
+            "successors": [node_public(db.get(GraphNode, k)) for k in after],
+            "problems": [
+                problem_public(db, p)
+                for p in db.scalars(
+                    select(Problem)
+                    .join(ProblemKnowledge, Problem.id == ProblemKnowledge.problem_id)
+                    .where(ProblemKnowledge.knowledge_id == id)
+                )
+            ],
+            "projects": [
+                project_public(db, p)
+                for p in db.scalars(
+                    select(Project)
+                    .join(ProjectKnowledge, Project.id == ProjectKnowledge.project_id)
+                    .where(ProjectKnowledge.knowledge_id == id)
+                )
+            ],
+            "resources": [
+                {"id": r.id, "title": r.title, "content": r.content, "source_type": r.source_type, "is_demo": r.is_demo}
+                for r in db.scalars(select(Resource).where(Resource.knowledge_id == id))
+            ],
+        }
+    )
+
+
+@router.get("/learning/states")
+def learner_states(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(learning.states(db, user.id))
+
+
+@router.get("/learning/path")
+def path(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = db.scalar(
+        select(LearningPath)
+        .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
+        .order_by(LearningPath.created_at.desc())
+    )
+    return ok(learning.path_public(db, p))
+
+
+@router.post("/learning/path")
+def new_path(payload: PathInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if payload.goals and not validate_knowledge_ids(db, payload.goals):
+        raise HTTPException(422, "目标包含无效知识点")
+    db.scalar(select(User).where(User.id == user.id).with_for_update())
+    p = learning.generate_path(db, user.id, payload.goals or None, payload.max_load)
+    db.commit()
+    return ok(learning.path_public(db, p))
+
+
+@router.post("/learning/items/{id}/complete")
+def complete_item(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    item = require(db, PathItem, id)
+    path = require(db, LearningPath, item.path_id)
+    if path.user_id != user.id:
+        raise HTTPException(404, "学习任务不存在")
+    if item.task_type != "knowledge":
+        raise HTTPException(409, "练习由通过评测自动完成；项目需教师按评分标准审核")
+    db.scalar(select(User).where(User.id == user.id).with_for_update())
+    item.completed = True
+    db.flush()
+    p = learning.generate_path(db, user.id)
+    db.commit()
+    return ok(learning.path_public(db, p))
+
+
+@router.get("/learning/report")
+def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from collections import Counter
+
+    rows = list(db.scalars(select(Submission).where(Submission.user_id == user.id).order_by(Submission.created_at)))
+    errors = Counter(d["error_pattern"] for s in rows for d in s.diagnostics)
+    return ok(
+        {
+            "states": learning.states(db, user.id),
+            "trend": [
+                {"id": s.id, "at": s.created_at, "score": s.score, "status": s.status, "problem_id": s.problem_id}
+                for s in rows
+            ],
+            "errors": dict(errors),
+            "data_note": "掌握度是提交证据驱动的推断；无记录知识点显示未观测先验，不视为真实掌握成绩。",
+        }
+    )
+
+
+@router.get("/learning/knowledge/{id}/history")
+def knowledge_history(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.models import ProblemKnowledge, ProjectKnowledge, ProjectWork
+
+    node = require(db, GraphNode, id)
+    if node.kind != "KnowledgePoint":
+        raise HTTPException(404, "知识点不存在")
+    submissions = list(
+        db.scalars(
+            select(Submission)
+            .join(ProblemKnowledge, ProblemKnowledge.problem_id == Submission.problem_id)
+            .where(Submission.user_id == user.id, ProblemKnowledge.knowledge_id == id)
+            .order_by(Submission.created_at.desc())
+        )
+    )
+    works = list(
+        db.scalars(
+            select(ProjectWork)
+            .join(ProjectKnowledge, ProjectKnowledge.project_id == ProjectWork.project_id)
+            .where(
+                ProjectWork.user_id == user.id, ProjectKnowledge.knowledge_id == id, ProjectWork.status == "reviewed"
+            )
+            .order_by(ProjectWork.created_at.desc())
+        )
+    )
+    return ok(
+        {
+            "name": node.name,
+            "submissions": [
+                {
+                    "id": s.id,
+                    "problem_id": s.problem_id,
+                    "status": s.status,
+                    "score": s.score,
+                    "created_at": s.created_at,
+                    "diagnostics": [d for d in s.diagnostics if d["knowledge_id"] == id],
+                    "mastery_counted": s.feedback.get("mastery_updated", False),
+                }
+                for s in submissions
+            ],
+            "project_reviews": [
+                {
+                    "id": w.id,
+                    "project_id": w.project_id,
+                    "score": w.score,
+                    "review": w.review,
+                    "created_at": w.created_at,
+                }
+                for w in works
+            ],
+        }
+    )
+
+
+@router.get("/chat/sessions")
+def sessions(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(
+        [
+            {"id": s.id, "problem_id": s.problem_id, "created_at": s.created_at}
+            for s in db.scalars(
+                select(ChatSession)
+                .where(ChatSession.user_id == user.id)
+                .order_by(ChatSession.created_at.desc())
+                .limit(50)
+            )
+        ]
+    )
+
+
+@router.get("/chat/sessions/{id}")
+def messages(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = require(db, ChatSession, id)
+    if s.user_id != user.id:
+        raise HTTPException(404, "会话不存在")
+    return ok(
+        [
+            {"role": m.role, "content": m.content, "mode": m.mode, "evidence": m.evidence}
+            for m in db.scalars(
+                select(ChatMessage).where(ChatMessage.session_id == id).order_by(ChatMessage.created_at)
+            )
+        ]
+    )
+
+
+@router.post("/chat")
+def send_chat(payload: ChatInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(chat(db, user, payload))

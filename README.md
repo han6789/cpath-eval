@@ -1,38 +1,215 @@
 # CPathEval
 
-> 项目说明待补充。
+**知识图谱驱动的个性化编程自动评测系统**
 
-## 环境准备
+Knowledge Graph-Driven Adaptive Programming Assessment System
 
-```bash
-git clone git@gitee.com:wushuanghan/cpath-eval.git
-cd CPathEval
-```
+面向高校《C 语言程序设计》，提供“知识图谱 → 分层实践 → 隔离自动评测 → 证据诊断 → 掌握度更新 → 自适应路径 → 分级反馈”的本地可运行 Web 系统。
 
-## 目录结构
+本版包含中文学生工作台、Monaco 在线练习、Cytoscape 局部图谱、可解释路径、学习报告、多轮学伴，以及教师班级分析、资源管理、CSV 报告和项目作品审核。初始资源是明确标记的通用 C 知识演示数据：**224 个知识点、1,102 条关系、52 个不同项目、22 道练习、71 个测试用例**。不预置学生成绩，不声称抽取自未提供教材，不包含教学实验结果。
 
-```
+当前验收记录见 [实施进度](docs/IMPLEMENTATION_STATUS.md)。本机实际启动并验证的是 **SQLite + SQL 图投影开发模式**；PostgreSQL、Neo4j 和 Compose 已实现配置/适配，尚需运行实例验收。Judge0 CE 已通过正确、错误及编译错误的真实执行。未配置真实 LLM，学伴明确使用规则反馈。
+
+## 技术栈与目录
+
+- 前端：React 19、TypeScript、Vite、Tailwind CSS 4、React Router、TanStack Query、Monaco、Cytoscape.js、ECharts、Lucide。
+- 后端：Python 3.11（Miniconda）、FastAPI、Pydantic 2、SQLAlchemy 2、Alembic、Pytest、Ruff。
+- 正式存储：PostgreSQL 16 + Neo4j 5；显式开发存储：SQLite + SQL 图投影。任务队列使用业务数据库，无 Redis。
+- 外部适配：Judge0 HTTP API；可配置 OpenAI 兼容 LLM。未配置或故障均显示真实错误。
+
+```text
 CPathEval/
-├── .gitignore
-└── README.md
+├── backend/
+│   ├── app/
+│   │   ├── api/             # 版本化 API、教师与作品审核
+│   │   ├── services/        # 事务、队列、学习状态和对话
+│   │   ├── repositories/    # 资源查询与公开视图
+│   │   ├── algorithms/      # 评分、诊断、Beta 更新、先修路径、静态信号
+│   │   ├── adapters/        # Judge0 / Neo4j / LLM
+│   │   ├── models.py       # 外键、唯一约束和索引
+│   │   ├── main.py         # FastAPI
+│   │   └── worker.py       # 持久化评测 worker
+│   ├── alembic/versions/    # 数据库版本迁移
+│   ├── seed/               # 可重复资源编排、验证与导入
+│   └── tests/
+├── frontend/src/pages/      # 学生与教师页面
+├── frontend/e2e/            # 真实浏览器工作流
+├── scripts/                 # PowerShell 安装与启动
+├── docs/                    # 架构、算法、API、演示、验收与截图
+├── compose.yaml
+├── environment.yml
+└── .env.example
 ```
 
-## 使用说明
+## 本地启动（PowerShell + Miniconda）
 
-（补充中）
+环境要求：Miniconda，Node.js 22，npm。以下命令从仓库根目录执行；不要使用 Python venv。开发服务仅绑定环回地址。
 
-## 同步方式
-
-本项目通过 Gitee 做多端同步：
-
-```bash
-git add .
-git commit -m "描述本次改动"
-git push
+```powershell
+cd D:\CPathEval
+conda create -n cpatheval python=3.11 pip -y
+conda activate cpatheval
+python -m pip install -r backend/requirements.lock.txt
+python -m pip install -e './backend[dev]' --no-deps
+cd frontend
+npm ci
+cd ..
+Copy-Item .env.example .env
 ```
 
-拉取远程更新：
+**已有 `.env` 时不要覆盖。** 编辑根目录 `.env`，设置至少12位的 `DEMO_PASSWORD`。本次本机已创建 `cpatheval` 环境并初始化本地 `.env`，可直接运行下面的初始化和三个启动脚本。
 
-```bash
-git pull
+```dotenv
+DATABASE_URL=sqlite:///./cpatheval.db
+GRAPH_BACKEND=sql
+ALLOW_DEMO_ACCOUNTS=true
+DEMO_PASSWORD=你选择的本地演示密码
+JUDGE0_URL=https://ce.judge0.com
 ```
+
+`JUDGE0_URL` 留空仍可浏览资源、编写代码、规划路径和获取规则提示；提交会明确返回服务未配置，不会执行本机代码。配置上述公开 CE 地址时，自行提交的代码与用例会发送到该服务，公共排队延迟不由本系统控制；正式使用应改为自托管地址。
+
+初始化数据库与资源（可重复执行，不覆盖已有密码、资源编辑或学习记录）：
+
+```powershell
+cd backend
+python -m app.bootstrap
+python -m seed.build
+cd ..
+```
+
+在**三个终端**分别执行，或用激活环境后的等价命令：
+
+```powershell
+# 终端1：API
+.\scripts\run-backend.ps1
+# 终端2：评测 worker（必须运行，否则提交保持排队）
+.\scripts\run-worker.ps1
+# 终端3：网页
+.\scripts\run-frontend.ps1
+```
+
+- 网页：http://127.0.0.1:5173
+- API / OpenAPI：http://127.0.0.1:8000/docs
+- 健康信息：http://127.0.0.1:8000/api/v1/health
+
+也可运行 `scripts/setup.ps1` 自动创建/复用 Miniconda 环境和安装依赖，然后手动配置 `.env` 和初始化。不要在项目工作目录外启动后端，因为 SQLite 数据路径相对 `backend/`。
+
+## 演示账户与密码
+
+| 用户名 | 角色 |
+|---|---|
+| student | 演示学生 |
+| student2 | 第二位演示学生，用于权限隔离和不同路径比较 |
+| teacher | 演示班教师 |
+| admin | 管理员 |
+
+**本次本机演示密码：`CPathEval-Local-2026!`**。此值仅用于本机初始化的四个账户；新部署密码以自己设置的 `DEMO_PASSWORD` 为准，仓库不含真实服务密钥。
+
+密码以随机盐 PBKDF2-SHA256 哈希存储。登录后到“账户与运行信息”修改，所有旧会话立即失效。重新导入 seed 不重置密码；改变 `.env` 中 DEMO_PASSWORD 只影响尚未创建的演示账户。正式部署设置 `ALLOW_DEMO_ACCOUNTS=false` 并使用真实用户/班级管理流程；本版未包含公开注册或学校 SSO。
+
+## PostgreSQL / Neo4j 与 Docker Compose
+
+先让 Docker Desktop 的 Linux 引擎处于运行状态。在 `.env` 设置非空 `POSTGRES_PASSWORD`、至少8位 `NEO4J_PASSWORD`、演示密码与所需 Judge0 参数。PostgreSQL 密码将进入连接 URL，建议只使用随机字母数字、`-`、`_`，或正确 URL 编码。
+
+```powershell
+# 已运行本地服务时先 Ctrl+C 停止，释放 8000/5173 端口。
+docker compose config --quiet
+docker compose up --build -d
+docker compose logs -f init api worker
+```
+
+Compose 会等待数据库健康 → Alembic 迁移 → seed 导入 → Neo4j 投影同步 → API/worker/web 启动。宿主端口仅绑定127.0.0.1，数据保存在命名卷；不要使用 `down -v` 清理已有教学数据。
+
+如果只使用数据库容器、本地运行 Python：
+
+```powershell
+docker compose up -d postgres neo4j
+# 编辑 .env：
+# DATABASE_URL=postgresql+psycopg://cpatheval:密码@localhost:5432/cpatheval
+# GRAPH_BACKEND=neo4j
+# NEO4J_URI=bolt://localhost:7687
+# NEO4J_USER=neo4j
+# NEO4J_PASSWORD=自己的密码
+cd backend
+python -m app.bootstrap
+python -m app.adapters.graph
+```
+
+SQL 图投影是显式开发选项，界面页脚与健康信息均有标记。选择 Neo4j 后查询失败不会静默回退。教师修改图谱或资源后，通过图谱管理的“同步到 Neo4j”按钮同步，或者运行上述命令。当前图谱管理以单个 C 课程为范围，跨课程图谱权限和自动增量同步待扩展。
+
+## Judge0 配置与验证
+
+```dotenv
+JUDGE0_URL=https://你的Judge0服务地址
+JUDGE0_API_KEY=
+JUDGE0_AUTH_HEADER=X-Auth-Token
+JUDGE0_LANGUAGE_ID=50
+JUDGE0_POLL_INTERVAL=1
+JUDGE0_POLL_LIMIT=60
+```
+
+按服务的 `/languages` 查询配置 C 编译器 ID。若使用其他网关，可调整认证头；需要额外 RapidAPI host 头的网关暂不支持，应使用自托管/直接 API 或扩展适配器。实现依据 [Judge0 CE 官方 API](https://ce.judge0.com/docs)。服务支持多个 API 版本，请以实际语言列表为准。
+
+逐用例创建 token 并轮询，base64 处理文本输入输出，限制执行时间、内存、文件大小并禁用网络。编译/运行/超时分别持久化，服务错误不计分、不更新掌握度。不会通过 subprocess 在应用宿主机执行提交代码。worker 应与 API 同时运行；开发 SQLite 只运行一个 worker，PostgreSQL 支持跳过锁定行领取任务。
+
+真实外部验证（仅发送脚本内三份自编写公开探针，不运行本机编译器）：
+
+```powershell
+cd backend
+python scripts_verify_judge0.py --url https://ce.judge0.com
+```
+
+默认评分100%来自功能测试。API 可以配置功能正确性、效率和有限的静态规范/质量指标权重；后两项仅是可解释代理，不是编译器级语义或内存安全分析。对指针/链表/资源管理的实现要求有明确的人工复核说明。
+
+## LLM 配置
+
+```dotenv
+LLM_BASE_URL=https://你的兼容接口/v1
+LLM_MODEL=你选择的模型名
+LLM_API_KEY=你的密钥
+```
+
+地址需包含服务要求的 `/v1` 前缀，应用追加 `/chat/completions`。重启后端后调用学伴，成功消息标记“模型辅助反馈”。传入最近评测摘要、候选弱知识、课程复习卡、当前题目和最近12条对话，不包含隐藏测试的输入/期望/实际输出。模型故障时明确显示错误并用规则提示；不修改客观分数。未配置时完全使用标明来源的三级规则反馈。
+
+本次没有模型服务凭证，真实模型调用**尚未验收**；兼容请求格式和服务异常使用明确的 mock 单元测试。
+
+## 测试与真实验收
+
+```powershell
+conda activate cpatheval
+cd backend
+python -m seed.build
+python -m pytest
+python -m ruff check app seed tests
+cd ../frontend
+npm test
+npm run build
+npm audit
+```
+
+后端40项测试已通过，覆盖认证/班级边界/隐藏用例、数据/DAG、客观评分、重复提交、掌握度、先修/目标/负荷规划、Judge0/LLM格式与异常、项目审核、事务失败回滚、迁移升降级。前端4项组件交互测试已通过。外部调用在单元测试使用显式 test_mock，不能代替真实评测结果。
+
+运行网页、API、worker 后进行浏览器验收：
+
+```powershell
+cd frontend
+npx playwright install chromium
+# 本机浏览器下载 TLS 出错时可使用已经安装的 Edge：
+$env:E2E_BROWSER_CHANNEL='msedge'
+$env:E2E_PASSWORD='你的DEMO_PASSWORD'
+$env:E2E_REAL_JUDGE='1'
+npm run e2e
+```
+
+不设置 `E2E_REAL_JUDGE=1` 时，真实外部评测测试明确跳过，其他页面使用实际本地 API。真实网页评测会提交正确和错误代码，等待外部服务逐例完成；测试总超时10分钟。最终浏览器结果和真实服务验收以 [实施进度](docs/IMPLEMENTATION_STATUS.md) 为准。截图在 `docs/screenshots/`。Monaco 和图表已按需裁剪，但编辑器仍是较大的懒加载包，构建会保留大小提醒。
+
+## 端到端演示与研究边界
+
+按照 [完整演示指南](docs/DEMO_GUIDE.md) 操作“生成路径 → 提交两数之和 → 真实四例评测 → 查看诊断与报告 → 路径动态更新 → 分级提示 → 教师班级分析”。项目另有提交作品和教师分项审核闭环。
+
+算法是独立、可替换的可解释基线：Beta(1,1)先验，每次不同代码最多2单位证据，同一题最多5份不同版本计入；先修阈值0.6，路径权重为薄弱覆盖.35、准备度.25、目标.20、难度.15、多样性.05，认知负荷为硬限制。详见 [算法设计](docs/ALGORITHM_DESIGN.md)。
+
+当前限制：课程复习卡和先修关系需要教师复核；知识状态和诊断置信度尚未校准；暂不含知识追踪模型比较、教材/PPT抽取管线、文件上传、SSO、用户/班级创建界面、正式教学实验与生产监控。教师作品审核不能冒充自动项目执行。正式部署还需验证 PostgreSQL/Neo4j/自托管 Judge0、HTTPS反代、备份与恢复和服务容量。
+
+更多文档：[架构](docs/ARCHITECTURE.md)、[数据模型](docs/DATABASE_SCHEMA.md)、[API](docs/API.md)、[测试计划](docs/TEST_PLAN.md)、[开发计划](PLANS.md)。Gitee 主分支为 master，遵守 AGENTS.md，不进行 force push，不提交 `.env`、密钥或 `.workbuddy/`。

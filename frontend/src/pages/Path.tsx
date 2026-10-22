@@ -1,0 +1,209 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  Code2,
+  Layers,
+  Route,
+} from "lucide-react";
+import { api, post } from "../api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Loading,
+  PageTitle,
+  Panel,
+} from "../components";
+import type { Knowledge, LearningPath } from "../types";
+export default function Path() {
+  const client = useQueryClient(),
+    [goals, setGoals] = useState<string[]>([]),
+    [load, setLoad] = useState(6);
+  const knowledge = useQuery({
+    queryKey: ["knowledge"],
+    queryFn: () => api<Knowledge[]>("/knowledge"),
+  });
+  const path = useQuery({
+    queryKey: ["path"],
+    queryFn: () => api<LearningPath | null>("/learning/path"),
+  });
+  const generate = useMutation({
+    mutationFn: () =>
+      post<LearningPath>("/learning/path", { goals, max_load: load }),
+    onSuccess: (p) => client.setQueryData(["path"], p),
+  });
+  const complete = useMutation({
+    mutationFn: (id: string) =>
+      post<LearningPath>(`/learning/items/${id}/complete`),
+    onSuccess: (p) => client.setQueryData(["path"], p),
+  });
+  const names = new Map(knowledge.data?.map((n) => [n.id, n.name]));
+  if (path.isLoading) return <Loading />;
+  return (
+    <>
+      <PageTitle
+        eyebrow="ONE STEP AT A TIME"
+        title="我的学习路径"
+        description="先补齐必要基础，再进入适合当前状态的练习与项目。"
+      />
+      <Panel title="调整学习目标">
+        <div className="path-settings">
+          <label>
+            目标知识点（可多选，最多10项）
+            <select
+              multiple
+              aria-label="学习目标"
+              value={goals}
+              onChange={(e) =>
+                setGoals(
+                  Array.from(e.target.selectedOptions)
+                    .map((o) => o.value)
+                    .slice(0, 10),
+                )
+              }
+            >
+              {knowledge.data?.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.chapter} · {n.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div>
+            <label>
+              认知负荷上限 <strong>{load}/10</strong>
+              <input
+                aria-label="认知负荷上限"
+                type="range"
+                min="1"
+                max="10"
+                value={load}
+                onChange={(e) => setLoad(Number(e.target.value))}
+              />
+            </label>
+            <p className="muted">
+              留空目标时延续当前目标，首次使用将从基本数据类型与分支循环开始。
+            </p>
+            <button
+              className="primary"
+              disabled={generate.isPending}
+              onClick={() => generate.mutate()}
+            >
+              <Route size={17} />
+              {generate.isPending
+                ? "正在规划…"
+                : path.data
+                  ? "重新规划路径"
+                  : "生成学习路径"}
+            </button>
+          </div>
+        </div>
+        {knowledge.error && <ErrorBox error={knowledge.error} />}
+      </Panel>
+      {(path.error || generate.error || complete.error) && (
+        <ErrorBox error={path.error || generate.error || complete.error} />
+      )}
+      <div className="path-summary">
+        <span>
+          {path.data ? `${path.data.items.length} 项学习任务` : "尚未规划"}
+        </span>
+        <span>先修约束 · 薄弱覆盖 · 负荷限制 · 多样性</span>
+      </div>
+      {path.data?.items.length ? (
+        <div className="learning-timeline">
+          {path.data.items.map((item, i) => {
+            const Icon = {
+              knowledge: BookOpen,
+              exercise: Code2,
+              project: Layers,
+            }[item.task_type];
+            return (
+              <article key={item.id} className="path-task">
+                <div className="timeline-marker">
+                  {item.completed ? (
+                    <Check size={18} />
+                  ) : (
+                    String(i + 1).padStart(2, "0")
+                  )}
+                </div>
+                <div className="task-body">
+                  <header>
+                    <Badge
+                      tone={item.task_type === "knowledge" ? "mint" : "neutral"}
+                    >
+                      <Icon size={13} />
+                      {
+                        {
+                          knowledge: "知识学习",
+                          exercise: "专项练习",
+                          project: "综合项目",
+                        }[item.task_type]
+                      }
+                    </Badge>
+                    <span className="fine">难度 {item.difficulty}/5</span>
+                  </header>
+                  <h2>{item.title}</h2>
+                  <p>{item.reason}</p>
+                  <div className="tags">
+                    {item.knowledge_ids.map((k) => (
+                      <Link className="badge" key={k} to={`/graph?center=${k}`}>
+                        {names.get(k) || k}
+                      </Link>
+                    ))}
+                  </div>
+                  {item.prerequisites.length > 0 && (
+                    <p className="fine">
+                      前置要求：
+                      {item.prerequisites
+                        .map((k) => names.get(k) || k)
+                        .join("、")}
+                    </p>
+                  )}
+                  <details>
+                    <summary>查看推荐证据与权重</summary>
+                    <pre>{JSON.stringify(item.evidence, null, 2)}</pre>
+                  </details>
+                  <div className="flex-row">
+                    <Link
+                      className="primary"
+                      to={
+                        item.task_type === "knowledge"
+                          ? `/graph?center=${item.target_id}`
+                          : item.task_type === "exercise"
+                            ? `/practice/${item.target_id}`
+                            : `/projects/${item.target_id}`
+                      }
+                    >
+                      开始{item.task_type === "knowledge" ? "学习" : "任务"}
+                      <ArrowRight size={15} />
+                    </Link>
+                    {item.task_type === "knowledge" && !item.completed && (
+                      <button
+                        className="secondary"
+                        disabled={complete.isPending}
+                        onClick={() => complete.mutate(item.id)}
+                      >
+                        已阅读，继续下一步
+                      </button>
+                    )}
+                    {item.completed && <Badge tone="mint">已完成</Badge>}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <Empty>
+          <Route size={34} />
+          <h3>规划下一步，从一个目标开始</h3>
+          <p>生成路径后，推荐理由和相关证据会与每项任务一起呈现。</p>
+        </Empty>
+      )}
+    </>
+  );
+}
