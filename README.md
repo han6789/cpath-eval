@@ -5,7 +5,7 @@
 ## 环境准备
 
 ```bash
-git clone git@gitee.com:wushuanghan/CPathEval.git
+git clone git@gitee.com:wushuanghan/cpath-eval.git
 cd CPathEval
 ```
 
