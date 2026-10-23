@@ -173,6 +173,12 @@ python scripts_verify_judge0.py --url https://ce.judge0.com
 
 自测直接等待 Judge0 返回，不依赖正式评测 worker；远端排队或超时会明确反馈，不转到宿主机执行。每个 API 进程限制同一用户一次自测、最多8个并发自测，并限制短时间重复请求。正式评测仍需启动原有 worker。
 
+正式评测耗时定位：`cpatheval.oj_timing` 日志按提交ID记录 API 入队/响应、创建至worker认领、语言核对、Judge0流水线、结果保存、掌握度/路径计算和最终提交。成功结果的 `feedback.timing` 保存最终提交前的聚合快照；最终 commit 的实测耗时只写日志，避免为了保存计时再写一次数据库。日志不包含代码、Judge0 token 或隐藏用例内容/ID。
+
+worker 默认同时保持最多3个正式用例在途，继续逐一保存每个 token/结果，全部结果完成后才按原规则评分与更新掌握度。可用可选配置 `JUDGE0_INFLIGHT_TESTS=1` 恢复串行、取值1至4；无需修改现有 `.env`。任务数、用例内容和资源限制不变。进度结果查询改为固定2次SQL查询，前端保留1.2秒轮询，没有新增交互。
+
+浏览器 Performance 的 `oj.submit`、`oj.poll`、`oj.render` measure 记录提交往返、实际轮询间隔和收到最终结果至DOM提交的延迟，采用有界缓存且不记录代码或输入输出。Judge0记录HTTP往返、轮询休眠、CPU/运行wall time及远端created→finished聚合时间；无法独立测出编译耗时，缺失字段保留未知。远端各用例时间会重叠，流水线与数据库计时也有包含关系，不能直接相加；跨进程时间差需时钟同步。[本轮单次实测与限制](docs/IMPLEMENTATION_STATUS.md)。
+
 ## LLM 配置
 
 ```dotenv

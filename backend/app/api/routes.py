@@ -30,6 +30,7 @@ from app.services import learning
 from app.services.chat import chat
 from app.services.judging import enqueue, submission_public
 from app.services.execution import get_judge, require_runtime, run_code, runtime_status
+from app.services.oj_timing import elapsed_ms, emit
 
 router = APIRouter(prefix="/api/v1")
 attempts = defaultdict(deque)
@@ -144,12 +145,17 @@ def project(id: str, user: User = Depends(current_user), db: Session = Depends(g
 @router.post("/submissions", status_code=201)
 def submit(
     payload: CodeInput,
+    request: Request,
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
     runtime=Depends(runtime_status),
 ):
     require_runtime(runtime)
-    return ok(submission_public(db, enqueue(db, user, require(db, Problem, payload.problem_id), payload.code)))
+    started = time.perf_counter()
+    submission = enqueue(db, user, require(db, Problem, payload.problem_id), payload.code)
+    request.state.submission_id = submission.id
+    emit("api_enqueued", submission.id, enqueue_ms=elapsed_ms(started), language_check_ms=runtime.get("check_ms"))
+    return ok(submission_public(db, submission))
 
 
 @router.get("/judge/runtime")
@@ -188,10 +194,11 @@ def submissions(user: User = Depends(current_user), db: Session = Depends(get_db
 
 
 @router.get("/submissions/{id}")
-def submission(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def submission(id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     s = require(db, Submission, id)
     if s.user_id != user.id:
         raise HTTPException(404, "提交不存在")
+    request.state.submission_id = s.id
     return ok(submission_public(db, s))
 
 

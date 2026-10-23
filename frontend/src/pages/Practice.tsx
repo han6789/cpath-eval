@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -39,6 +39,11 @@ import type {
 } from "../types";
 import SubmissionResult from "./SubmissionResult";
 import { SelfTestResult, Waiting } from "./ExecutionStatus";
+import {
+  pollAssessment,
+  recordAssessmentRender,
+  submitAssessment,
+} from "../ojTiming";
 (self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
   getWorker: () => new EditorWorker(),
 };
@@ -81,7 +86,7 @@ export default function Practice() {
   });
   const result = useQuery({
     queryKey: ["submission", submissionId],
-    queryFn: () => api<Submission>(`/submissions/${submissionId}`),
+    queryFn: () => pollAssessment(submissionId!),
     enabled: !!submissionId,
     refetchInterval: (q) =>
       q.state.error
@@ -96,7 +101,7 @@ export default function Practice() {
       client.invalidateQueries({ queryKey: ["judge-runtime"] });
   };
   const submit = useMutation({
-    mutationFn: (request: Request) => post<Submission>("/submissions", request),
+    mutationFn: (request: Request) => submitAssessment(request),
     retry: false,
     onError: refreshRuntimeOnFailure,
     onSuccess: (s, request) => {
@@ -131,6 +136,10 @@ export default function Practice() {
         client.invalidateQueries({ queryKey: [key] });
     }
   }, [result.data?.status, result.data?.problem_id, id, client]);
+  useLayoutEffect(() => {
+    if (result.data?.problem_id === id && result.data)
+      recordAssessmentRender(result.data.id, result.data.status);
+  }, [result.data, id]);
   if (list.isLoading) return <Loading />;
   if (list.error) return <ErrorBox error={list.error} />;
   if (!id) {

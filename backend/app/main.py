@@ -1,4 +1,5 @@
 import logging
+import time
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -12,6 +13,7 @@ from app.api.routes import router, ok
 from app.api.teacher import router as teacher_router
 from app.api.project_work import router as project_router
 from app.api.materials import router as materials_router
+from app.services.oj_timing import elapsed_ms, emit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -30,6 +32,33 @@ app.include_router(router)
 app.include_router(teacher_router)
 app.include_router(project_router)
 app.include_router(materials_router)
+
+
+@app.middleware("http")
+async def oj_request_timing(request: Request, call_next):
+    tracked = (
+        request.url.path == "/api/v1/submissions"
+        and request.method == "POST"
+        or (
+            request.method == "GET"
+            and request.url.path.startswith("/api/v1/submissions/")
+            and request.url.path.count("/") == 4
+        )
+    )
+    if not tracked:
+        return await call_next(request)
+    started = time.perf_counter()
+    response = await call_next(request)
+    duration = elapsed_ms(started)
+    response.headers["Server-Timing"] = f"oj_api;dur={duration}"
+    emit(
+        "api_response_headers",
+        getattr(request.state, "submission_id", None),
+        method=request.method,
+        status=response.status_code,
+        api_to_headers_ms=duration,
+    )
+    return response
 
 
 @app.exception_handler(HTTPException)

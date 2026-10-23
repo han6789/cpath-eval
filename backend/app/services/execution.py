@@ -24,8 +24,14 @@ def get_judge():
 
 
 def runtime_status(judge=Depends(get_judge)):
+    started = time.perf_counter()
     try:
-        return {"status": "ready", **judge.ensure_c(), "message": "当前练习使用 C，已核对 Judge0 编译器。"}
+        return {
+            "status": "ready",
+            **judge.ensure_c(),
+            "message": "当前练习使用 C，已核对 Judge0 编译器。",
+            "check_ms": round((time.perf_counter() - started) * 1000, 3),
+        }
     except JudgeLanguageMismatch as exc:
         return {"status": "mismatch", "language": "c", "message": str(exc)}
     except JudgeUnavailable as exc:

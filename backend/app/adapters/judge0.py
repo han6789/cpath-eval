@@ -1,7 +1,9 @@
 import base64
 import re
 import time
+import math
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 import httpx
@@ -51,10 +53,36 @@ class Judge0:
         self.settings = settings
         self.client = client or httpx.Client(timeout=15)
         self.headers = {settings.judge0_auth_header: settings.judge0_api_key} if settings.judge0_api_key else {}
+        self.reset_metrics()
+
+    def reset_metrics(self):
+        self.metrics = {
+            "submit_http_ms": 0.0,
+            "poll_http_ms": 0.0,
+            "language_http_ms": 0.0,
+            "poll_sleep_ms": 0.0,
+            "poll_calls": 0,
+            "queued_observations": 0,
+            "processing_observations": 0,
+            "reported_cpu_ms_sum": None,
+            "reported_wall_ms_sum": None,
+            "remote_turnaround_ms_sum": None,
+            "reported_cpu_samples": 0,
+            "reported_wall_samples": 0,
+            "remote_turnaround_samples": 0,
+        }
 
     def _request(self, method: str, path: str, **kwargs):
         if not self.settings.judge0_url:
             raise JudgeUnavailable("未配置 JUDGE0_URL；应用不会在宿主机运行代码")
+        started = time.perf_counter()
+        stage = (
+            "language_http_ms"
+            if path.startswith("/languages/")
+            else "submit_http_ms"
+            if method == "POST"
+            else "poll_http_ms"
+        )
         try:
             response = self.client.request(
                 method, self.settings.judge0_url.rstrip("/") + path, headers=self.headers, **kwargs
@@ -65,6 +93,8 @@ class Judge0:
             raise JudgeUnavailable(f"Judge0 服务 HTTP {exc.response.status_code}，请检查服务、认证和语言配置") from None
         except (httpx.HTTPError, ValueError) as exc:
             raise JudgeUnavailable(f"Judge0 请求失败 ({type(exc).__name__})，请检查地址、认证和服务健康状态") from exc
+        finally:
+            self.metrics[stage] += (time.perf_counter() - started) * 1000
 
     def ensure_c(self):
         data = self._request("GET", f"/languages/{self.settings.judge0_language_id}")
@@ -109,14 +139,22 @@ class Judge0:
         for _ in range(self.settings.judge0_poll_limit):
             if time.monotonic() >= deadline:
                 break
-            data = self._request("GET", f"/submissions/{token}?base64_encoded=true")
+            self.metrics["poll_calls"] += 1
+            data = self._request(
+                "GET",
+                f"/submissions/{token}?base64_encoded=true&fields=status,stdout,stderr,compile_output,time,memory,wall_time,created_at,finished_at",
+            )
             try:
                 status = data["status"]["id"]
                 if status in (1, 2):
+                    self.metrics["queued_observations" if status == 1 else "processing_observations"] += 1
+                    sleep_started = time.perf_counter()
                     time.sleep(self.settings.judge0_poll_interval)
+                    self.metrics["poll_sleep_ms"] += (time.perf_counter() - sleep_started) * 1000
                     continue
                 if status >= 13 or status < 3:
                     raise JudgeUnavailable("Judge0 内部错误，结果不作为学习证据")
+                self._record_remote_times(data)
                 return JudgeResult(
                     status=data["status"]["description"],
                     passed=status == 3,
@@ -130,6 +168,26 @@ class Judge0:
             except (KeyError, TypeError, ValueError) as exc:
                 raise JudgeUnavailable("Judge0 返回了无效结果") from exc
         raise JudgeUnavailable("Judge0 状态轮询超时，本次不计入掌握度")
+
+    def _record_remote_times(self, data):
+        # Missing fields remain unknown, not fabricated zero-duration compilation/queue time.
+        for source, target in [("time", "reported_cpu_ms_sum"), ("wall_time", "reported_wall_ms_sum")]:
+            try:
+                value = float(data[source]) * 1000
+                if math.isfinite(value) and value >= 0:
+                    self.metrics[target] = (self.metrics[target] or 0) + value
+                    self.metrics["reported_cpu_samples" if source == "time" else "reported_wall_samples"] += 1
+            except (KeyError, TypeError, ValueError):
+                pass
+        try:
+            created = datetime.fromisoformat(data["created_at"].replace("Z", "+00:00"))
+            finished = datetime.fromisoformat(data["finished_at"].replace("Z", "+00:00"))
+            delta = (finished - created).total_seconds() * 1000
+            if delta >= 0:
+                self.metrics["remote_turnaround_ms_sum"] = (self.metrics["remote_turnaround_ms_sum"] or 0) + delta
+                self.metrics["remote_turnaround_samples"] += 1
+        except (KeyError, TypeError, ValueError, AttributeError):
+            pass
 
     def close(self):
         self.client.close()

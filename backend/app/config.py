@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     judge0_language_id: int = 50
     judge0_poll_interval: float = Field(default=1.0, ge=0, le=10)
     judge0_poll_limit: int = Field(default=60, ge=1, le=600)
+    judge0_inflight_tests: int = Field(default=3, ge=1, le=4)
     judge0_deadline_seconds: int = Field(default=120, ge=15, le=300)
     llm_base_url: str = ""
     llm_api_key: str = ""

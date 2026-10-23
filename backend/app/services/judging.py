@@ -1,15 +1,18 @@
 import hashlib
+import time
+from collections import deque
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from app.algorithms.assessment import diagnose, rule_feedback, score_submission
 from app.algorithms.static_analysis import analyze
 from app.config import get_settings
 from app.models import LearningPath, PathItem, Problem, Submission, TestCase, TestResult, User, now
 from app.repositories.catalog import knowledge_ids
 from .learning import apply_evidence, generate_path
+from .oj_timing import elapsed_ms, emit, measure
 
 
 TERMINAL = {"accepted", "wrong_answer", "compile_error", "runtime_error", "service_error"}
@@ -34,11 +37,15 @@ def enqueue(db, user, problem, code):
         status="queued",
     )
     db.add(s)
+    started = time.perf_counter()
     db.commit()
+    emit("enqueue_commit", s.id, db_commit_ms=elapsed_ms(started))
     return s
 
 
 def process_one(session_factory, judge) -> bool:
+    worker_started = time.perf_counter()
+    timings = {}
     with session_factory() as db:
         # Interrupted external calls never generate evidence; explicit retry is a new submission.
         db.execute(
@@ -69,31 +76,53 @@ def process_one(session_factory, judge) -> bool:
         if not claimed.rowcount:
             return False
         submission_id = s.id
+        timings["claim_db_ms"] = elapsed_ms(worker_started)
+        timings["queue_wait_ms"] = round(
+            max(0, (now() - s.created_at.replace(tzinfo=timezone.utc)).total_seconds() * 1000), 3
+        )
+        emit("worker_claimed", submission_id, **timings)
+        if hasattr(judge, "reset_metrics"):
+            judge.reset_metrics()
         runtime = None
         try:
             # Recheck in the worker: configuration can change while a submission is queued.
-            runtime = judge.ensure_c()
+            with measure(timings, "language_check_ms"):
+                runtime = judge.ensure_c()
             p = db.get(Problem, s.problem_id)
             tests = list(db.scalars(select(TestCase).where(TestCase.problem_id == p.id).order_by(TestCase.id)))
             if not tests:
                 raise ValueError("题目缺少测试用例")
             evidence = []
-            for t in tests:
-                token = judge.submit(s.code, t.stdin, t.expected_output, p.time_limit, p.memory_limit)
-                result = TestResult(
-                    submission_id=s.id, test_case_id=t.id, token=token, status="Processing", passed=False
-                )
-                db.add(result)
-                s.updated_at = now()
-                db.commit()  # Persist tokens before polling, so the UI can show progress.
-                output = judge.poll(token)
-                for key, value in asdict(output).items():
-                    setattr(result, key, value[:65536] if isinstance(value, str) else value)
-                db.commit()
-                evidence.append(
-                    {**asdict(output), "test_case_id": t.id, "weight": t.weight, "knowledge_ids": t.knowledge_ids}
-                )
+            pending, next_test = deque(), 0
+            # Bounded overlap of the same official cases, with unchanged CPU/memory limits.
+            # No threads, batch API requirement, retries or skipped testcases.
+            window = get_settings().judge0_inflight_tests
+            with measure(timings, "judge_pipeline_ms"):
+                while next_test < len(tests) or pending:
+                    while next_test < len(tests) and len(pending) < window:
+                        t = tests[next_test]
+                        token = judge.submit(s.code, t.stdin, t.expected_output, p.time_limit, p.memory_limit)
+                        result = TestResult(
+                            submission_id=s.id, test_case_id=t.id, token=token, status="Processing", passed=False
+                        )
+                        with measure(timings, "results_db_ms"):
+                            db.add(result)
+                            s.updated_at = now()
+                            db.commit()  # Tokens stay durable before we wait for any remote result.
+                        pending.append((t, result, token))
+                        next_test += 1
+                    t, result, token = pending.popleft()
+                    output = judge.poll(token)
+                    with measure(timings, "results_db_ms"):
+                        for key, value in asdict(output).items():
+                            setattr(result, key, value[:65536] if isinstance(value, str) else value)
+                        s.updated_at = now()
+                        db.commit()
+                    evidence.append(
+                        {**asdict(output), "test_case_id": t.id, "weight": t.weight, "knowledge_ids": t.knowledge_ids}
+                    )
             # Lock learner row: simultaneous different submissions serialize mastery/path updates.
+            learner_started = time.perf_counter()
             db.scalar(select(User).where(User.id == s.user_id).with_for_update())
             s.score, s.pass_ratio = score_submission(evidence, p.weights, s.code, p.time_limit)
             s.status = (
@@ -132,17 +161,24 @@ def process_one(session_factory, judge) -> bool:
                 ):
                     item.completed = True
                     item.submission_id = s.id
-            generate_path(
-                db,
-                s.user_id,
-                trigger={
-                    "kind": "assessment",
-                    "submission_id": s.id,
-                    "mastery_updated": changed,
-                    "reason": "客观评测完成，检查任务和证据是否有实质变化",
-                },
-            )
+            timings["scoring_and_mastery_ms"] = elapsed_ms(learner_started)
+            with measure(timings, "path_planning_ms"):
+                generate_path(
+                    db,
+                    s.user_id,
+                    trigger={
+                        "kind": "assessment",
+                        "submission_id": s.id,
+                        "mastery_updated": changed,
+                        "reason": "客观评测完成，检查任务和证据是否有实质变化",
+                    },
+                )
+            timings["before_final_commit_ms"] = elapsed_ms(worker_started)
+            remote = {k: round(v, 3) if isinstance(v, float) else v for k, v in getattr(judge, "metrics", {}).items()}
+            s.feedback = {**s.feedback, "timing": {**timings, "judge": remote, "inflight_limit": window}}
+            final_commit_started = time.perf_counter()
             db.commit()  # Results -> diagnosis -> mastery -> path are committed together here.
+            timings["final_commit_ms"] = elapsed_ms(final_commit_started)
         except Exception as exc:
             db.rollback()
             s = db.get(Submission, submission_id)
@@ -161,6 +197,14 @@ def process_one(session_factory, judge) -> bool:
             import logging
 
             logging.getLogger(__name__).error("Submission %s failed (%s)", submission_id, type(exc).__name__)
+        emit(
+            "worker_finished",
+            submission_id,
+            status=s.status,
+            worker_total_ms=elapsed_ms(worker_started),
+            **timings,
+            judge={k: round(v, 3) if isinstance(v, float) else v for k, v in getattr(judge, "metrics", {}).items()},
+        )
         return True
 
 
@@ -183,8 +227,12 @@ def submission_public(db, s):
     }
     data["code"] = s.code
     rows = []
-    for r in db.scalars(select(TestResult).where(TestResult.submission_id == s.id).order_by(TestResult.test_case_id)):
-        t = db.get(TestCase, r.test_case_id)
+    for r, t in db.execute(
+        select(TestResult, TestCase)
+        .join(TestCase, TestCase.id == TestResult.test_case_id)
+        .where(TestResult.submission_id == s.id)
+        .order_by(TestResult.test_case_id)
+    ):
         row = {k: getattr(r, k) for k in ("test_case_id", "status", "passed", "time", "memory", "compile_output")}
         row["hidden"] = t.hidden
         if not t.hidden:
@@ -193,6 +241,6 @@ def submission_public(db, s):
     data["tests"] = rows
     data["progress"] = {
         "completed": sum(r["status"] != "Processing" for r in rows),
-        "total": len(list(db.scalars(select(TestCase.id).where(TestCase.problem_id == s.problem_id)))),
+        "total": db.scalar(select(func.count()).select_from(TestCase).where(TestCase.problem_id == s.problem_id)),
     }
     return data
