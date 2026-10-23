@@ -170,3 +170,52 @@ describe("persisted learning path", () => {
     });
   });
 });
+
+it("opens a material task's actual course source and disables withdrawn reading", async () => {
+  persisted.items = [
+    {
+      ...diagnostic,
+      task_type: "knowledge",
+      target_id: "a",
+      title: "课程资料学习",
+      evidence: {
+        course_source: {
+          chunk_id: "chunk-1",
+          document_id: "doc-1",
+          document_name: "变量讲义.pdf",
+          course_id: "course-c",
+          page: 2,
+          chapter: "变量",
+          locator: "第2页",
+          excerpt: "课程原文片段",
+          similarity: 0.8,
+          document_revision: "revision",
+        },
+      },
+      admission: { ready: true, missing_knowledge_ids: [], message: "可阅读" },
+    },
+  ];
+  const view = mount();
+  await userEvent.click(await screen.findByText(/变量讲义.pdf/, { selector: "summary" }));
+  expect(
+    screen.getByRole("button", { name: "下载原资料" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("课程原文片段")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("link", { name: "开始学习" }),
+  ).not.toBeInTheDocument();
+  view.unmount();
+  persisted.items[0].admission = {
+    ready: false,
+    missing_knowledge_ids: [],
+    message: "资料已撤回",
+  };
+  mount();
+  await screen.findByText(/资料已撤回/);
+  expect(
+    screen.queryByRole("button", { name: "下载原资料" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "已阅读，继续下一步" }),
+  ).toBeDisabled();
+});

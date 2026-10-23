@@ -152,6 +152,9 @@ def submit(
 ):
     require_runtime(runtime)
     started = time.perf_counter()
+    from app.services.route_catalog import require_problem_admission
+
+    require_problem_admission(db, user.id, payload.problem_id)
     submission = enqueue(db, user, require(db, Problem, payload.problem_id), payload.code)
     request.state.submission_id = submission.id
     emit("api_enqueued", submission.id, enqueue_ms=elapsed_ms(started), language_check_ms=runtime.get("check_ms"))
@@ -330,8 +333,11 @@ def new_path(payload: PathInput, user: User = Depends(current_user), db: Session
     if payload.goals and not validate_knowledge_ids(db, payload.goals):
         raise HTTPException(422, "目标包含无效知识点")
     db.scalar(select(User).where(User.id == user.id).with_for_update())
+    active = db.scalar(select(LearningPath).where(LearningPath.user_id == user.id, LearningPath.active.is_(True)))
+    if active and (active.planning or {}).get("origin") == "llm_goal" and not payload.replace_ai:
+        raise HTTPException(409, "当前为已确认AI路线，切换规则规划需明确确认")
     try:
-        p = learning.generate_path(db, user.id, payload.goals or None, payload.max_load)
+        p = learning.generate_path(db, user.id, payload.goals or None, payload.max_load, replace_ai=payload.replace_ai)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     db.commit()
@@ -355,6 +361,12 @@ def complete_item(id: str, user: User = Depends(current_user), db: Session = Dep
         raise HTTPException(409, "路径已更新，请刷新后完成当前版本的任务")
     if item.evidence.get("resource_gap"):
         raise HTTPException(409, "该项是补充诊断资源建议，不能标记为已完成评测")
+    if (path.planning or {}).get("origin") == "llm_goal":
+        from app.services.route_catalog import item_admission
+
+        admission = item_admission(db, user.id, {"evidence": item.evidence})
+        if not admission["ready"]:
+            raise HTTPException(409, admission["message"])
     item.completed = True
     db.flush()
     p = learning.generate_path(

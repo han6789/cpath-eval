@@ -88,12 +88,16 @@ def apply_evidence(db, s: Submission, tags: list[str]):
     return True
 
 
-def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None):
+def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, replace_ai=False):
     latest = db.scalar(
         select(LearningPath)
         .where(LearningPath.user_id == user_id, LearningPath.active.is_(True))
         .order_by(LearningPath.created_at.desc())
     )
+    # Confirmed AI routes are student-owned plans. Assessment/read events may
+    # update completion/evidence, but must not replace the agreed route by rules.
+    if latest and (latest.planning or {}).get("origin") == "llm_goal" and not replace_ai:
+        return latest
     if goals is None:
         goals = list(latest.goals) if latest else ["kp-01-01", "kp-01-09", "kp-02-01", "kp-02-06"]
         # Keep explicit goals while adding recent inferred gaps for remediation.
@@ -259,7 +263,24 @@ def path_public(db, p):
             s = db.get(Submission, i.submission_id)
             data["assessment"] = {"status": s.status, "score": s.score}
         items.append(data)
-    metadata = items[0]["evidence"].get("_planning") if items else None
+    metadata = p.planning or (items[0]["evidence"].get("_planning") if items else None)
+    if (p.planning or {}).get("origin") == "llm_goal":
+        from .route_catalog import admitted_knowledge, item_admission
+        from copy import deepcopy
+
+        metadata = deepcopy(metadata)
+        passed = admitted_knowledge(db, p.user_id)
+        by_key = {}
+        for item in items:
+            item["admission"] = item_admission(db, p.user_id, item, passed)
+            by_key[item["evidence"].get("route_step_key")] = item
+        for phase in metadata.get("phases", []):
+            for step in phase["steps"]:
+                if step["key"] in by_key:
+                    item = by_key[step["key"]]
+                    step.update(
+                        admission=item["admission"], executable=item["admission"]["ready"], completed=item["completed"]
+                    )
     return {
         "id": p.id,
         "goals": p.goals,

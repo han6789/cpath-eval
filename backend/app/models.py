@@ -258,12 +258,27 @@ class TeachingDecision(Record, Base):
     __table_args__ = (UniqueConstraint("user_id", "event_key"),)
 
 
+class RouteProposal(Record, Base):
+    __tablename__ = "route_proposals"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    event_key: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    request: Mapped[dict] = mapped_column(JSON)
+    context: Mapped[dict] = mapped_column(JSON)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    saved_path_id: Mapped[str | None] = mapped_column(ForeignKey("learning_paths.id"), nullable=True)
+    failures: Mapped[list] = mapped_column(JSON, default=list)
+    __table_args__ = (UniqueConstraint("user_id", "event_key"),)
+
+
 class LearningPath(Record, Base):
     __tablename__ = "learning_paths"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     goals: Mapped[list] = mapped_column(JSON)
     max_load: Mapped[int] = mapped_column(Integer, default=6)
     active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    planning: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class PathItem(Record, Base):

@@ -26,6 +26,7 @@ class RunInput(CodeInput):
 class PathInput(BaseModel):
     goals: list[str] = Field(default_factory=list, max_length=10)
     max_load: int = Field(default=6, ge=1, le=10)
+    replace_ai: bool = False
 
 
 class SelectionInput(BaseModel):

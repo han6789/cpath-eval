@@ -5,9 +5,54 @@ from app.models import TeachingDecision, User
 from app.security import current_user
 from app.services.teaching_contract import DecisionRequest
 from app.services import teaching
+from app.services import goal_routes
+from app.services.route_contract import RouteRequest, ConfirmRoute
+from app.models import RouteProposal
 from .routes import ok
 
 router = APIRouter(prefix="/api/v1/teaching")
+
+
+def own_route(db, user, id):
+    row = db.get(RouteProposal, id)
+    if not row or row.user_id != user.id:
+        raise HTTPException(404, "路线预览不存在")
+    return row
+
+
+def dispatch_route(db, user, row, background):
+    data = goal_routes.public(db, user, row)
+    if row.status == "queued" and data["status"] == "queued":
+        background.add_task(goal_routes.process, sessionmaker(bind=db.get_bind(), expire_on_commit=False), row.id)
+    return ok(data)
+
+
+@router.post("/routes", status_code=202)
+def route_preview(
+    payload: RouteRequest,
+    background: BackgroundTasks,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    return dispatch_route(db, user, goal_routes.enqueue(db, user, payload), background)
+
+
+@router.get("/routes/{id}")
+def get_route(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(goal_routes.public(db, user, own_route(db, user, id)))
+
+
+@router.post("/routes/{id}/confirm")
+def confirm_route(id: str, payload: ConfirmRoute, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(goal_routes.confirm(db, user, own_route(db, user, id), payload.state_revision))
+
+
+@router.post("/routes/{id}/retry", status_code=202)
+def retry_route(
+    id: str, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    row = goal_routes.retry(db, user, own_route(db, user, id))
+    return dispatch_route(db, user, row, background)
 
 
 @router.post("/decisions", status_code=202)

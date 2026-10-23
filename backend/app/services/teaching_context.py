@@ -15,6 +15,7 @@ from app.models import (
     GraphNode,
     LearningPath,
     MasteryEvidence,
+    PathItem,
     Problem,
     Project,
     ProjectWork,
@@ -60,6 +61,7 @@ def assemble(db, user, request):
         db, user, ChatSession(id="teaching", user_id=user.id, problem_id=problem.id), ChatInput(**payload)
     )
     path = db.get(LearningPath, tutor.path.id) if tutor.path else None
+    ai_managed = bool(path and (path.planning or {}).get("origin") == "llm_goal")
     goals = sorted(set((path.goals if path else []) + tutor.problem.knowledge_ids))
     nodes = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint"))}
     edges = [
@@ -74,8 +76,9 @@ def assemble(db, user, request):
         if expanded == related:
             break
         related = expanded
-    if not goals or len(related) > 40:
-        raise HTTPException(422, "请选择有知识映射且目标范围不超过40个知识点的任务")
+    context_limit = 120 if ai_managed else 40
+    if not goals or len(related) > context_limit:
+        raise HTTPException(422, f"请选择有知识映射且目标范围不超过{context_limit}个知识点的任务")
     learner = [s for s in states(db, user.id) if s["knowledge_id"] in related]
     pool, exercise_catalog = [], []
     passed = set(
@@ -127,8 +130,23 @@ def assemble(db, user, request):
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+    eligible = plan.eligible_tasks
+    if ai_managed:
+        # An agreed AI route uses objective admission, not the old posterior/risk
+        # shortlist. The model can keep challenging work that the student chose.
+        from .route_catalog import ancestors, admitted_knowledge
+
+        established = admitted_knowledge(db, user.id)
+        graph = [dict(source=a, target=b) for a, b in edges]
+        eligible = []
+        for item in pool:
+            tags = set(item["knowledge_ids"])
+            required = ancestors(graph, tags)
+            required = required | tags if item["task_type"] == "project" else required - tags
+            if item["cognitive_load"] <= (path.max_load if path else 6) and required <= established:
+                eligible.append({**item, "prerequisites": sorted(required)})
     candidates = []
-    for item in sorted(plan.eligible_tasks, key=lambda t: (t["task_type"], t["target_id"])):
+    for item in sorted(eligible, key=lambda t: (t["task_type"], t["target_id"])):
         current = item["target_id"] == problem.id and item["task_type"] != "project"
         intents = ["continue"] if current else ["advance"]
         if item["task_type"] in {"diagnostic", "exercise"}:
@@ -221,6 +239,42 @@ def assemble(db, user, request):
             gaps.append(
                 dict(knowledge_id=kid, kind="usable_material", message="缺少可读取知识卡或已发布的有效课程索引")
             )
+    recent = assessment_history(db, user.id, [problem.course_id], related)
+    fallback_targets = [c["target_id"] for c in plan.tasks if c["task_type"] != "knowledge"]
+    if ai_managed:
+        legal_targets = {c["target_id"] for c in eligible}
+        fallback_targets = [
+            i.target_id
+            for i in db.scalars(
+                select(PathItem)
+                .where(PathItem.path_id == path.id, PathItem.completed.is_(False))
+                .order_by(PathItem.position)
+            )
+            if i.target_id in legal_targets
+        ]
+    return dict(
+        version="teaching-context.v1",
+        teaching_intent=request.intent,
+        student_question=request.question,
+        tutor=tutor.model_dump(),
+        learner={
+            "knowledge": [{**s, "id": s["knowledge_id"]} for s in learner],
+            "goals": goals,
+            "max_load": path.max_load if path else 6,
+        },
+        prerequisites=[dict(source=a, target=b) for a, b in edges if a in related and b in related],
+        recent_assessments=recent,
+        candidates=candidates,
+        resources=resources,
+        material_availability=materials,
+        verified_resource_gaps=gaps,
+        candidate_constraints=constrained,
+        exercise_availability=exercise_catalog,
+        planner_fallback=fallback_targets,
+    )
+
+
+def assessment_history(db, user_id, courses, related):
     recent = []
     seen = set()
     # Bounded public history. Distinct code versions; repeated submissions cannot manufacture a pattern.
@@ -228,8 +282,8 @@ def assemble(db, user, request):
         select(Submission)
         .join(Problem)
         .where(
-            Submission.user_id == user.id,
-            Problem.course_id == problem.course_id,
+            Submission.user_id == user_id,
+            Problem.course_id.in_(courses),
             Submission.status.notin_(["queued", "judging", "service_error"]),
         )
         .order_by(Submission.created_at.desc(), Submission.id)
@@ -243,7 +297,7 @@ def assemble(db, user, request):
         seen.add(key)
         evidence_id = db.scalar(
             select(MasteryEvidence.id).where(
-                MasteryEvidence.user_id == user.id, MasteryEvidence.submission_id == submission.id
+                MasteryEvidence.user_id == user_id, MasteryEvidence.submission_id == submission.id
             )
         )
         public = [
@@ -280,23 +334,4 @@ def assemble(db, user, request):
         )
         if len(recent) == 8:
             break
-    return dict(
-        version="teaching-context.v1",
-        teaching_intent=request.intent,
-        student_question=request.question,
-        tutor=tutor.model_dump(),
-        learner={
-            "knowledge": [{**s, "id": s["knowledge_id"]} for s in learner],
-            "goals": goals,
-            "max_load": path.max_load if path else 6,
-        },
-        prerequisites=[dict(source=a, target=b) for a, b in edges if a in related and b in related],
-        recent_assessments=recent,
-        candidates=candidates,
-        resources=resources,
-        material_availability=materials,
-        verified_resource_gaps=gaps,
-        candidate_constraints=constrained,
-        exercise_availability=exercise_catalog,
-        planner_fallback=[c["target_id"] for c in plan.tasks if c["task_type"] != "knowledge"],
-    )
+    return recent

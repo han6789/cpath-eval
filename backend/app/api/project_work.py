@@ -56,6 +56,9 @@ def submit_work(id: str, payload: ProjectWorkInput, user: User = Depends(current
     )
     if existing:
         return ok(public(existing))
+    from app.services.route_catalog import require_task_admission
+
+    require_task_admission(db, user.id, id, ["project"])
     work = ProjectWork(
         user_id=user.id, project_id=id, artifact=payload.artifact, artifact_hash=digest, rubric_snapshot=p.rubric
     )

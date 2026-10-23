@@ -18,11 +18,14 @@ import {
   PageTitle,
   Panel,
 } from "../components";
-import type { Knowledge, LearningPath } from "../types";
+import type { CourseSource, Knowledge, LearningPath } from "../types";
+import GoalRoutePlanner, { RoutePhases } from "./GoalRoutePlanner";
+import CourseSources from "../CourseSources";
 export default function Path() {
   const client = useQueryClient(),
     [goals, setGoals] = useState<string[]>([]),
-    [load, setLoad] = useState(6);
+    [load, setLoad] = useState(6),
+    [replaceAI, setReplaceAI] = useState(false);
   const knowledge = useQuery({
     queryKey: ["knowledge"],
     queryFn: () => api<Knowledge[]>("/knowledge"),
@@ -40,7 +43,11 @@ export default function Path() {
   }, [path.data?.id]);
   const generate = useMutation({
     mutationFn: () =>
-      post<LearningPath>("/learning/path", { goals, max_load: load }),
+      post<LearningPath>("/learning/path", {
+        goals,
+        max_load: load,
+        ...(replaceAI ? { replace_ai: true } : {}),
+      }),
     onSuccess: (p) => client.setQueryData(["path"], p),
   });
   const complete = useMutation({
@@ -55,8 +62,9 @@ export default function Path() {
       <PageTitle
         eyebrow="ONE STEP AT A TIME"
         title="我的学习路径"
-        description="先补齐必要基础，再进入适合当前状态的练习与项目。"
+        description="描述目标，由 AI 规划阶段与顺序，预览确认后开始学习。"
       />
+      <GoalRoutePlanner maxLoad={load} onLoadChange={setLoad} />
       <Panel title="调整学习目标">
         <div className="path-settings">
           <label>
@@ -97,7 +105,10 @@ export default function Path() {
             </p>
             <button
               className="primary"
-              disabled={generate.isPending}
+              disabled={
+                generate.isPending ||
+                (path.data?.planning?.origin === "llm_goal" && !replaceAI)
+              }
               onClick={() => generate.mutate()}
             >
               <Route size={17} />
@@ -107,6 +118,16 @@ export default function Path() {
                   ? "重新规划路径"
                   : "生成学习路径"}
             </button>
+            {path.data?.planning?.origin === "llm_goal" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={replaceAI}
+                  onChange={(e) => setReplaceAI(e.target.checked)}
+                />
+                明确切换到规则规划（保留 AI 路径历史）
+              </label>
+            )}
           </div>
         </div>
         {knowledge.error && <ErrorBox error={knowledge.error} />}
@@ -120,6 +141,23 @@ export default function Path() {
         </span>
         <span>先修约束 · 薄弱覆盖 · 负荷限制 · 多样性</span>
       </div>
+      {path.data?.planning?.origin === "llm_goal" && (
+        <Panel title={path.data.planning.title || "已确认 AI 路线"}>
+          <p>学习目标：{path.data.planning.goal_text}</p>
+          <p>{path.data.planning.personalization}</p>
+          {!!path.data.planning.uncovered_topics?.length && (
+            <p className="notice">
+              仅概念覆盖，尚缺课程资源：
+              {path.data.planning.uncovered_topics.join("、")}
+            </p>
+          )}
+          <RoutePhases phases={path.data.planning.phases || []} />
+          <CourseSources
+            retrieval={path.data.planning.course_materials}
+            citations={path.data.planning.course_citations}
+          />
+        </Panel>
+      )}
       {path.data?.planning?.warnings.map((warning, i) => (
         <div
           className="notice"
@@ -132,6 +170,8 @@ export default function Path() {
       {path.data?.items.length ? (
         <div className="learning-timeline">
           {path.data.items.map((item, i) => {
+            const courseSource = item.evidence.course_source as
+              CourseSource | undefined;
             const Icon = {
               knowledge: BookOpen,
               exercise: Code2,
@@ -186,26 +226,49 @@ export default function Path() {
                     <pre>{JSON.stringify(item.evidence, null, 2)}</pre>
                   </details>
                   <div className="flex-row">
-                    <Link
-                      className="primary"
-                      to={
-                        item.task_type === "knowledge"
-                          ? `/graph?center=${item.target_id}`
-                          : item.task_type === "exercise" ||
-                              item.task_type === "diagnostic"
-                            ? `/practice/${item.target_id}`
-                            : `/projects/${item.target_id}`
-                      }
-                    >
-                      开始{item.task_type === "knowledge" ? "学习" : "任务"}
-                      <ArrowRight size={15} />
-                    </Link>
+                    {item.admission && !item.admission.ready ? (
+                      <p className="notice">
+                        暂不可执行：
+                        {item.admission.message || "需取得先修评测证据"}
+                        {item.admission.missing_knowledge_ids
+                          .map((k) => names.get(k) || k)
+                          .join("、")}
+                      </p>
+                    ) : courseSource ? (
+                      <CourseSources
+                        retrieval={{
+                          version: "course-retrieval.v1",
+                          status: "available",
+                          message: "阅读本任务对应的课程片段，或下载原资料。",
+                          sources: [courseSource],
+                          resource_gaps: [],
+                        }}
+                      />
+                    ) : (
+                      <Link
+                        className="primary"
+                        to={
+                          item.task_type === "knowledge"
+                            ? `/graph?center=${item.target_id}`
+                            : item.task_type === "exercise" ||
+                                item.task_type === "diagnostic"
+                              ? `/practice/${item.target_id}`
+                              : `/projects/${item.target_id}`
+                        }
+                      >
+                        开始{item.task_type === "knowledge" ? "学习" : "任务"}
+                        <ArrowRight size={15} />
+                      </Link>
+                    )}
                     {item.task_type === "knowledge" &&
                       !item.completed &&
                       !item.evidence.resource_gap && (
                         <button
                           className="secondary"
-                          disabled={complete.isPending}
+                          disabled={
+                            complete.isPending ||
+                            item.admission?.ready === false
+                          }
                           onClick={() => complete.mutate(item.id)}
                         >
                           已阅读，继续下一步
@@ -222,6 +285,8 @@ export default function Path() {
             );
           })}
         </div>
+      ) : path.data?.planning?.origin === "llm_goal" ? (
+        <p className="notice">本路线目前只有概念规划，没有可执行的课程任务。</p>
       ) : (
         <Empty>
           <Route size={34} />

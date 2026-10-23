@@ -65,9 +65,11 @@ def document_public(db, document):
     }
 
 
-def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None):
+def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, course_scope=None):
     settings = get_settings()
     courses = course_ids(db, user)
+    if course_scope is not None:
+        courses = [c for c in courses if c in course_scope]
     if problem:
         courses = [problem.course_id] if problem.course_id in courses else []
     documents = list(

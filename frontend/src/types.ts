@@ -215,6 +215,11 @@ export type SelfTest = {
   runtime: JudgeRuntime;
 };
 export type PathItem = {
+  admission?: {
+    ready: boolean;
+    missing_knowledge_ids: string[];
+    message?: string;
+  };
   id: string;
   target_id: string;
   title: string;
@@ -234,6 +239,14 @@ export type LearningPath = {
   created_at: string;
   items: PathItem[];
   planning?: {
+    origin?: string;
+    goal_text?: string;
+    title?: string;
+    personalization?: string;
+    phases?: RoutePhaseView[];
+    uncovered_topics?: string[];
+    course_materials?: CourseRetrieval;
+    course_citations?: CourseSource[];
     status: string;
     warnings: {
       code: string;
@@ -323,5 +336,57 @@ export type TeachingDecision = {
       rationale: string;
       course_citations: { chunk_id: string; quote: string }[];
     };
+  };
+};
+
+export type RouteCandidate = {
+  id: string;
+  kind: string;
+  target_id: string;
+  title: string;
+  knowledge_ids: string[];
+  prerequisites: string[];
+  difficulty: number;
+  cognitive_load: number;
+  is_demo?: boolean;
+};
+export type RoutePhaseView = {
+  title: string;
+  objective: string;
+  steps: {
+    key: string;
+    kind: string;
+    topic: string;
+    reason: string;
+    entry: string;
+    executable: boolean;
+    candidate_id: string | null;
+    candidate?: RouteCandidate;
+    completed?: boolean;
+    admission?: {
+      ready: boolean;
+      missing_knowledge_ids: string[];
+      message?: string;
+    };
+  }[];
+};
+export type GoalRouteProposal = {
+  id: string;
+  status: "queued" | "processing" | "ready" | "failed" | "stale" | "confirmed";
+  goal_text: string;
+  state_revision: string;
+  saved_path_id: string | null;
+  error_code: string | null;
+  result: null | {
+    goal_match: {
+      interpretation: string;
+      coverage: "covered" | "partial" | "conceptual";
+      knowledge_ids: string[];
+      uncovered_topics: string[];
+    };
+    output: { title: string; personalization: string };
+    phases: RoutePhaseView[];
+    course_materials: CourseRetrieval;
+    course_citations: CourseSource[];
   };
 };
