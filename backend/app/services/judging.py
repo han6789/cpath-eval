@@ -173,6 +173,12 @@ def process_one(session_factory, judge) -> bool:
                         "reason": "客观评测完成，检查任务和证据是否有实质变化",
                     },
                 )
+            if changed:
+                # Durable outbox only; the independent worker lane performs the
+                # model request after this grading/evidence transaction commits.
+                from .route_adjustments import enqueue_evidence
+
+                enqueue_evidence(db, s)
             timings["before_final_commit_ms"] = elapsed_ms(worker_started)
             remote = {k: round(v, 3) if isinstance(v, float) else v for k, v in getattr(judge, "metrics", {}).items()}
             s.feedback = {**s.feedback, "timing": {**timings, "judge": remote, "inflight_limit": window}}

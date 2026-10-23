@@ -386,9 +386,6 @@ def confirm(db, user, row, revision):
         raise HTTPException(409, "状态、权限或资源已变化，请重新预览确认")
     output = RouteOutput.model_validate(row.result["output"])
     phases, tasks = validate_route(output, row.result["validation_context"])
-    db.execute(
-        update(LearningPath).where(LearningPath.user_id == user.id, LearningPath.active.is_(True)).values(active=False)
-    )
     metadata = dict(
         origin="llm_goal",
         status=row.result["goal_match"]["coverage"],
@@ -406,23 +403,28 @@ def confirm(db, user, row, revision):
         model=row.result.get("model"),
         route_version=output.version,
         confirmed_at=now().isoformat(),
+        course_id=row.request.get("course_id"),
         course_materials=row.result["course_materials"],
         course_citations=row.result["course_citations"],
     )
-    path = LearningPath(
-        user_id=user.id,
-        goals=row.result["goal_match"]["knowledge_ids"],
-        max_load=row.request["max_load"],
-        active=True,
-        planning=metadata,
+    path = persist_route(db, user.id, row.result["goal_match"]["knowledge_ids"], row.request["max_load"], metadata, tasks)
+    row.status, row.saved_path_id = "confirmed", path.id
+    db.commit()
+    return path_public(db, path)
+
+
+def persist_route(db, user_id, goals, max_load, metadata, tasks):
+    """Shared executor; callers lock the learner and validate state before entry."""
+    db.execute(
+        update(LearningPath).where(LearningPath.user_id == user_id, LearningPath.active.is_(True)).values(active=False)
     )
+    path = LearningPath(user_id=user_id, goals=goals, max_load=max_load, active=True, planning=metadata)
     db.add(path)
     db.flush()
     for position, task in enumerate(tasks):
         db.add(PathItem(path_id=path.id, position=position, **task))
-    row.status, row.saved_path_id = "confirmed", path.id
-    db.commit()
-    return path_public(db, path)
+    db.flush()
+    return path
 
 
 def retry(db, user, row):

@@ -272,6 +272,19 @@ class RouteProposal(Record, Base):
     __table_args__ = (UniqueConstraint("user_id", "event_key"),)
 
 
+class RouteAdjustment(Record, Base):
+    __tablename__ = "route_adjustments"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    evidence_id: Mapped[str] = mapped_column(ForeignKey("mastery_evidence.id"), unique=True)
+    base_path_id: Mapped[str] = mapped_column(ForeignKey("learning_paths.id"))
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    context: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    saved_path_id: Mapped[str | None] = mapped_column(ForeignKey("learning_paths.id"), nullable=True)
+    attempts: Mapped[list] = mapped_column(JSON, default=list)
+
+
 class LearningPath(Record, Base):
     __tablename__ = "learning_paths"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)

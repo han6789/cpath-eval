@@ -21,6 +21,7 @@ import {
 import type { CourseSource, Knowledge, LearningPath } from "../types";
 import GoalRoutePlanner, { RoutePhases } from "./GoalRoutePlanner";
 import CourseSources from "../CourseSources";
+import RouteAdjustments from "./RouteAdjustments";
 export default function Path() {
   const client = useQueryClient(),
     [goals, setGoals] = useState<string[]>([]),
@@ -65,6 +66,9 @@ export default function Path() {
         description="描述目标，由 AI 规划阶段与顺序，预览确认后开始学习。"
       />
       <GoalRoutePlanner maxLoad={load} onLoadChange={setLoad} />
+      {path.data?.planning?.origin === "llm_goal" && (
+        <RouteAdjustments pathId={path.data.id} />
+      )}
       <Panel title="调整学习目标">
         <div className="path-settings">
           <label>
@@ -144,7 +148,7 @@ export default function Path() {
       {path.data?.planning?.origin === "llm_goal" && (
         <Panel title={path.data.planning.title || "已确认 AI 路线"}>
           <p>学习目标：{path.data.planning.goal_text}</p>
-          <p>{path.data.planning.personalization}</p>
+          <p>路线建立时的规划依据：{path.data.planning.personalization}</p>
           {!!path.data.planning.uncovered_topics?.length && (
             <p className="notice">
               仅概念覆盖，尚缺课程资源：

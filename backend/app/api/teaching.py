@@ -7,10 +7,51 @@ from app.services.teaching_contract import DecisionRequest
 from app.services import teaching
 from app.services import goal_routes
 from app.services.route_contract import RouteRequest, ConfirmRoute
-from app.models import RouteProposal
+from app.models import LearningPath, RouteProposal, RouteAdjustment
+from app.services import route_adjustments
+from sqlalchemy import select
 from .routes import ok
 
 router = APIRouter(prefix="/api/v1/teaching")
+
+
+def own_adjustment(db, user, id):
+    row = db.get(RouteAdjustment, id)
+    if not row or row.user_id != user.id:
+        raise HTTPException(404, "路线调整不存在")
+    return row
+
+
+@router.get("/adjustments")
+def latest_adjustment(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    row = db.scalar(
+        select(RouteAdjustment)
+        .where(RouteAdjustment.user_id == user.id)
+        .order_by(RouteAdjustment.created_at.desc(), RouteAdjustment.id)
+        .limit(1)
+    )
+    path = route_adjustments.active_path(db, user.id)
+    base = db.get(LearningPath, row.base_path_id) if row else None
+    if not path or not base or (base.planning or {}).get("proposal_id") != (path.planning or {}).get("proposal_id"):
+        return ok(None)
+    return ok(route_adjustments.public(db, user, row))
+
+
+@router.post("/adjustments/{id}/confirm")
+def confirm_adjustment(
+    id: str, payload: ConfirmRoute, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    return ok(route_adjustments.confirm(db, user, own_adjustment(db, user, id), payload.state_revision))
+
+
+@router.post("/adjustments/{id}/dismiss")
+def dismiss_adjustment(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(route_adjustments.dismiss(db, user, own_adjustment(db, user, id)))
+
+
+@router.post("/adjustments/{id}/retry", status_code=202)
+def retry_adjustment(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return ok(route_adjustments.retry(db, user, own_adjustment(db, user, id)))
 
 
 def own_route(db, user, id):

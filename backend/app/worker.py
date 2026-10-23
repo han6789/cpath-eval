@@ -1,9 +1,22 @@
 import logging
 import time
+from threading import Event, Thread
 from app.adapters.judge0 import Judge0
 from app.config import get_settings
 from app.db import SessionLocal
 from app.services.judging import process_one
+from app.services.route_adjustments import process_next
+
+
+def adjustment_loop(factory, stop):
+    """One model lane, independent of the Judge0 lane, with a durable SQL queue."""
+    while not stop.is_set():
+        try:
+            if not process_next(factory):
+                stop.wait(1)
+        except Exception as exc:
+            logging.getLogger(__name__).error("Adjustment queue error (%s)", type(exc).__name__)
+            stop.wait(3)
 
 
 def main():
@@ -11,6 +24,9 @@ def main():
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     judge = Judge0(get_settings())
+    stop = Event()
+    adjustments = Thread(target=adjustment_loop, args=(SessionLocal, stop), daemon=True, name="route-adjustments")
+    adjustments.start()
     try:
         while True:
             try:
@@ -20,6 +36,8 @@ def main():
                 logging.exception("Worker database/queue error")
                 time.sleep(3)
     finally:
+        stop.set()
+        adjustments.join(timeout=2)
         judge.close()
 
 

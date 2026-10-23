@@ -4,6 +4,7 @@ from pydantic import Field, model_validator
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from .algorithms.planning_policy import PlanningPolicy
+from .algorithms.adjustment_policy import AdjustmentPolicy
 
 
 class Settings(BaseSettings):
@@ -36,6 +37,7 @@ class Settings(BaseSettings):
     max_pending_per_user: int = 3
     worker_stale_seconds: int = 600
     path_policy: PlanningPolicy = Field(default_factory=PlanningPolicy)
+    adjustment_policy: AdjustmentPolicy = Field(default_factory=AdjustmentPolicy)
 
     @model_validator(mode="after")
     def queue_lease(self):
