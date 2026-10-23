@@ -1,7 +1,8 @@
 """Evidence-aware planning. Reading is progress; only assessment establishes readiness."""
 
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
+from copy import deepcopy
 
 from .planning_policy import PlanningPolicy, knowledge_status
 
@@ -12,6 +13,9 @@ class PlanningResult:
     warnings: list[dict]
     stats: dict
     policy: dict
+    # Unranked legal choices, before quotas/scoring select the rule-based route.
+    # Teaching decisions share these safety constraints without inheriting its strategy.
+    eligible_tasks: list[dict] = field(default_factory=list)
 
     @property
     def status(self):
@@ -234,6 +238,7 @@ def build_plan(
             }
         )
 
+    eligible_tasks = deepcopy(eligible)
     selected_counts = Counter()
     # A configurable knowledge upper bound must not consume the last actionable
     # assessment slot. Reading alone cannot supply the missing evidence.
@@ -335,7 +340,7 @@ def build_plan(
         "selected": dict(sorted(Counter(t["task_type"] for t in tasks).items())),
         "excluded": dict(sorted(excluded.items())),
     }
-    return PlanningResult(tasks, warnings, stats, asdict(policy))
+    return PlanningResult(tasks, warnings, stats, asdict(policy), eligible_tasks)
 
 
 def plan(*args, **kwargs) -> list[dict]:

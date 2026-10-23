@@ -45,7 +45,7 @@ export default function CourseSources({
         </strong>
       )}
       {sources.map((s) => (
-        <details key={s.chunk_id}>
+        <details key={`${s.chunk_id}-${s.quote ?? ""}`}>
           <summary>
             {s.document_name} · {s.locator}
             {s.chapter && ` · ${s.chapter}`}

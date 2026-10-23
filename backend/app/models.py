@@ -244,6 +244,20 @@ class MasteryEvidence(Record, Base):
     __table_args__ = (UniqueConstraint("user_id", "problem_id", "code_hash"),)
 
 
+class TeachingDecision(Record, Base):
+    __tablename__ = "teaching_decisions"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"), index=True)
+    event_key: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    request: Mapped[dict] = mapped_column(JSON)
+    context: Mapped[dict] = mapped_column(JSON)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    attempts: Mapped[list] = mapped_column(JSON, default=list)
+    __table_args__ = (UniqueConstraint("user_id", "event_key"),)
+
+
 class LearningPath(Record, Base):
     __tablename__ = "learning_paths"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)

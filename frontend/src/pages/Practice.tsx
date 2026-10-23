@@ -589,6 +589,14 @@ export default function Practice() {
         <WorkbenchTutor
           key={`${me?.id}-${p.id}`}
           problemId={p.id}
+          completedSubmissionId={
+            currentResult &&
+            !["queued", "judging", "service_error"].includes(
+              currentResult.status,
+            )
+              ? currentResult.id
+              : undefined
+          }
           code={code}
           selection={selection}
           open={tutorOpen}

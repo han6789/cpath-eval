@@ -266,3 +266,62 @@ export type Health = {
   feedback_mode: string;
   demo_accounts_enabled: boolean;
 };
+
+export type TeachingCandidate = {
+  id: string;
+  kind: string;
+  target_id: string;
+  title: string;
+  knowledge_ids: string[];
+  allowed_intents: string[];
+  url: string;
+  source_type?: string;
+  is_demo?: boolean;
+};
+export type TeachingDecision = {
+  id: string;
+  status: "queued" | "processing" | "ready" | "fallback" | "stale";
+  code_hash: string;
+  path_id: string | null;
+  state_revision: string;
+  error_code: string | null;
+  path_proposal: {
+    mode: "advisory_only";
+    applied: false;
+    expected_path_id: string | null;
+    expected_state_revision: string;
+  };
+  result: null | {
+    mode: "llm" | "planner";
+    message?: string;
+    next_candidate: TeachingCandidate | null;
+    course_materials: CourseRetrieval | null;
+    course_citations: CourseSource[];
+    resource_gaps: { knowledge_id: string; kind: string; message: string }[];
+    output: null | {
+      version: "teaching-decision.v1";
+      status: "supported" | "insufficient_evidence";
+      difficulty: null | {
+        statement: string;
+        certainty: "hypothesis";
+        confidence: number;
+      };
+      evidence_ids: string[];
+      knowledge_ids: string[];
+      help: {
+        needed: boolean;
+        method: string;
+        hint_level: number;
+        reason: string;
+      };
+      next_action: {
+        intent: string;
+        candidate_id: string | null;
+        reason: string;
+      };
+      path_adjustment: { recommended: boolean; reason: string };
+      rationale: string;
+      course_citations: { chunk_id: string; quote: string }[];
+    };
+  };
+};

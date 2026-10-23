@@ -13,6 +13,7 @@ from app.api.routes import router, ok
 from app.api.teacher import router as teacher_router
 from app.api.project_work import router as project_router
 from app.api.materials import router as materials_router
+from app.api.teaching import router as teaching_router
 from app.services.oj_timing import elapsed_ms, emit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -32,6 +33,7 @@ app.include_router(router)
 app.include_router(teacher_router)
 app.include_router(project_router)
 app.include_router(materials_router)
+app.include_router(teaching_router)
 
 
 @app.middleware("http")

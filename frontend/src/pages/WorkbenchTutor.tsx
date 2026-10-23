@@ -6,6 +6,7 @@ import { Bot, Send, X } from "lucide-react";
 import { api, post } from "../api";
 import { Badge, ErrorBox } from "../components";
 import CourseSources from "../CourseSources";
+import TeachingAdvice from "./TeachingAdvice";
 import { TUTOR_CONTEXT_VERSION } from "../types";
 import type { TutorReply, TutorRequest } from "../types";
 
@@ -33,6 +34,7 @@ export default function WorkbenchTutor({
   selection,
   open,
   analysis,
+  completedSubmissionId,
   onClose,
   onApply,
   onBusy,
@@ -42,6 +44,7 @@ export default function WorkbenchTutor({
   selection: { start: number; end: number } | null;
   open: boolean;
   analysis: TutorAnalysis | null;
+  completedSubmissionId?: string;
   onClose: () => void;
   onApply: (original: string, proposed: string) => boolean;
   onBusy: (busy: boolean) => void;
@@ -129,6 +132,18 @@ export default function WorkbenchTutor({
       <p className="fine">
         理解当前题目、草稿与公开评测。自测仅辅助调试，建议不会改变分数或学习路径。
       </p>
+      <TeachingAdvice
+        problemId={problemId}
+        code={code}
+        open={open}
+        submissionId={completedSubmissionId}
+        question={message.trim() || undefined}
+        helpBusy={send.isPending}
+        onHelp={(text, hint) => {
+          setLevel(hint);
+          send.mutate({ code, message: text, level: hint, focus: "draft" });
+        }}
+      />
       <label>
         提示层级
         <select
