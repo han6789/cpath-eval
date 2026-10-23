@@ -28,6 +28,12 @@ class PathInput(BaseModel):
     max_load: int = Field(default=6, ge=1, le=10)
 
 
+class SelectionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    start: int = Field(ge=0, le=60000)
+    end: int = Field(ge=0, le=60000)
+
+
 class ChatInput(BaseModel):
     context_version: Literal["tutor-context.v1"] = "tutor-context.v1"
     session_id: str | None = None
@@ -37,6 +43,18 @@ class ChatInput(BaseModel):
     expected_submission_id: str | None = None
     message: str = Field(min_length=1, max_length=4000)
     hint_level: int = Field(default=1, ge=1, le=3)
+    focus: Literal["draft", "submission", "self_test"] = "draft"
+    analysis_submission_id: str | None = Field(default=None, max_length=80)
+    self_test_receipt: str | None = Field(default=None, max_length=100000)
+    selection: SelectionInput | None = None
+
+    @model_validator(mode="after")
+    def analysis_source(self):
+        if (self.focus == "submission") != bool(self.analysis_submission_id):
+            raise ValueError("正式评测分析必须指定且只能使用正式提交ID")
+        if (self.focus == "self_test") != bool(self.self_test_receipt):
+            raise ValueError("自测分析必须指定且只能使用服务端自测凭据")
+        return self
 
 
 class TestInput(BaseModel):

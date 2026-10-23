@@ -24,6 +24,7 @@ from app.models import (
 )
 from .learning import states
 from .materials import Retrieval
+from .run_receipts import verify
 
 
 class Contract(BaseModel):
@@ -40,7 +41,7 @@ class Task(Contract):
 
 
 class Code(Contract):
-    source: Literal["draft", "submission", "starter", "missing"]
+    source: Literal["draft", "submission", "self_test", "starter", "missing"]
     sha256: str | None
     text: str | None
 
@@ -51,6 +52,9 @@ class EvaluationEvidence(Contract):
     passed: bool
     compile_error: str
     runtime_error: str
+    stdin: str = ""
+    expected_output: str = ""
+    stdout: str = ""
 
 
 class Assessment(Contract):
@@ -111,6 +115,25 @@ class Turn(Contract):
     content: str
 
 
+class SelectedCode(Contract):
+    start: int
+    end: int
+    text: str
+
+
+class SelfTestContext(Contract):
+    run_id: str
+    code_hash: str
+    status: str
+    judge_mode: str
+    stdin: str
+    stdout: str
+    stderr: str
+    compile_output: str
+    time: float | None
+    summary_truncated: bool
+
+
 class TutorContext(Contract):
     version: Literal["tutor-context.v1"] = "tutor-context.v1"
     user_id: str
@@ -126,6 +149,9 @@ class TutorContext(Contract):
     history: list[Turn]
     limitations: list[str]
     course_materials: Retrieval | None = None
+    focus: Literal["draft", "submission", "self_test"] = "draft"
+    selection: SelectedCode | None = None
+    self_test: SelfTestContext | None = None
 
     def revision(self):
         # Dialogue is not a learner-state revision; never cache state across turns.
@@ -165,6 +191,12 @@ class CourseCitation(Contract):
     )
 
 
+class CodeEdit(Contract):
+    base_code_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    proposed_code: str = Field(min_length=1, max_length=30000)
+    explanation: str = Field(min_length=1, max_length=500)
+
+
 class TutorOutput(Contract):
     version: Literal["tutor-feedback.v1"]
     status: Literal["hypotheses", "insufficient_evidence"]
@@ -173,6 +205,7 @@ class TutorOutput(Contract):
     suggested_actions: list[Suggestion] = Field(max_length=3)
     course_answer_status: Literal["used", "insufficient", "not_requested"] = "not_requested"
     course_citations: list[CourseCitation] = Field(default_factory=list, max_length=5)
+    code_edit: CodeEdit | None = None
 
     @model_validator(mode="after")
     def coherent_status(self):
@@ -206,6 +239,18 @@ def build_context(db, user, session, payload) -> TutorContext:
         if problem
         else None
     )
+    if payload.focus == "submission":
+        selected = db.get(Submission, payload.analysis_submission_id)
+        if not selected or selected.user_id != user.id or not problem or selected.problem_id != problem.id:
+            raise HTTPException(404, "评测记录不属于当前学生和题目")
+        if selected.status in {"queued", "judging", "service_error"}:
+            raise HTTPException(409, "该正式评测尚无有效终态，暂不能分析")
+        if (
+            payload.current_code is not None
+            and hashlib.sha256(payload.current_code.encode()).hexdigest() != selected.code_hash
+        ):
+            raise HTTPException(409, "分析代码与正式提交版本不符")
+        recent = selected
     if "expected_submission_id" in payload.model_fields_set and payload.expected_submission_id != (
         recent.id if recent else None
     ):
@@ -234,12 +279,38 @@ def build_context(db, user, session, payload) -> TutorContext:
         if problem
         else None
     )
+    if payload.focus == "submission":
+        text = recent.code
     source = (
         "draft" if payload.current_code is not None else "submission" if recent else "starter" if problem else "missing"
     )
     code = Code(
         source=source, text=text, sha256=hashlib.sha256(text.encode()).hexdigest() if text is not None else None
     )
+    if payload.focus == "submission":
+        code.source = "submission"
+    self_test = None
+    if payload.focus == "self_test":
+        if not problem or payload.current_code is None:
+            raise HTTPException(422, "自测分析需要当前题目及对应代码")
+        verified = verify(payload.self_test_receipt, user.id, problem.id, code.sha256)
+        self_test = SelfTestContext(**{k: verified[k] for k in SelfTestContext.model_fields})
+        code.source = "self_test"
+        recent = None  # A self-test must never borrow formal learning evidence.
+        limitations.append("自测只有自定义输入的运行结果，不能判定题目通过或推断掌握度；摘要可能被截断")
+    selection = None
+    if payload.selection:
+        if not text or not 0 <= payload.selection.start < payload.selection.end <= len(text.encode("utf-16-le")) // 2:
+            raise HTTPException(422, "代码选区超出当前代码版本")
+        try:
+            excerpt = text.encode("utf-16-le")[payload.selection.start * 2 : payload.selection.end * 2].decode(
+                "utf-16-le"
+            )
+        except UnicodeError:
+            raise HTTPException(422, "代码选区边界无效") from None
+        if len(excerpt) > 6000:
+            raise HTTPException(422, "请将选区缩小到6000字以内")
+        selection = SelectedCode(**payload.selection.model_dump(), text=excerpt)
     assessment = None
     if recent:
         applicability = "current"
@@ -250,8 +321,8 @@ def build_context(db, user, session, payload) -> TutorContext:
         elif recent.status == "service_error":
             applicability = "unavailable"
         results = list(
-            db.scalars(
-                select(TestResult)
+            db.execute(
+                select(TestResult, TestCase)
                 .join(TestCase, TestCase.id == TestResult.test_case_id)
                 .where(
                     TestResult.submission_id == recent.id, TestCase.problem_id == problem.id, TestCase.hidden.is_(False)
@@ -282,8 +353,11 @@ def build_context(db, user, session, payload) -> TutorContext:
                     passed=r.passed,
                     compile_error=r.compile_output[:1500],
                     runtime_error=r.stderr[:1000],
+                    stdin=t.stdin[:1500],
+                    expected_output=t.expected_output[:1500],
+                    stdout=r.stdout[:1500],
                 )
-                for r in results
+                for r, t in results
             ],
         )
         if applicability != "current":
@@ -375,6 +449,9 @@ def build_context(db, user, session, payload) -> TutorContext:
         hint_level=payload.hint_level,
         history=[Turn(role=m.role, content=m.content[:1500]) for m in history if m.role in {"user", "assistant"}],
         limitations=limitations,
+        focus=payload.focus,
+        selection=selection,
+        self_test=self_test,
     )
 
 
@@ -390,6 +467,11 @@ def validate_output(raw: str, context: TutorContext) -> TutorOutput:
     output = TutorOutput.model_validate_json(raw, strict=True)
     if output.feedback.level != context.hint_level:
         raise ContractViolation("hint_policy_mismatch")
+    if output.code_edit:
+        if context.hint_level != 3 or output.code_edit.base_code_hash != context.code.sha256:
+            raise ContractViolation("invalid_code_edit_base_or_level")
+        if output.code_edit.proposed_code == context.code.text:
+            raise ContractViolation("unchanged_code_edit")
     sources = {s.chunk_id: s for s in context.course_materials.sources} if context.course_materials else {}
     for citation in output.course_citations:
         source = sources.get(citation.chunk_id)

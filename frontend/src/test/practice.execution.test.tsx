@@ -33,6 +33,18 @@ vi.mock("@monaco-editor/react", () => ({
     />
   ),
   loader: { config: vi.fn() },
+  DiffEditor: ({
+    original,
+    modified,
+  }: {
+    original: string;
+    modified: string;
+  }) => (
+    <div aria-label="修改差异">
+      {original}
+      <pre>{modified}</pre>
+    </div>
+  ),
 }));
 vi.mock("monaco-editor/esm/vs/editor/editor.api", () => ({}));
 vi.mock(
@@ -271,4 +283,61 @@ it("does not cache a late submission after leaving the workspace", async () => {
     finish(assessment);
   });
   expect(client.getQueryData(["submission", "s"])).toBeUndefined();
+});
+
+it("analyzes a self-test snapshot and applies a proposal only as a new unassessed draft", async () => {
+  const originalApi = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (url) =>
+    url === "/learning/path" ? (null as never) : originalApi(url),
+  );
+  const proposed = problem.starter_code + "\n// new code";
+  vi.mocked(post).mockImplementation(async (url) => {
+    if (url === "/runs")
+      return { ...output, analysis_receipt: "signed-receipt" } as never;
+    if (url === "/chat")
+      return {
+        session_id: "chat",
+        content: "请先看差异",
+        mode: "llm",
+        evidence: {
+          validated_output: {
+            code_edit: {
+              proposed_code: proposed,
+              explanation: "test_mock 修改建议",
+            },
+          },
+        },
+      } as never;
+    throw new Error("Unexpected mutation: " + url);
+  });
+  mount();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "运行自测" })).toBeEnabled(),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "运行自测" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "AI 分析本次自测" }),
+  );
+  expect(
+    (await screen.findByLabelText("修改差异")).querySelector("pre")
+      ?.textContent,
+  ).toBe(proposed);
+  expect(screen.getByLabelText("代码编辑器")).toHaveValue(problem.starter_code);
+  expect(
+    vi.mocked(post).mock.calls.find(([url]) => url === "/chat")?.[1],
+  ).toMatchObject({
+    focus: "self_test",
+    current_code: problem.starter_code,
+    self_test_receipt: "signed-receipt",
+  });
+  await userEvent.click(
+    screen.getByRole("button", { name: "应用此修改为新草稿" }),
+  );
+  expect(screen.getByLabelText("代码编辑器")).toHaveValue(proposed);
+  expect(sessionStorage.getItem("draft-student-p")).toBe(proposed);
+  expect(screen.getByText(/下方结果对应上次运行的版本/)).toBeInTheDocument();
+  expect(vi.mocked(post).mock.calls.map(([url]) => url)).toEqual([
+    "/runs",
+    "/chat",
+  ]);
 });

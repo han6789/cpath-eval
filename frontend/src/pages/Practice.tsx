@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Search,
   Terminal,
+  Bot,
 } from "lucide-react";
 import { api, ApiError, post, statusLabel } from "../api";
 import {
@@ -39,6 +40,8 @@ import type {
 } from "../types";
 import SubmissionResult from "./SubmissionResult";
 import { SelfTestResult, Waiting } from "./ExecutionStatus";
+import WorkbenchTutor from "./WorkbenchTutor";
+import type { TutorAnalysis } from "./WorkbenchTutor";
 import {
   pollAssessment,
   recordAssessmentRender,
@@ -60,6 +63,20 @@ export default function Practice() {
     [stdin, setStdin] = useState(""),
     [activeTab, setActiveTab] = useState<"problem" | "result">("problem");
   const activeProblem = useRef(id);
+  const [tutorOpen, setTutorOpen] = useState(false);
+  const [tutorBusy, setTutorBusy] = useState(false);
+  const [selection, setSelection] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
+  const [analysis, setAnalysis] = useState<
+    (TutorAnalysis & { problemId: string }) | null
+  >(null);
+  const analysisSequence = useRef(0);
+  const editorSelection = useRef<{ dispose(): void } | null>(null);
+  const liveCode = useRef(code);
+  liveCode.current = code;
+  useEffect(() => () => editorSelection.current?.dispose(), []);
   useEffect(() => {
     activeProblem.current = id;
     return () => {
@@ -123,6 +140,8 @@ export default function Practice() {
       const draft = sessionStorage.getItem(`draft-${me?.id}-${id}`);
       setCode(draft ?? problem.data.starter_code);
       setStdin("");
+      setSelection(null);
+      setTutorBusy(false);
       setActiveTab(submissionId ? "result" : "problem");
     }
   }, [problem.data, id, me?.id]);
@@ -219,6 +238,14 @@ export default function Practice() {
       /#include\s*[<"](?:iostream|vector|bits\/stdc\+\+\.h)|\busing\s+namespace\s+std\b/.test(
         code,
       );
+  const analyze = (job: Omit<TutorAnalysis, "sequence">) => {
+    setTutorOpen(true);
+    setAnalysis({
+      ...job,
+      problemId: p.id,
+      sequence: ++analysisSequence.current,
+    });
+  };
   return (
     <>
       <PageTitle
@@ -226,258 +253,358 @@ export default function Practice() {
         title={p.title}
         description="独立思考、运行测试、依据证据改进。"
         action={
-          <button className="secondary" onClick={() => navigate("/practice")}>
-            返回题目库
-          </button>
+          <div className="flex-row">
+            <button
+              className="secondary"
+              aria-expanded={tutorOpen}
+              aria-controls="workbench-tutor"
+              onClick={() => setTutorOpen(!tutorOpen)}
+            >
+              <Bot size={17} />
+              AI 学伴
+            </button>
+            <button className="secondary" onClick={() => navigate("/practice")}>
+              返回题目库
+            </button>
+          </div>
         }
       />
-      <div className="coding-workspace">
-        <Panel className="problem-detail">
-          <div className="tabs">
-            <button
-              className={activeTab === "problem" ? "active" : ""}
-              onClick={() => setActiveTab("problem")}
-            >
-              题目说明
-            </button>
-            <button
-              className={activeTab === "result" ? "active" : ""}
-              onClick={() => setActiveTab("result")}
-            >
-              评测结果 {result.data && <span className="live-dot" />}
-            </button>
-          </div>
-          {activeTab === "problem" ? (
-            <div className="problem-prose">
-              <div className="flex-row">
-                <Badge tone="mint">难度 {p.difficulty}/5</Badge>
-                <Badge>{p.is_demo ? "通用知识演示题" : "教师编写"}</Badge>
-              </div>
-              <h3>问题描述与学习目标</h3>
-              <p>{p.description}</p>
-              <h3>输入说明</h3>
-              <p>{p.input_description}</p>
-              <h3>输出说明</h3>
-              <p>{p.output_description}</p>
-              <h3>公开样例</h3>
-              {p.samples.map((s, i) => (
-                <div className="sample" key={i}>
-                  <span>输入</span>
-                  <pre>{s.stdin || "（空输入）"}</pre>
-                  <span>输出</span>
-                  <pre>{s.expected_output}</pre>
+      <div className={tutorOpen ? "oj-layout tutor-open" : "oj-layout"}>
+        <div className="coding-workspace">
+          <Panel className="problem-detail">
+            <div className="tabs">
+              <button
+                className={activeTab === "problem" ? "active" : ""}
+                onClick={() => setActiveTab("problem")}
+              >
+                题目说明
+              </button>
+              <button
+                className={activeTab === "result" ? "active" : ""}
+                onClick={() => setActiveTab("result")}
+              >
+                评测结果 {result.data && <span className="live-dot" />}
+              </button>
+            </div>
+            {activeTab === "problem" ? (
+              <div className="problem-prose">
+                <div className="flex-row">
+                  <Badge tone="mint">难度 {p.difficulty}/5</Badge>
+                  <Badge>{p.is_demo ? "通用知识演示题" : "教师编写"}</Badge>
                 </div>
-              ))}
-              <h3>关联知识</h3>
-              <div className="tags">
-                {p.knowledge_ids.map((k) => (
-                  <Link className="badge" key={k} to={`/graph?center=${k}`}>
-                    {k}
-                  </Link>
+                <h3>问题描述与学习目标</h3>
+                <p>{p.description}</p>
+                <h3>输入说明</h3>
+                <p>{p.input_description}</p>
+                <h3>输出说明</h3>
+                <p>{p.output_description}</p>
+                <h3>公开样例</h3>
+                {p.samples.map((s, i) => (
+                  <div className="sample" key={i}>
+                    <span>输入</span>
+                    <pre>{s.stdin || "（空输入）"}</pre>
+                    <span>输出</span>
+                    <pre>{s.expected_output}</pre>
+                  </div>
                 ))}
-              </div>
-              <div className="resource-limits">
-                <Clock size={15} />
-                {p.time_limit} 秒 · {Math.round(p.memory_limit / 1024)} MB
-                <LockKeyhole size={15} />
-                隐藏测试受保护
-              </div>
-              <Link className="text-link" to={`/chat?problem=${p.id}`}>
-                需要一点提示？前往 AI 学伴
-                <ArrowRight size={15} />
-              </Link>
-            </div>
-          ) : result.isLoading ? (
-            <Loading />
-          ) : result.error ? (
-            <div className="submission-result">
-              <ErrorBox error={result.error} />
-              <button
-                className="secondary"
-                disabled={result.isFetching}
-                onClick={() => void result.refetch()}
-              >
-                重新获取评测进度
-              </button>
-            </div>
-          ) : currentResult ? (
-            <SubmissionResult submission={currentResult} />
-          ) : result.data ? (
-            <ErrorBox error="这条评测记录不属于当前题目，请返回对应题目查看。" />
-          ) : (
-            <Empty>
-              <Terminal size={30} />
-              提交代码后，这里会展示评测结果。
-            </Empty>
-          )}
-        </Panel>
-        <Panel className="editor-panel">
-          <div className="editor-toolbar">
-            <span>
-              <span className="dot teal" />
-              main.c
-            </span>
-            <span>{runtime.data?.compiler || "C · Judge0"}</span>
-            <button
-              aria-label="恢复当前草稿为题目初始代码"
-              className="icon-button"
-              onClick={() => {
-                setCode(p.starter_code);
-                sessionStorage.setItem(`draft-${me?.id}-${id}`, p.starter_code);
-              }}
-            >
-              <RotateCcw size={16} />
-            </button>
-          </div>
-          <Editor
-            height="550px"
-            // Monaco registers the shared C/C++ syntax grammar as "cpp"; execution language remains C.
-            language="cpp"
-            theme="vs-light"
-            value={code}
-            loading={<Loading />}
-            onChange={(value) => {
-              setCode(value || "");
-              sessionStorage.setItem(`draft-${me?.id}-${id}`, value || "");
-            }}
-            options={{
-              fontSize: 14,
-              fontFamily: "Consolas, monospace",
-              minimap: { enabled: false },
-              scrollBeyondLastLine: false,
-              padding: { top: 20 },
-              automaticLayout: true,
-              wordWrap: "on",
-              tabSize: 4,
-            }}
-          />
-          <div className="self-test-input">
-            <label htmlFor="custom-stdin">自定义输入（stdin）</label>
-            <textarea
-              id="custom-stdin"
-              maxLength={20000}
-              rows={4}
-              value={stdin}
-              onChange={(e) => setStdin(e.target.value)}
-              placeholder="输入本次自测需要的数据；留空表示空输入。"
-            />
-            {!!p.samples.length && (
-              <button
-                className="text-link"
-                onClick={() => setStdin(p.samples[0].stdin)}
-              >
-                填入第一个公开样例
-              </button>
-            )}
-          </div>
-          <div className="editor-footer">
-            <small>
-              <Check size={14} />
-              草稿保存在当前会话
-            </small>
-            <div className="execution-actions">
-              <button
-                className="secondary"
-                disabled={busy || !code.trim() || !runtimeReady}
-                onClick={() =>
-                  selfTest.mutate({
-                    problem_id: p.id,
-                    code,
-                    stdin,
-                    language: "c",
-                  })
-                }
-              >
-                <Play size={15} />
-                {runPending ? "正在自测…" : "运行自测"}
-              </button>
-              <button
-                className="primary"
-                disabled={busy || !code.trim() || !runtimeReady}
-                onClick={() =>
-                  submit.mutate({ problem_id: p.id, code, language: "c" })
-                }
-              >
-                <Play size={15} />
-                {formalPending ? "正式评测中…" : "正式提交"}
-              </button>
-            </div>
-          </div>
-          {runtime.isLoading && (
-            <p className="fine editor-note">正在核对 C 编译器配置…</p>
-          )}
-          {(runtime.error || (runtime.data && !runtimeReady)) && (
-            <div className="execution-error">
-              <ErrorBox
-                error={runtime.error || runtime.data?.message || "编译器不可用"}
-              />
-              <button
-                className="text-link"
-                disabled={runtime.isFetching}
-                onClick={() => void runtime.refetch()}
-              >
-                重新检查编译器
-              </button>
-            </div>
-          )}
-          {likelyCpp && (
-            <p className="notice">
-              检测到可能的 C++ 头文件或命名空间。本练习仅支持 C，请使用 C
-              语法；不会自动切换编译语言。
-            </p>
-          )}
-          {submit.error && submit.variables?.problem_id === id && (
-            <ErrorBox error={submit.error} />
-          )}
-          {selfTest.error && selfTest.variables?.problem_id === id && (
-            <ErrorBox error={selfTest.error} />
-          )}
-          {runPending && (
-            <Waiting title="自测等待 / 执行中" since={selfTest.submittedAt}>
-              仅运行你的自定义输入，不评分；可继续编辑草稿。
-            </Waiting>
-          )}
-          {formalPending && (
-            <Waiting
-              title={
-                currentResult?.status === "queued"
-                  ? "正式提交排队中"
-                  : "正式评测中"
-              }
-              since={
-                currentResult
-                  ? Date.parse(currentResult.created_at)
-                  : submit.submittedAt
-              }
-            >
-              {currentResult?.progress
-                ? `已完成 ${currentResult.progress.completed}/${currentResult.progress.total} 个测试用例。`
-                : "正在读取评测进度。"}
-              评测使用提交时的代码，可继续编辑草稿。
-              {result.error && (
+                <h3>关联知识</h3>
+                <div className="tags">
+                  {p.knowledge_ids.map((k) => (
+                    <Link className="badge" key={k} to={`/graph?center=${k}`}>
+                      {k}
+                    </Link>
+                  ))}
+                </div>
+                <div className="resource-limits">
+                  <Clock size={15} />
+                  {p.time_limit} 秒 · {Math.round(p.memory_limit / 1024)} MB
+                  <LockKeyhole size={15} />
+                  隐藏测试受保护
+                </div>
                 <button
                   className="text-link"
+                  onClick={() => setTutorOpen(true)}
+                >
+                  需要一点提示？打开同屏 AI 学伴
+                  <Bot size={15} />
+                </button>
+              </div>
+            ) : result.isLoading ? (
+              <Loading />
+            ) : result.error ? (
+              <div className="submission-result">
+                <ErrorBox error={result.error} />
+                <button
+                  className="secondary"
+                  disabled={result.isFetching}
                   onClick={() => void result.refetch()}
                 >
                   重新获取评测进度
                 </button>
-              )}
-            </Waiting>
-          )}
-          {currentRun && !runPending && (
-            <SelfTestResult
-              result={currentRun}
-              stale={
-                selfTest.variables?.code !== code ||
-                selfTest.variables?.stdin !== stdin
-              }
+              </div>
+            ) : currentResult ? (
+              <>
+                {code !== currentResult.code && (
+                  <p className="notice">
+                    当前草稿已修改；下方是旧提交版本的评测结果，不代表新草稿。
+                  </p>
+                )}
+                <button
+                  className="secondary analyze-result"
+                  disabled={
+                    tutorBusy ||
+                    ["queued", "judging", "service_error"].includes(
+                      currentResult.status,
+                    )
+                  }
+                  onClick={() =>
+                    analyze({
+                      focus: "submission",
+                      code: currentResult.code,
+                      submissionId: currentResult.id,
+                    })
+                  }
+                >
+                  <Bot size={16} />
+                  AI 分析正式评测
+                </button>
+                <SubmissionResult submission={currentResult} />
+              </>
+            ) : result.data ? (
+              <ErrorBox error="这条评测记录不属于当前题目，请返回对应题目查看。" />
+            ) : (
+              <Empty>
+                <Terminal size={30} />
+                提交代码后，这里会展示评测结果。
+              </Empty>
+            )}
+          </Panel>
+          <Panel className="editor-panel">
+            <div className="editor-toolbar">
+              <span>
+                <span className="dot teal" />
+                main.c
+              </span>
+              <span>{runtime.data?.compiler || "C · Judge0"}</span>
+              <button
+                aria-label="恢复当前草稿为题目初始代码"
+                className="icon-button"
+                onClick={() => {
+                  setCode(p.starter_code);
+                  sessionStorage.setItem(
+                    `draft-${me?.id}-${id}`,
+                    p.starter_code,
+                  );
+                }}
+              >
+                <RotateCcw size={16} />
+              </button>
+            </div>
+            <Editor
+              height="550px"
+              // Monaco registers the shared C/C++ syntax grammar as "cpp"; execution language remains C.
+              language="cpp"
+              theme="vs-light"
+              value={code}
+              loading={<Loading />}
+              onChange={(value) => {
+                setCode(value || "");
+                sessionStorage.setItem(`draft-${me?.id}-${id}`, value || "");
+              }}
+              onMount={(editor) => {
+                editorSelection.current?.dispose();
+                editorSelection.current = editor.onDidChangeCursorSelection(
+                  () => {
+                    const range = editor.getSelection(),
+                      model = editor.getModel();
+                    if (!range || !model || range.isEmpty())
+                      return setSelection(null);
+                    setSelection({
+                      start: model.getOffsetAt(range.getStartPosition()),
+                      end: model.getOffsetAt(range.getEndPosition()),
+                    });
+                  },
+                );
+              }}
+              options={{
+                fontSize: 14,
+                fontFamily: "Consolas, monospace",
+                minimap: { enabled: false },
+                scrollBeyondLastLine: false,
+                padding: { top: 20 },
+                automaticLayout: true,
+                wordWrap: "on",
+                tabSize: 4,
+              }}
             />
-          )}
-          <p className="fine editor-note">
-            代码仅在配置的 Judge0
-            隔离环境执行。自测不判题；只有正式提交的有效评测证据会更新掌握度和学习路径。
-          </p>
-        </Panel>
+            <div className="self-test-input">
+              <label htmlFor="custom-stdin">自定义输入（stdin）</label>
+              <textarea
+                id="custom-stdin"
+                maxLength={20000}
+                rows={4}
+                value={stdin}
+                onChange={(e) => setStdin(e.target.value)}
+                placeholder="输入本次自测需要的数据；留空表示空输入。"
+              />
+              {!!p.samples.length && (
+                <button
+                  className="text-link"
+                  onClick={() => setStdin(p.samples[0].stdin)}
+                >
+                  填入第一个公开样例
+                </button>
+              )}
+            </div>
+            <div className="editor-footer">
+              <small>
+                <Check size={14} />
+                草稿保存在当前会话
+              </small>
+              <div className="execution-actions">
+                <button
+                  className="secondary"
+                  disabled={busy || !code.trim() || !runtimeReady}
+                  onClick={() =>
+                    selfTest.mutate({
+                      problem_id: p.id,
+                      code,
+                      stdin,
+                      language: "c",
+                    })
+                  }
+                >
+                  <Play size={15} />
+                  {runPending ? "正在自测…" : "运行自测"}
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy || !code.trim() || !runtimeReady}
+                  onClick={() =>
+                    submit.mutate({ problem_id: p.id, code, language: "c" })
+                  }
+                >
+                  <Play size={15} />
+                  {formalPending ? "正式评测中…" : "正式提交"}
+                </button>
+              </div>
+            </div>
+            {runtime.isLoading && (
+              <p className="fine editor-note">正在核对 C 编译器配置…</p>
+            )}
+            {(runtime.error || (runtime.data && !runtimeReady)) && (
+              <div className="execution-error">
+                <ErrorBox
+                  error={
+                    runtime.error || runtime.data?.message || "编译器不可用"
+                  }
+                />
+                <button
+                  className="text-link"
+                  disabled={runtime.isFetching}
+                  onClick={() => void runtime.refetch()}
+                >
+                  重新检查编译器
+                </button>
+              </div>
+            )}
+            {likelyCpp && (
+              <p className="notice">
+                检测到可能的 C++ 头文件或命名空间。本练习仅支持 C，请使用 C
+                语法；不会自动切换编译语言。
+              </p>
+            )}
+            {submit.error && submit.variables?.problem_id === id && (
+              <ErrorBox error={submit.error} />
+            )}
+            {selfTest.error && selfTest.variables?.problem_id === id && (
+              <ErrorBox error={selfTest.error} />
+            )}
+            {runPending && (
+              <Waiting title="自测等待 / 执行中" since={selfTest.submittedAt}>
+                仅运行你的自定义输入，不评分；可继续编辑草稿。
+              </Waiting>
+            )}
+            {formalPending && (
+              <Waiting
+                title={
+                  currentResult?.status === "queued"
+                    ? "正式提交排队中"
+                    : "正式评测中"
+                }
+                since={
+                  currentResult
+                    ? Date.parse(currentResult.created_at)
+                    : submit.submittedAt
+                }
+              >
+                {currentResult?.progress
+                  ? `已完成 ${currentResult.progress.completed}/${currentResult.progress.total} 个测试用例。`
+                  : "正在读取评测进度。"}
+                评测使用提交时的代码，可继续编辑草稿。
+                {result.error && (
+                  <button
+                    className="text-link"
+                    onClick={() => void result.refetch()}
+                  >
+                    重新获取评测进度
+                  </button>
+                )}
+              </Waiting>
+            )}
+            {currentRun && !runPending && (
+              <>
+                <SelfTestResult
+                  result={currentRun}
+                  stale={
+                    selfTest.variables?.code !== code ||
+                    selfTest.variables?.stdin !== stdin
+                  }
+                />
+                <button
+                  className="secondary analyze-result"
+                  disabled={tutorBusy || !currentRun.analysis_receipt}
+                  onClick={() =>
+                    analyze({
+                      focus: "self_test",
+                      code: selfTest.variables!.code,
+                      receipt: currentRun.analysis_receipt,
+                    })
+                  }
+                >
+                  <Bot size={16} />
+                  AI 分析本次自测
+                </button>
+                {!currentRun.analysis_receipt && (
+                  <p className="fine">请重新自测以取得可验证的分析凭据。</p>
+                )}
+              </>
+            )}
+            <p className="fine editor-note">
+              代码仅在配置的 Judge0
+              隔离环境执行。自测不判题；只有正式提交的有效评测证据会更新掌握度和学习路径。
+            </p>
+          </Panel>
+        </div>
+        <WorkbenchTutor
+          key={`${me?.id}-${p.id}`}
+          problemId={p.id}
+          code={code}
+          selection={selection}
+          open={tutorOpen}
+          analysis={analysis?.problemId === p.id ? analysis : null}
+          onClose={() => setTutorOpen(false)}
+          onBusy={(value) => {
+            if (activeProblem.current === p.id) setTutorBusy(value);
+          }}
+          onApply={(original, proposed) => {
+            if (liveCode.current !== original) return false;
+            setCode(proposed);
+            sessionStorage.setItem(`draft-${me?.id}-${id}`, proposed);
+            setSelection(null);
+            return true;
+          }}
+        />
       </div>
     </>
   );

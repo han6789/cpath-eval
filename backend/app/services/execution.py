@@ -9,6 +9,7 @@ from fastapi import Depends, HTTPException
 
 from app.adapters.judge0 import Judge0, JudgeLanguageMismatch, JudgeUnavailable
 from app.config import get_settings
+from .run_receipts import issue
 
 _lock = threading.Lock()
 _running = set()
@@ -78,7 +79,7 @@ def run_code(user_id, problem, payload, judge):
         data["output_truncated"] = any(len(data.get(k, "")) > 65536 for k in ("stdout", "stderr", "compile_output"))
         for key in ("stdout", "stderr", "compile_output"):
             data[key] = data.get(key, "")[:65536]
-        return {
+        response = {
             **data,
             "problem_id": problem.id,
             "judge_mode": judge.mode,
@@ -87,3 +88,5 @@ def run_code(user_id, problem, payload, judge):
             "purpose": "self_test",
             "message": "仅运行自定义输入，不评分，不更新掌握度或学习路径。",
         }
+        response["analysis_receipt"] = issue(user_id, problem.id, payload.code, payload.stdin, response)
+        return response

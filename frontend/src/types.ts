@@ -15,6 +15,10 @@ export type TutorRequest = {
   current_code?: string;
   expected_path_id: string | null;
   expected_submission_id?: string | null;
+  focus?: "draft" | "submission" | "self_test";
+  analysis_submission_id?: string;
+  self_test_receipt?: string;
+  selection?: { start: number; end: number };
 };
 export type TutorFeedback = {
   version: "tutor-feedback.v1";
@@ -33,6 +37,11 @@ export type TutorFeedback = {
   }[];
   course_answer_status?: "used" | "insufficient" | "not_requested";
   course_citations?: { chunk_id: string; quote: string }[];
+  code_edit?: {
+    base_code_hash: string;
+    proposed_code: string;
+    explanation: string;
+  } | null;
 };
 export type TutorReply = {
   session_id: string;
@@ -55,6 +64,15 @@ export type TutorReply = {
     warning: string | null;
     course_materials?: CourseRetrieval;
     course_citations?: CourseSource[];
+    focus?: "draft" | "submission" | "self_test";
+    self_test_run_id?: string | null;
+    self_test_status?: string | null;
+    learning_suggestions?: {
+      action: string;
+      target_id: string;
+      title: string;
+      knowledge_id: string | null;
+    }[];
   };
   warning: string | null;
 };
@@ -180,6 +198,7 @@ export type JudgeRuntime = {
   message?: string;
 };
 export type SelfTest = {
+  analysis_receipt?: string;
   purpose: "self_test";
   problem_id: string;
   status: string;
