@@ -33,6 +33,7 @@ import {
 } from "../components";
 import type {
   JudgeRuntime,
+  Knowledge,
   Problem,
   SelfTest,
   Submission,
@@ -88,6 +89,16 @@ export default function Practice() {
     queryKey: ["problems"],
     queryFn: () => api<Problem[]>("/problems"),
   });
+  // 知识点名称目录：题卡关联知识显示中文名称而不是内部 ID。
+  const knowledge = useQuery({
+    queryKey: ["knowledge"],
+    queryFn: () => api<Knowledge[]>("/knowledge"),
+    staleTime: 300000,
+  });
+  const knowledgeName = (id: string) =>
+    (Array.isArray(knowledge.data) ? knowledge.data : []).find(
+      (n) => n.id === id,
+    )?.name ?? id;
   const problem = useQuery({
     queryKey: ["problem", id],
     queryFn: () => api<Problem>(`/problems/${id}`),
@@ -311,7 +322,7 @@ export default function Practice() {
                 <div className="tags">
                   {p.knowledge_ids.map((k) => (
                     <Link className="badge" key={k} to={`/graph?center=${k}`}>
-                      {k}
+                      {knowledgeName(k)}
                     </Link>
                   ))}
                 </div>

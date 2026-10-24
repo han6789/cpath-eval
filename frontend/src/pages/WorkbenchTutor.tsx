@@ -244,9 +244,6 @@ export default function WorkbenchTutor({
           <X size={18} />
         </button>
       </header>
-      <p className="fine">
-        理解当前题目、草稿与公开评测。自测仅辅助调试，建议不会改变分数或学习路径。
-      </p>
       {activity && (
         <section className="tutor-turn" aria-label="持续引导式教学活动">
           <strong>引导式调试 · 第 {activity.revision} 步</strong>
@@ -347,35 +344,31 @@ export default function WorkbenchTutor({
         </section>
       )}
       {restore.error && <ErrorBox error={restore.error} />}
-      <TeachingAdvice
-        problemId={problemId}
-        code={code}
-        open={open}
-        submissionId={completedSubmissionId}
-        question={message.trim() || undefined}
-        helpBusy={send.isPending}
-        autoAssessments={
-          (!analysis && !activity) || activity?.status === "resolved"
-        }
-        onHelp={(text, hint) => {
-          setLevel(hint);
-          send.mutate({ code, message: text, level: hint, focus: "draft" });
-        }}
-      />
-      <label>
-        提示层级
-        <select
-          aria-label="OJ 学伴提示层级"
-          value={level}
-          onChange={(e) => setLevel(Number(e.target.value))}
-        >
-          {HINT_LEVELS.map((h) => (
-            <option key={h.value} value={h.value}>
-              {h.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {!turns.length && !activity && (
+        <div className="tutor-hero">
+          <Bot size={30} />
+          <h3>有什么我能帮你的吗？</h3>
+          <p className="fine">
+            理解当前题目、草稿与公开评测；自测仅辅助调试。只有主动发送时才会调用模型，建议不会改变分数或学习路径。
+          </p>
+          <div className="tutor-suggest">
+            {[
+              "帮我理解这道题的思路",
+              "我应该检查哪些边界？",
+              "如何复习相关知识？",
+            ].map((text) => (
+              <button
+                type="button"
+                className="chip"
+                key={text}
+                onClick={() => setMessage(text)}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="tutor-quick-actions">
         <button
           className="secondary"
@@ -428,11 +421,6 @@ export default function WorkbenchTutor({
         )}
       </div>
       <div className="tutor-turns" aria-live="polite">
-        {!turns.length && (
-          <p className="muted">
-            选中代码后点击解释，或直接提问。只有主动发送时才会调用学伴。
-          </p>
-        )}
         {turns.map(({ job, reply }, index) => {
           const edit = reply.evidence?.validated_output?.code_edit;
           const stale = code !== job.code;
@@ -539,6 +527,21 @@ export default function WorkbenchTutor({
           <p role="status">学伴正在分析发送时的代码…你可以继续编辑草稿。</p>
         )}
       </div>
+      <TeachingAdvice
+        problemId={problemId}
+        code={code}
+        open={open}
+        submissionId={completedSubmissionId}
+        question={message.trim() || undefined}
+        helpBusy={send.isPending}
+        autoAssessments={
+          (!analysis && !activity) || activity?.status === "resolved"
+        }
+        onHelp={(text, hint) => {
+          setLevel(hint);
+          send.mutate({ code, message: text, level: hint, focus: "draft" });
+        }}
+      />
       {send.error && <ErrorBox error={send.error} />}
       {send.error && send.variables && (
         <button
@@ -569,13 +572,29 @@ export default function WorkbenchTutor({
           }
           onChange={(e) => setMessage(e.target.value)}
         />
-        <button
-          className="primary"
-          disabled={!message.trim() || send.isPending}
-        >
-          <Send size={16} />
-          {matches && activity?.state.question ? "提交理解回答" : "发送给学伴"}
-        </button>
+        <div className="tutor-compose-row">
+          <label className="tutor-level">
+            提示层级
+            <select
+              aria-label="OJ 学伴提示层级"
+              value={level}
+              onChange={(e) => setLevel(Number(e.target.value))}
+            >
+              {HINT_LEVELS.map((h) => (
+                <option key={h.value} value={h.value}>
+                  {h.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="primary tutor-send"
+            disabled={!message.trim() || send.isPending}
+          >
+            <Send size={15} />
+            {matches && activity?.state.question ? "提交理解回答" : "发送给学伴"}
+          </button>
+        </div>
       </form>
       <p className="fine">
         主动请求时，将当前代码与筛选后的学习上下文发送给已配置的模型服务。

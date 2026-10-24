@@ -112,6 +112,8 @@ beforeEach(() => {
       return { ...problem, id: "p2", title: "第二道题" } as never;
     if (url === "/judge/runtime") return ready as never;
     if (url === "/submissions/s") return assessment as never;
+    if (url === "/knowledge")
+      return [{ id: "a", name: "加法运算" }] as never;
     throw new Error("unexpected test_mock API: " + url);
   });
 });
@@ -197,6 +199,7 @@ it("blocks incompatible runtime and lets the student recheck without losing thei
             }
       ) as never;
     if (url === "/problems") return [problem] as never;
+    if (url === "/knowledge") return [] as never;
     return problem as never;
   });
   mount();

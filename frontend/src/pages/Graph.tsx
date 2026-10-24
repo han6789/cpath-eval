@@ -129,6 +129,15 @@ export default function Graph() {
       maxZoom: 3,
     });
     cy.current.on("tap", "node", (e) => setSelected(e.target.id()));
+    // 搜索或筛选后节点很少时：适配视图避免稀疏布局漂移；唯一命中自动选中，
+    // 让详情面板与画布一致，不再要求用户去点画布里的节点。
+    if (graph.data.nodes.length === 1) {
+      const only = graph.data.nodes[0].id;
+      cy.current.getElementById(only).select();
+      setSelected(only);
+    } else if (graph.data.nodes.length <= 10) {
+      cy.current.fit(undefined, 35);
+    }
     return () => {
       cy.current?.destroy();
       cy.current = null;
