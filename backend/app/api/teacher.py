@@ -30,7 +30,8 @@ from app.repositories.catalog import node_public, problem_public, project_public
 from app.schemas import EdgeInput, KnowledgeInput, ProblemInput, ProjectInput
 from app.security import teacher
 from app.services.learning import states
-from seed.build import EDGE_TYPES
+from app.course_contract import EDGE_TYPES
+from app.services import course_scope
 from .routes import ok, require, user_public
 
 router = APIRouter(prefix="/api/v1/teacher", dependencies=[Depends(teacher)])
@@ -169,6 +170,11 @@ def sync_resource_node(db, p, kind, tags, relation):
 
 def save_problem(db, user, payload, id=None):
     course_access(db, user, payload.course_id)
+    from app.services.curriculum import lock
+
+    lock(db, payload.course_id)
+    if id:
+        course_scope.protect_resource(db, "problem", id)
     if not validate_knowledge_ids(db, payload.knowledge_ids):
         raise HTTPException(422, "题目关联知识点无效")
     for t in payload.tests:
@@ -211,6 +217,11 @@ def edit_problem(id: str, payload: ProblemInput, user: User = Depends(teacher), 
 
 def save_project(db, user, payload, id=None):
     course_access(db, user, payload.course_id)
+    from app.services.curriculum import lock
+
+    lock(db, payload.course_id)
+    if id:
+        course_scope.protect_resource(db, "project", id)
     if not validate_knowledge_ids(db, payload.knowledge_ids):
         raise HTTPException(422, "项目关联知识点无效")
     related = list(db.scalars(select(Problem).where(Problem.id.in_(payload.problem_ids))))
@@ -261,6 +272,7 @@ def add_knowledge(payload: KnowledgeInput, user: User = Depends(teacher), db: Se
 @router.put("/knowledge/{id}")
 def edit_knowledge(id: str, payload: KnowledgeInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
     course_access(db, user, "course-c")
+    course_scope.protect_node(db, id)
     n = require(db, GraphNode, id)
     if n.kind != "KnowledgePoint":
         raise HTTPException(422, "只能编辑知识点")
@@ -273,6 +285,8 @@ def edit_knowledge(id: str, payload: KnowledgeInput, user: User = Depends(teache
 @router.post("/graph/edges", status_code=201)
 def add_edge(payload: EdgeInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
     course_access(db, user, "course-c")
+    course_scope.protect_node(db, payload.source)
+    course_scope.protect_node(db, payload.target)
     a, b = require(db, GraphNode, payload.source), require(db, GraphNode, payload.target)
     allowed = EDGE_TYPES[payload.kind]
     if a.id == b.id or a.kind not in allowed[0] or b.kind not in allowed[1]:
@@ -314,6 +328,8 @@ def edges(user: User = Depends(teacher), db: Session = Depends(get_db)):
 def delete_edge(id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
     course_access(db, user, "course-c")
     e = require(db, GraphEdge, id)
+    course_scope.protect_node(db, e.source)
+    course_scope.protect_node(db, e.target)
     if e.kind != "PREREQUISITE_OF":
         raise HTTPException(409, "资源归属关系请通过相应资源管理更新")
     db.delete(e)

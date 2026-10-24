@@ -16,6 +16,7 @@ import ResourceManager from "./teacher/ResourceManager";
 import GraphManager from "./teacher/GraphManager";
 import ProjectReviews from "./teacher/ProjectReviews";
 import CourseMaterials from "./teacher/CourseMaterials";
+import CurriculumManager from "./teacher/CurriculumManager";
 type Student = {
   id: string;
   display_name: string;
@@ -90,6 +91,7 @@ export default function Teacher() {
           ["problems", "题目管理"],
           ["projects", "项目管理"],
           ["graph", "图谱管理"],
+          ["curriculum", "课程编排"],
           ["reviews", "项目审核"],
           ["materials", "课程资料"],
         ].map(([id, label]) => (
@@ -279,6 +281,8 @@ export default function Teacher() {
             </>
           )
         )
+      ) : tab === "curriculum" ? (
+        <CurriculumManager />
       ) : tab === "materials" ? (
         <CourseMaterials />
       ) : tab === "graph" ? (

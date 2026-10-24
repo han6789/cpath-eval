@@ -1,0 +1,247 @@
+/** test_mock API; SQL publication/permissions are exercised by test_curriculum.py. */
+import { beforeEach, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import CurriculumManager from "../pages/teacher/CurriculumManager";
+import CourseStructure from "../CourseStructure";
+import { api, post, put } from "../api";
+import type { CourseEdition } from "../curriculumTypes";
+
+vi.mock("../api", () => ({ api: vi.fn(), post: vi.fn(), put: vi.fn() }));
+vi.mock("../CourseSources", () => ({ downloadMaterial: vi.fn() }));
+
+const src = { kind: "manual" as const, locator: "教师核对" };
+const original: CourseEdition = {
+  id: "edition-1",
+  course_id: "c",
+  number: 1,
+  revision: 0,
+  status: "draft",
+  origin: "teacher",
+  current: false,
+  reviews: [],
+  curriculum: {
+    version: "course-ontology.v1",
+    nodes: [
+      {
+        id: "chapter",
+        kind: "Chapter",
+        parent_id: "c",
+        name: "基础章",
+        description: "",
+        position: 0,
+        knowledge_type: "概念",
+        is_demo: false,
+        source: src,
+      },
+      {
+        id: "section",
+        kind: "Section",
+        parent_id: "chapter",
+        name: "输入输出节",
+        description: "",
+        position: 0,
+        knowledge_type: "概念",
+        is_demo: false,
+        source: src,
+      },
+      {
+        id: "k",
+        kind: "KnowledgePoint",
+        parent_id: "section",
+        name: "整数输入",
+        description: "真实知识",
+        position: 0,
+        knowledge_type: "概念",
+        is_demo: false,
+        source: src,
+      },
+    ],
+    relations: [],
+    resources: [
+      {
+        kind: "problem",
+        target_id: "p",
+        knowledge_ids: ["k"],
+        visibility: "student",
+        source: src,
+      },
+    ],
+  },
+};
+
+beforeEach(() => {
+  vi.mocked(api).mockReset();
+  vi.mocked(post).mockReset();
+  vi.mocked(put).mockReset();
+});
+
+function mount(component: React.ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const view = render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>{component}</QueryClientProvider>
+    </MemoryRouter>,
+  );
+  return { ...view, client };
+}
+
+function teacherApi() {
+  let row = structuredClone(original);
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === "/teacher/curriculum/courses")
+      return [
+        { id: "c", title: "C 课程", published_id: row.current ? row.id : null },
+      ] as never;
+    if (path === "/teacher/courses/c/editions")
+      return [{ id: row.id, number: row.number, status: row.status }] as never;
+    if (path === "/teacher/courses/c/resource-catalog")
+      return [
+        { kind: "problem", id: "p", title: "整数练习", knowledge_ids: ["k"] },
+      ] as never;
+    if (path === "/teacher/course-editions/edition-1")
+      return structuredClone(row) as never;
+    throw new Error(`Unexpected test_mock request: ${path}`);
+  });
+  vi.mocked(put).mockImplementation(async (_path, payload) => {
+    row = {
+      ...row,
+      revision: row.revision + 1,
+      curriculum: (payload as { curriculum: CourseEdition["curriculum"] })
+        .curriculum,
+    };
+    return structuredClone(row) as never;
+  });
+  vi.mocked(post).mockImplementation(async (path, payload) => {
+    if (path.endsWith("/submit"))
+      row = { ...row, status: "in_review", revision: row.revision + 1 };
+    else if (path.endsWith("/review"))
+      row = {
+        ...row,
+        status: "approved",
+        revision: row.revision + 1,
+        reviews: [
+          { approved: true, reviewer_id: "test_mock", reason: (payload as { reason: string }).reason },
+        ],
+      };
+    else if (path.endsWith("/publish"))
+      row = {
+        ...row,
+        status: "published",
+        revision: row.revision + 1,
+        current: true,
+      };
+    return structuredClone(row) as never;
+  });
+  return () => row;
+}
+
+it("requires separate teacher save, review and publish actions and retains node IDs", async () => {
+  const current = teacherApi();
+  mount(<CurriculumManager />);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "基于当前课程新建草稿" }),
+  );
+  await screen.findByText("第 1 版 · 草稿", { selector: "span" });
+  await userEvent.selectOptions(screen.getByLabelText("选择课程节点"), "k");
+  await userEvent.clear(screen.getByLabelText("课程节点名称"));
+  await userEvent.type(
+    screen.getByLabelText("课程节点名称"),
+    "输入与格式说明符",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "更新草稿节点" }));
+  expect(put).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "保存并送审" }));
+  await screen.findByText("第 1 版 · 待审核", { selector: "span" });
+  expect(current().curriculum.nodes.find((n) => n.id === "k")?.name).toBe(
+    "输入与格式说明符",
+  );
+  expect(screen.getByRole("button", { name: "确认审核通过" })).toBeDisabled();
+  expect(
+    vi.mocked(post).mock.calls.some(([path]) => path.endsWith("/publish")),
+  ).toBe(false);
+  await userEvent.type(
+    screen.getByLabelText("课程审核意见"),
+    "核对来源、知识归属和真实题目",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "确认审核通过" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "发布审核通过的版本" }),
+  );
+  await screen.findByText("第 1 版 · 已发布 · 当前有效");
+  expect(screen.getByLabelText("课程节点名称")).toBeDisabled();
+  expect(current().current).toBe(true);
+});
+
+it("shows version conflicts without claiming publication", async () => {
+  teacherApi();
+  mount(<CurriculumManager />);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "基于当前课程新建草稿" }),
+  );
+  await screen.findByText("第 1 版 · 草稿", { selector: "span" });
+  vi.mocked(put).mockRejectedValueOnce(new Error("草稿版本已变化，请刷新"));
+  await userEvent.click(screen.getByRole("button", { name: "保存并送审" }));
+  expect(await screen.findByText("草稿版本已变化，请刷新")).toBeVisible();
+  expect(
+    vi.mocked(post).mock.calls.some(([path]) => path.endsWith("/submit")),
+  ).toBe(false);
+});
+
+it("reads the published hierarchy and real resources again after refresh", async () => {
+  let number = 1;
+  vi.mocked(api).mockImplementation(async (path) => {
+    if (path === "/courses") return [{ id: "c", title: "C 课程" }] as never;
+    if (path === "/courses/c/structure")
+      return {
+        course_id: "c",
+        edition_id: `edition-${number}`,
+        number,
+        status: "published",
+        nodes: original.curriculum.nodes,
+        message: "已发布",
+        resources: [
+          {
+            ...original.curriculum.resources[0],
+            title: "真实整数题",
+            available: true,
+          },
+        ],
+      } as never;
+    throw new Error(path);
+  });
+  const view = mount(<CourseStructure />);
+  expect(await screen.findByText("基础章")).toBeVisible();
+  expect(screen.getByText("输入输出节")).toBeVisible();
+  expect(screen.getByRole("link", { name: "真实整数题 →" })).toHaveAttribute(
+    "href",
+    "/practice/p",
+  );
+  number = 2;
+  await view.client.invalidateQueries({ queryKey: ["course-structure"] });
+  await waitFor(() => expect(screen.getByText(/课程第 2 版/)).toBeVisible());
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("explains the legacy gap without pretending the course has been reviewed", async () => {
+  vi.mocked(api).mockImplementation(async (path) =>
+    path === "/courses"
+      ? ([{ id: "c", title: "C 课程" }] as never)
+      : ({
+          course_id: "c",
+          number: null,
+          edition_id: null,
+          status: "legacy_compatibility",
+          nodes: [],
+          resources: [],
+          message: "尚未发布经审核的课程结构",
+        } as never),
+  );
+  mount(<CourseStructure />);
+  expect(await screen.findByText("尚未发布经审核的课程结构")).toBeVisible();
+  expect(screen.queryByText("可用课程资源")).not.toBeInTheDocument();
+});

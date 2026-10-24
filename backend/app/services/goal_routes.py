@@ -388,6 +388,7 @@ def confirm(db, user, row, revision):
     phases, tasks = validate_route(output, row.result["validation_context"])
     metadata = dict(
         origin="llm_goal",
+        course_versions=facts["course_versions"],
         status=row.result["goal_match"]["coverage"],
         goal_text=row.request["goal_text"],
         title=output.title,

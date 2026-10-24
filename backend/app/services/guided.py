@@ -78,14 +78,14 @@ def session_for(db, user, payload):
 
 def transfer_options(db, user, row):
     """Real, unattempted problems; enforce necessary prerequisites, not posterior cutoffs."""
-    from app.models import GraphEdge
+    from . import course_scope
     from .route_catalog import admitted_knowledge, ancestors, require_problem_admission
 
     problem = db.get(Problem, row.problem_id)
     tags = set(knowledge_ids(db, "problem", row.problem_id))
     edges = [
         dict(source=e.source, target=e.target)
-        for e in db.scalars(select(GraphEdge).where(GraphEdge.kind == "PREREQUISITE_OF"))
+        for e in course_scope.prerequisites(db, user, [problem.course_id])
     ]
     established = admitted_knowledge(db, user.id)
     result = []
@@ -94,6 +94,7 @@ def transfer_options(db, user, row):
         .join(ProblemKnowledge)
         .where(
             Problem.course_id == problem.course_id,
+            Problem.id.in_(course_scope.resource_ids(db, user, "problem", [problem.course_id])),
             Problem.id != problem.id,
             ProblemKnowledge.knowledge_id.in_(tags),
         )

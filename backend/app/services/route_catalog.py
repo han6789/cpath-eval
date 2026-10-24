@@ -26,6 +26,7 @@ from app.repositories.catalog import knowledge_ids
 from .learning import states
 from .materials import course_ids
 from .teaching_context import activity_summaries, assessment_history, fingerprint
+from . import course_scope
 
 
 def admitted_knowledge(db, user_id):
@@ -55,7 +56,7 @@ def item_admission(db, user_id, item, passed=None):
     available = False
     if kind in {"exercise", "project"}:
         resource = db.get(Problem if kind == "exercise" else Project, target)
-        available = bool(resource and resource.course_id in courses)
+        available = bool(resource and resource.course_id in courses and target in course_scope.resource_ids(db, db.get(User, user_id), "problem" if kind == "exercise" else "project"))
         if kind == "exercise":
             available = (
                 available and db.scalar(select(TestCase.id).where(TestCase.problem_id == target).limit(1)) is not None
@@ -64,6 +65,7 @@ def item_admission(db, user_id, item, passed=None):
         resource = db.get(GraphNode if kind == "knowledge" else Resource, target)
         available = bool(
             resource
+            and target in (course_scope.knowledge_ids(db, db.get(User, user_id)) if kind == "knowledge" else course_scope.resource_ids(db, db.get(User, user_id), "card"))
             and (kind != "knowledge" or resource.kind == "KnowledgePoint")
             and (resource.description if kind == "knowledge" else resource.content).strip()
         )
@@ -72,6 +74,7 @@ def item_admission(db, user_id, item, passed=None):
         doc = db.get(CourseDocument, chunk.document_id) if chunk else None
         available = bool(
             doc
+            and doc.id in course_scope.resource_ids(db, db.get(User, user_id), "document")
             and doc.published
             and doc.status == "indexed"
             and doc.course_id in courses
@@ -167,7 +170,7 @@ def snapshot(db, user, request):
         if active
         else []
     )
-    nodes = list(db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint").order_by(GraphNode.id)))
+    nodes = list(db.scalars(select(GraphNode).where(GraphNode.id.in_(course_scope.knowledge_ids(db, user, courses))).order_by(GraphNode.id)))
     if len(nodes) > 500:
         raise HTTPException(422, "知识目录超出当前规划上下文容量，请由教师缩小课程范围")
     ids = {n.id for n in nodes}
@@ -186,6 +189,8 @@ def snapshot(db, user, request):
     candidates = []
     for kind, model in (("exercise", Problem), ("project", Project)):
         for p in db.scalars(select(model).where(model.course_id.in_(courses)).order_by(model.id)):
+            if p.id not in course_scope.resource_ids(db, user, "problem" if kind == "exercise" else "project", courses):
+                continue
             tags = sorted(knowledge_ids(db, "problem" if kind == "exercise" else "project", p.id))
             if not tags or not set(tags) <= ids or (kind == "exercise" and not cases.get(p.id)):
                 continue
@@ -226,7 +231,7 @@ def snapshot(db, user, request):
                 )
             )
     for r in db.scalars(select(Resource).where(Resource.knowledge_id.in_(ids)).order_by(Resource.id)):
-        if r.content.strip():
+        if r.content.strip() and r.id in course_scope.resource_ids(db, user, "card", courses):
             candidates.append(
                 dict(
                     id=f"resource:{r.id}",
@@ -248,6 +253,7 @@ def snapshot(db, user, request):
         select(CourseDocument)
         .where(
             CourseDocument.course_id.in_(courses),
+            CourseDocument.id.in_(course_scope.resource_ids(db, user, "document", courses)),
             CourseDocument.published.is_(True),
             CourseDocument.status == "indexed",
             CourseDocument.embedding_space == space(get_settings()),
@@ -272,6 +278,7 @@ def snapshot(db, user, request):
     ]
     return dict(
         version="route-context.v1",
+        course_versions=course_scope.versions(db, courses),
         user_id=user.id,
         path_id=active.id if active else None,
         active_path_revision=active.updated_at.isoformat() if active else None,

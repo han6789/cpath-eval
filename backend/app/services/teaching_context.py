@@ -11,7 +11,6 @@ from app.models import (
     ChatSession,
     CourseDocument,
     DocumentChunk,
-    GraphEdge,
     GraphNode,
     LearningPath,
     MasteryEvidence,
@@ -29,6 +28,7 @@ from app.schemas import ChatInput
 from .learning import states
 from .materials import course_ids
 from .tutor_contract import build_context
+from . import course_scope
 
 
 def fingerprint(context):
@@ -63,12 +63,10 @@ def assemble(db, user, request):
     path = db.get(LearningPath, tutor.path.id) if tutor.path else None
     ai_managed = bool(path and (path.planning or {}).get("origin") == "llm_goal")
     goals = sorted(set((path.goals if path else []) + tutor.problem.knowledge_ids))
-    nodes = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint"))}
+    nodes = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(course_scope.knowledge_ids(db, user, [problem.course_id]))))}
     edges = [
         (e.source, e.target)
-        for e in db.scalars(
-            select(GraphEdge).where(GraphEdge.kind == "PREREQUISITE_OF").order_by(GraphEdge.source, GraphEdge.target)
-        )
+        for e in course_scope.prerequisites(db, user, [problem.course_id])
     ]
     related = set(goals)
     while True:
@@ -86,6 +84,8 @@ def assemble(db, user, request):
     )
     for kind, model in (("exercise", Problem), ("project", Project)):
         for item in db.scalars(select(model).where(model.course_id == problem.course_id).order_by(model.id)):
+            if item.id not in course_scope.resource_ids(db, user, "problem" if kind == "exercise" else "project", [problem.course_id]):
+                continue
             tags = sorted(knowledge_ids(db, "problem" if kind == "exercise" else "project", item.id))
             if not set(tags) & related:
                 continue
@@ -170,7 +170,7 @@ def assemble(db, user, request):
             )
         )
     resources = []
-    for r in db.scalars(select(Resource).where(Resource.knowledge_id.in_(related)).order_by(Resource.id)):
+    for r in db.scalars(select(Resource).where(Resource.knowledge_id.in_(related), Resource.id.in_(course_scope.resource_ids(db, user, "card"))).order_by(Resource.id)):
         if not r.content.strip():
             continue
         resources.append(
@@ -204,6 +204,7 @@ def assemble(db, user, request):
             select(CourseDocument)
             .where(
                 CourseDocument.course_id == problem.course_id,
+                CourseDocument.id.in_(course_scope.resource_ids(db, user, "document", [problem.course_id])),
                 CourseDocument.published.is_(True),
                 CourseDocument.status == "indexed",
                 CourseDocument.embedding_space == space(get_settings()),
@@ -254,6 +255,7 @@ def assemble(db, user, request):
         ]
     return dict(
         version="teaching-context.v1",
+        course_versions=course_scope.versions(db, [problem.course_id]),
         teaching_intent=request.intent,
         student_question=request.question,
         tutor=tutor.model_dump(),

@@ -221,6 +221,29 @@ def process_one(session_factory, judge) -> bool:
         return True
 
 
+def public_diagnostics(diagnostics, public_test_ids):
+    """Expose only failed public-case evidence, with confidence based on that evidence."""
+    visible = []
+    for diagnostic in diagnostics or []:
+        evidence = [
+            {"test_id": item["test_id"], "status": item["status"], "source": item["source"]}
+            for item in diagnostic.get("evidence", [])
+            if item.get("test_id") in public_test_ids
+        ]
+        if not evidence:
+            continue
+        visible.append(
+            {
+                "knowledge_id": diagnostic["knowledge_id"],
+                "confidence": min(0.85, 0.45 + 0.1 * len(evidence)),
+                "error_pattern": "compile" if evidence[0]["status"] == "Compilation Error" else "boundary_or_logic",
+                "evidence": evidence,
+                "review": diagnostic["review"],
+            }
+        )
+    return visible
+
+
 def submission_public(db, s):
     data = {
         k: getattr(s, k)
@@ -230,8 +253,6 @@ def submission_public(db, s):
             "status",
             "score",
             "pass_ratio",
-            "diagnostics",
-            "feedback",
             "error",
             "judge_mode",
             "created_at",
@@ -239,21 +260,34 @@ def submission_public(db, s):
         )
     }
     data["code"] = s.code
+    # Per-case Judge0 timings can be inferred from aggregate metrics when a
+    # problem has few hidden cases. Keep them for server operations only.
+    data["feedback"] = {k: v for k, v in (s.feedback or {}).items() if k != "timing"}
     rows = []
+    public_test_ids = set()
+    completed = 0
     for r, t in db.execute(
         select(TestResult, TestCase)
         .join(TestCase, TestCase.id == TestResult.test_case_id)
         .where(TestResult.submission_id == s.id)
         .order_by(TestResult.test_case_id)
     ):
+        if t.hidden:
+            continue
+        completed += r.status != "Processing"
         row = {k: getattr(r, k) for k in ("test_case_id", "status", "passed", "time", "memory", "compile_output")}
-        row["hidden"] = t.hidden
-        if not t.hidden:
-            row.update(stdout=r.stdout, stderr=r.stderr, stdin=t.stdin, expected_output=t.expected_output)
+        row["hidden"] = False
+        row.update(stdout=r.stdout, stderr=r.stderr, stdin=t.stdin, expected_output=t.expected_output)
         rows.append(row)
+        public_test_ids.add(t.id)
     data["tests"] = rows
+    data["diagnostics"] = public_diagnostics(s.diagnostics, public_test_ids)
     data["progress"] = {
-        "completed": sum(r["status"] != "Processing" for r in rows),
-        "total": db.scalar(select(func.count()).select_from(TestCase).where(TestCase.problem_id == s.problem_id)),
+        "completed": completed,
+        "total": db.scalar(
+            select(func.count()).select_from(TestCase).where(
+                TestCase.problem_id == s.problem_id, TestCase.hidden.is_(False)
+            )
+        ),
     }
     return data

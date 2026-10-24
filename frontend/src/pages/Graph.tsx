@@ -14,6 +14,7 @@ import {
   Panel,
 } from "../components";
 import type { Knowledge, Problem, Project } from "../types";
+import CourseStructure from "../CourseStructure";
 type GraphData = {
   nodes: Knowledge[];
   edges: { id: string; source: string; target: string; kind: string }[];
@@ -144,6 +145,7 @@ export default function Graph() {
         title="探索知识图谱"
         description="理解知识如何相连，找到当前问题的前置基础。"
       />
+      <CourseStructure />
       <div className="filter-bar">
         <div className="search-field">
           <Search size={16} />

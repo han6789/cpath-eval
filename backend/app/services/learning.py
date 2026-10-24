@@ -7,7 +7,6 @@ from app.algorithms.planner import build_plan
 from app.algorithms.planning_policy import knowledge_status
 from app.config import get_settings
 from app.models import (
-    GraphEdge,
     GraphNode,
     KnowledgeState,
     LearningPath,
@@ -17,11 +16,14 @@ from app.models import (
     Project,
     ProjectWork,
     Submission,
+    User,
 )
 from app.repositories.catalog import knowledge_ids
+from . import course_scope
 
 
 def states(db, user_id):
+    visible = course_scope.knowledge_ids(db, db.get(User, user_id))
     existing = {s.knowledge_id: s for s in db.scalars(select(KnowledgeState).where(KnowledgeState.user_id == user_id))}
     policy = get_settings().path_policy
     read = set(
@@ -48,7 +50,7 @@ def states(db, user_id):
             else "unobserved",
             "reading_completed": n.id in read,
         }
-        for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint").order_by(GraphNode.id))
+        for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(visible)).order_by(GraphNode.id))
     ]
 
 
@@ -89,6 +91,7 @@ def apply_evidence(db, s: Submission, tags: list[str]):
 
 
 def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, replace_ai=False):
+    implicit_goals = goals is None
     latest = db.scalar(
         select(LearningPath)
         .where(LearningPath.user_id == user_id, LearningPath.active.is_(True))
@@ -115,12 +118,24 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
                 if d["knowledge_id"] not in goals and len(goals) < 10:
                     goals.append(d["knowledge_id"])
     max_load = max_load if max_load is not None else latest.max_load if latest else 6
-    knowledge = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint"))}
+    user = db.get(User, user_id)
+    visible = course_scope.knowledge_ids(db, user)
+    if implicit_goals and any(g not in visible for g in goals):
+        if latest:
+            # Publishing a smaller curriculum must not rewrite the learner's
+            # historical goals or roll back an otherwise valid Judge0 result.
+            return latest
+        goals = [g for g in goals if g in visible]
+        if not goals:
+            assessed = db.scalar(select(Submission).where(Submission.user_id == user_id)
+                                 .order_by(Submission.created_at.desc()).limit(1))
+            goals = sorted(set(knowledge_ids(db, "problem", assessed.problem_id)) & visible) if assessed else []
+    knowledge = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(visible)))}
     learner_states = states(db, user_id)
     mastery = {s["knowledge_id"]: s["mastery"] for s in learner_states}
     observations = {s["knowledge_id"]: s["observations"] for s in learner_states}
     prerequisites = [
-        (e.source, e.target) for e in db.scalars(select(GraphEdge).where(GraphEdge.kind == "PREREQUISITE_OF"))
+        (e.source, e.target) for e in course_scope.prerequisites(db, user)
     ]
     completed_items = list(
         db.scalars(
@@ -145,7 +160,7 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
         ):
             completed.add(item.target_id)
     candidates = []
-    for p in db.scalars(select(Problem)):
+    for p in db.scalars(select(Problem).where(Problem.id.in_(course_scope.resource_ids(db, user, "problem")))):
         passed = db.scalar(
             select(Submission.id).where(
                 Submission.user_id == user_id, Submission.problem_id == p.id, Submission.pass_ratio == 1
@@ -163,7 +178,7 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
                 "cognitive_load": p.difficulty + 1,
             }
         )
-    for p in db.scalars(select(Project)):
+    for p in db.scalars(select(Project).where(Project.id.in_(course_scope.resource_ids(db, user, "project")))):
         if db.scalar(
             select(ProjectWork.id).where(
                 ProjectWork.user_id == user_id,

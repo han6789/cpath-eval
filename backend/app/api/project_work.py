@@ -4,12 +4,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.algorithms.assessment import update_mastery
 from app.db import get_db
-from app.models import KnowledgeState, LearningPath, PathItem, Project, ProjectWork, User
+from app.models import KnowledgeState, LearningPath, PathItem, ProjectWork, User
 from app.repositories.catalog import knowledge_ids
 from app.schemas import ProjectWorkInput, ReviewInput
 from app.security import current_user, teacher
 from app.services.learning import generate_path
-from .routes import ok, require
+from app.services.course_scope import require_resource
+from .routes import ok
 from .teacher import allowed_students
 
 router = APIRouter(prefix="/api/v1")
@@ -47,7 +48,7 @@ def my_work(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @router.post("/projects/{id}/works", status_code=201)
 def submit_work(id: str, payload: ProjectWorkInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    p = require(db, Project, id)
+    p = require_resource(db, user, "project", id)
     digest = hashlib.sha256(payload.artifact.encode()).hexdigest()
     existing = db.scalar(
         select(ProjectWork).where(
@@ -88,6 +89,7 @@ def review_work(id: str, payload: ReviewInput, user: User = Depends(teacher), db
         raise HTTPException(404, "项目作品不存在")
     if w.status != "pending_review":
         raise HTTPException(409, "已审核作品不可重复计分")
+    require_resource(db, db.get(User, w.user_id), "project", w.project_id)
     if set(payload.scores) != set(w.rubric_snapshot) or any(
         v < 0 or v > w.rubric_snapshot[k] for k, v in payload.scores.items()
     ):

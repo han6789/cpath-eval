@@ -3,6 +3,19 @@ import { token } from "./api";
 import { ErrorBox } from "./components";
 import type { CourseRetrieval, CourseSource } from "./types";
 
+export async function downloadMaterial(documentId: string, filename: string) {
+  const response = await fetch(`/api/v1/materials/${documentId}/source`, {
+    headers: { Authorization: `Bearer ${token()}` },
+  });
+  if (!response.ok) throw new Error("原资料已撤回或你没有访问权限。");
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function CourseSources({
   retrieval,
   citations = [],
@@ -18,16 +31,7 @@ export default function CourseSources({
     setError(null);
     setDownloading(true);
     try {
-      const r = await fetch(`/api/v1/materials/${source.document_id}/source`, {
-        headers: { Authorization: `Bearer ${token()}` },
-      });
-      if (!r.ok) throw new Error("原资料已撤回或你没有访问权限。");
-      const url = URL.createObjectURL(await r.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = source.document_name;
-      link.click();
-      URL.revokeObjectURL(url);
+      await downloadMaterial(source.document_id, source.document_name);
     } catch (e) {
       setError(e instanceof Error ? e : new Error("下载失败"));
     } finally {

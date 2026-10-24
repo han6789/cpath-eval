@@ -1,7 +1,7 @@
 from neo4j import GraphDatabase
 from sqlalchemy import select
 from app.models import GraphNode, GraphEdge
-from seed.build import EDGE_TYPES, NODE_KINDS
+from app.course_contract import EDGE_TYPES, NODE_KINDS
 
 
 class GraphUnavailable(RuntimeError):

@@ -55,6 +55,42 @@ class Course(Record, Base):
     description: Mapped[str] = mapped_column(Text)
 
 
+class CourseEdition(Record, Base):
+    """Editable candidates and immutable reviewed/published curriculum snapshots."""
+
+    __tablename__ = "course_editions"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    base_id: Mapped[str | None] = mapped_column(ForeignKey("course_editions.id"), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    origin: Mapped[str] = mapped_column(String(30), default="teacher")
+    payload: Mapped[dict] = mapped_column(JSON)
+    reviewed_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        UniqueConstraint("course_id", "number"),
+        CheckConstraint("status in ('draft','in_review','approved','rejected','published')"),
+    )
+
+
+class CoursePublication(Base):
+    __tablename__ = "course_publications"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), primary_key=True)
+    edition_id: Mapped[str] = mapped_column(ForeignKey("course_editions.id"))
+
+
+class CourseReview(Record, Base):
+    __tablename__ = "course_reviews"
+    edition_id: Mapped[str] = mapped_column(ForeignKey("course_editions.id"), index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    reviewer_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    approved: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str] = mapped_column(Text)
+    __table_args__ = (UniqueConstraint("edition_id", "revision"),)
+
+
 class CourseDocument(Record, Base):
     __tablename__ = "course_documents"
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)

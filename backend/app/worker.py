@@ -23,6 +23,10 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+    from app.schema_readiness import require_schema
+
+    with SessionLocal() as db:
+        require_schema(db.connection(), columns=True)
     judge = Judge0(get_settings())
     stop = Event()
     adjustments = Thread(target=adjustment_loop, args=(SessionLocal, stop), daemon=True, name="route-adjustments")

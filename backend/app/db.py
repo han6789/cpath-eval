@@ -26,5 +26,8 @@ SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 
 def get_db() -> Generator[Session, None, None]:
+    from .schema_readiness import require_schema
+
     with SessionLocal() as session:
+        require_schema(session.connection())
         yield session

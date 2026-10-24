@@ -18,6 +18,7 @@ from app.schemas import ChatInput
 from app.security import current_user, teacher
 from app.services.document_parser import DocumentInvalid, MAX_BYTES, parse_document
 from app.services.materials import course_ids, document_public, retrieve
+from app.services import course_scope
 from app.services.tutor_contract import build_context
 from .routes import ok, require
 from .teacher import course_access
@@ -139,6 +140,8 @@ def index(id: str, user: User = Depends(teacher), db: Session = Depends(get_db))
 @router.put("/teacher/materials/{id}")
 def publication(id: str, payload: Publication, user: User = Depends(teacher), db: Session = Depends(get_db)):
     doc = managed(db, user, id)
+    if set(payload.knowledge_ids) != set(doc.knowledge_ids):
+        course_scope.protect_resource(db, "document", id)
     if payload.knowledge_ids and not validate_knowledge_ids(db, payload.knowledge_ids):
         raise HTTPException(422, "关联知识点不存在")
     if payload.published and doc.status != "indexed":
@@ -151,6 +154,7 @@ def publication(id: str, payload: Publication, user: User = Depends(teacher), db
 @router.delete("/teacher/materials/{id}")
 def remove(id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
     doc = managed(db, user, id)
+    course_scope.protect_resource(db, "document", id)
     db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == id))
     db.delete(doc)
     db.commit()
@@ -160,7 +164,9 @@ def remove(id: str, user: User = Depends(teacher), db: Session = Depends(get_db)
 @router.get("/materials/{id}/source")
 def source(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     doc = require(db, CourseDocument, id)
-    if doc.course_id not in course_ids(db, user) or (user.role == "student" and not doc.published):
+    if doc.course_id not in course_ids(db, user) or (user.role == "student" and (
+        not doc.published or id not in course_scope.resource_ids(db, user, "document")
+    )):
         raise HTTPException(404, "课程资料不存在或未发布")
     # Attachment, not executable HTML; filename is encoded by the browser in the UI.
     return Response(doc.original, media_type="application/octet-stream", headers={"Content-Disposition": "attachment"})

@@ -11,7 +11,6 @@ from sqlalchemy import select
 
 from app.models import (
     ChatMessage,
-    GraphEdge,
     LearningPath,
     MasteryEvidence,
     PathItem,
@@ -242,7 +241,9 @@ def build_context(db, user, session, payload) -> TutorContext:
         raise HTTPException(404, "当前会话题目已不可用")
     if problem:
         from .materials import course_ids
+        from .course_scope import require_resource
 
+        require_resource(db, user, "problem", problem.id)
         if problem.course_id not in course_ids(db, user):
             raise HTTPException(404, "当前课程题目不可用或无访问权限")
     if payload.current_code is not None and not problem:
@@ -286,7 +287,9 @@ def build_context(db, user, session, payload) -> TutorContext:
         else set(path.goals if path else [])
     )
     related = set(direct_ids)
-    edges = list(db.scalars(select(GraphEdge).where(GraphEdge.kind == "PREREQUISITE_OF")))
+    from . import course_scope
+
+    edges = course_scope.prerequisites(db, user)
     while True:
         expanded = related | {e.source for e in edges if e.target in related}
         if expanded == related:
@@ -473,7 +476,7 @@ def build_context(db, user, session, payload) -> TutorContext:
             )
             for r in db.scalars(
                 select(Resource)
-                .where(Resource.knowledge_id.in_(related))
+                .where(Resource.knowledge_id.in_(related), Resource.id.in_(course_scope.resource_ids(db, user, "card")))
                 .order_by(Resource.knowledge_id.in_(direct_ids).desc(), Resource.id)
                 .limit(6)
             )

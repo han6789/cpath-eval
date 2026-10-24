@@ -81,6 +81,13 @@ def seeded_db(tmp_path_factory):
     _allowed_roots.add(directory.resolve())
     engine = make_engine("sqlite:///" + str(directory / "template.db"))
     Base.metadata.create_all(engine)
+    # Fixtures model an explicitly provisioned database, not an unstamped production DB.
+    from app.schema_readiness import expected_heads
+
+    with engine.begin() as connection:
+        connection.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
+        for head in expected_heads():
+            connection.exec_driver_sql("INSERT INTO alembic_version VALUES (?)", (head,))
     factory = sessionmaker(engine, expire_on_commit=False)
     with factory() as db:
         import_seed(db, demo=True, password=PASSWORD)

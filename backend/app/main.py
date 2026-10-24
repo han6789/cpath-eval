@@ -14,6 +14,7 @@ from app.api.teacher import router as teacher_router
 from app.api.project_work import router as project_router
 from app.api.materials import router as materials_router
 from app.api.teaching import router as teaching_router
+from app.api.curriculum import router as curriculum_router
 from app.services.oj_timing import elapsed_ms, emit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -34,6 +35,7 @@ app.include_router(teacher_router)
 app.include_router(project_router)
 app.include_router(materials_router)
 app.include_router(teaching_router)
+app.include_router(curriculum_router)
 
 
 @app.middleware("http")
@@ -109,15 +111,25 @@ def health():
     try:
         with SessionLocal() as db:
             db.execute(text("SELECT 1"))
+            from app.schema_readiness import schema_status
+
+            schema = schema_status(db.connection())
     except Exception:
         return JSONResponse(
             status_code=503,
             content={"data": None, "meta": {}, "error": {"code": "DATABASE_UNAVAILABLE", "message": "数据库不可用"}},
         )
+    if not schema["ready"]:
+        return JSONResponse(
+            status_code=503,
+            content={"data": {"status": "schema_not_ready", "schema": schema}, "meta": {},
+                     "error": {"code": "SCHEMA_NOT_READY", "message": schema["message"]}},
+        )
     s = get_settings()
     return ok(
         {
             "status": "ok",
+            "schema": schema,
             "database": "sqlite_dev" if s.database_url.startswith("sqlite") else "postgresql",
             "graph_backend": s.graph_backend,
             "judge_configured": bool(s.judge0_url),

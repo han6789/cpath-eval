@@ -109,7 +109,10 @@ def change_password(payload: PasswordInput, user: User = Depends(current_user), 
 
 @router.get("/courses")
 def courses(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return ok([{"id": c.id, "title": c.title, "description": c.description} for c in db.scalars(select(Course))])
+    from app.services.course_scope import course_ids
+
+    return ok([{"id": c.id, "title": c.title, "description": c.description}
+               for c in db.scalars(select(Course).where(Course.id.in_(course_ids(db, user))))])
 
 
 @router.get("/problems")
@@ -119,7 +122,9 @@ def problems(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    query = select(Problem).order_by(Problem.created_at, Problem.id)
+    from app.services import course_scope
+
+    query = select(Problem).where(Problem.id.in_(course_scope.resource_ids(db, user, "problem"))).order_by(Problem.created_at, Problem.id)
     if q:
         query = query.where(Problem.title.contains(q, autoescape=True))
     if difficulty:
@@ -129,17 +134,30 @@ def problems(
 
 @router.get("/problems/{id}")
 def problem(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return ok(problem_public(db, require(db, Problem, id), True))
+    from app.services.course_scope import require_resource
+
+    return ok(problem_public(db, require_resource(db, user, "problem", id), True))
 
 
 @router.get("/projects")
 def projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return ok([project_public(db, p) for p in db.scalars(select(Project).order_by(Project.id).limit(300))])
+    from app.services import course_scope
+
+    return ok(
+        [
+            project_public(db, p)
+            for p in db.scalars(
+                select(Project).where(Project.id.in_(course_scope.resource_ids(db, user, "project"))).order_by(Project.id).limit(300)
+            )
+        ]
+    )
 
 
 @router.get("/projects/{id}")
 def project(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return ok(project_public(db, require(db, Project, id)))
+    from app.services.course_scope import require_resource
+
+    return ok(project_public(db, require_resource(db, user, "project", id)))
 
 
 @router.post("/submissions", status_code=201)
@@ -155,7 +173,9 @@ def submit(
     from app.services.route_catalog import require_problem_admission
 
     require_problem_admission(db, user.id, payload.problem_id)
-    submission = enqueue(db, user, require(db, Problem, payload.problem_id), payload.code)
+    from app.services.course_scope import require_resource
+
+    submission = enqueue(db, user, require_resource(db, user, "problem", payload.problem_id), payload.code)
     request.state.submission_id = submission.id
     emit("api_enqueued", submission.id, enqueue_ms=elapsed_ms(started), language_check_ms=runtime.get("check_ms"))
     return ok(submission_public(db, submission))
@@ -176,7 +196,9 @@ def self_test(
 ):
     require_runtime(runtime)
     # Only caller-provided input is used; never load public/hidden TestCase data.
-    result = run_code(user.id, require(db, Problem, payload.problem_id), payload, judge)
+    from app.services.course_scope import require_resource
+
+    result = run_code(user.id, require_resource(db, user, "problem", payload.problem_id), payload, judge)
     return ok({**result, "runtime": runtime})
 
 
@@ -207,10 +229,12 @@ def submission(id: str, request: Request, user: User = Depends(current_user), db
 
 @router.get("/knowledge")
 def knowledge(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.services import course_scope
+
     return ok(
         [
             node_public(n)
-            for n in db.scalars(select(GraphNode).where(GraphNode.kind == "KnowledgePoint").order_by(GraphNode.id))
+            for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(course_scope.knowledge_ids(db, user))).order_by(GraphNode.id))
         ]
     )
 
@@ -227,8 +251,10 @@ def graph(
     db: Session = Depends(get_db),
 ):
     from app.adapters.graph import Neo4jGraph
+    from app.services import course_scope
 
-    query = select(GraphNode).where(GraphNode.kind == "KnowledgePoint").order_by(GraphNode.id)
+    visible = course_scope.knowledge_ids(db, user)
+    query = select(GraphNode).where(GraphNode.id.in_(visible)).order_by(GraphNode.id)
     if q:
         query = query.where(GraphNode.name.contains(q, autoescape=True))
     if chapter:
@@ -237,12 +263,15 @@ def graph(
         query = query.where(GraphNode.knowledge_type == knowledge_type)
     if center:
         require(db, GraphNode, center)
+        if center not in visible:
+            raise HTTPException(404, "知识点不存在或没有权限")
         ids = {center}
         for _ in range(depth):
             edges = db.scalars(select(GraphEdge).where((GraphEdge.source.in_(ids)) | (GraphEdge.target.in_(ids))))
             for e in edges:
                 if (
                     (not relation or e.kind == relation)
+                    and e.source in visible and e.target in visible
                     and db.get(GraphNode, e.source).kind == "KnowledgePoint"
                     and db.get(GraphNode, e.target).kind == "KnowledgePoint"
                 ):
@@ -274,9 +303,10 @@ def graph(
 @router.get("/knowledge/{id}")
 def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.models import ProblemKnowledge, ProjectKnowledge
+    from app.services import course_scope
 
     n = require(db, GraphNode, id)
-    if n.kind != "KnowledgePoint":
+    if n.kind != "KnowledgePoint" or id not in course_scope.knowledge_ids(db, user):
         raise HTTPException(404, "知识点不存在")
     before = list(
         db.scalars(select(GraphEdge.source).where(GraphEdge.target == id, GraphEdge.kind == "PREREQUISITE_OF"))
@@ -284,6 +314,8 @@ def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = 
     after = list(
         db.scalars(select(GraphEdge.target).where(GraphEdge.source == id, GraphEdge.kind == "PREREQUISITE_OF"))
     )
+    visible = course_scope.knowledge_ids(db, user)
+    before, after = [k for k in before if k in visible], [k for k in after if k in visible]
     return ok(
         {
             **node_public(n),
@@ -294,7 +326,7 @@ def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = 
                 for p in db.scalars(
                     select(Problem)
                     .join(ProblemKnowledge, Problem.id == ProblemKnowledge.problem_id)
-                    .where(ProblemKnowledge.knowledge_id == id)
+                    .where(ProblemKnowledge.knowledge_id == id, Problem.id.in_(course_scope.resource_ids(db, user, "problem")))
                 )
             ],
             "projects": [
@@ -302,12 +334,12 @@ def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = 
                 for p in db.scalars(
                     select(Project)
                     .join(ProjectKnowledge, Project.id == ProjectKnowledge.project_id)
-                    .where(ProjectKnowledge.knowledge_id == id)
+                    .where(ProjectKnowledge.knowledge_id == id, Project.id.in_(course_scope.resource_ids(db, user, "project")))
                 )
             ],
             "resources": [
                 {"id": r.id, "title": r.title, "content": r.content, "source_type": r.source_type, "is_demo": r.is_demo}
-                for r in db.scalars(select(Resource).where(Resource.knowledge_id == id))
+                for r in db.scalars(select(Resource).where(Resource.knowledge_id == id, Resource.id.in_(course_scope.resource_ids(db, user, "card"))))
             ],
         }
     )

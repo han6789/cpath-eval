@@ -7,7 +7,9 @@ from sqlalchemy import select
 
 from app.adapters.embedding import EmbeddingUnavailable, embed, space
 from app.config import get_settings
-from app.models import Classroom, Course, CourseDocument, DocumentChunk, Enrollment, Problem, ProblemKnowledge
+from app.models import CourseDocument, DocumentChunk, Problem, ProblemKnowledge
+from .course_scope import course_ids  # shared/re-exported for existing callers
+from . import course_scope as curriculum_scope
 
 
 class Source(BaseModel):
@@ -31,16 +33,6 @@ class Retrieval(BaseModel):
     message: str
     sources: list[Source] = Field(default_factory=list)
     resource_gaps: list[dict[str, str]] = Field(default_factory=list)
-
-
-def course_ids(db, user):
-    if user.role == "admin":
-        return list(db.scalars(select(Course.id)))
-    if user.role == "teacher":
-        return list(db.scalars(select(Classroom.course_id).where(Classroom.teacher_id == user.id).distinct()))
-    return list(
-        db.scalars(select(Classroom.course_id).join(Enrollment).where(Enrollment.user_id == user.id).distinct())
-    )
 
 
 def document_public(db, document):
@@ -77,6 +69,7 @@ def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, co
             select(CourseDocument)
             .where(
                 CourseDocument.course_id.in_(courses),
+                CourseDocument.id.in_(curriculum_scope.resource_ids(db, user, "document", courses)),
                 CourseDocument.published.is_(True),
             )
             .order_by(CourseDocument.id)
@@ -84,7 +77,9 @@ def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, co
     )
     relevant = {k.id: k.name for k in knowledge}
     exercised = set(
-        db.scalars(select(ProblemKnowledge.knowledge_id).join(Problem).where(Problem.course_id.in_(courses)))
+        db.scalars(select(ProblemKnowledge.knowledge_id).join(Problem).where(
+            Problem.course_id.in_(courses), Problem.id.in_(curriculum_scope.resource_ids(db, user, "problem", courses))
+        ))
     )
     gaps = []
     for kid, name in relevant.items():
@@ -169,7 +164,8 @@ def sources_current(db, user, retrieval):
     for source in retrieval.sources:
         chunk = db.get(DocumentChunk, source.chunk_id)
         doc = db.get(CourseDocument, source.document_id)
-        if not chunk or not doc or chunk.document_id != doc.id or doc.course_id not in courses:
+        if (not chunk or not doc or chunk.document_id != doc.id or doc.course_id not in courses
+                or doc.id not in curriculum_scope.resource_ids(db, user, "document")):
             return False
         if not doc.published or doc.status != "indexed" or doc.updated_at.isoformat() != source.document_revision:
             return False

@@ -401,7 +401,9 @@ def test_additive_migration_preserves_existing_records(tmp_path, monkeypatch):
     command.upgrade(config, "head")
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT username FROM users WHERE id='retained'")) == "retained"
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
+        from app.schema_readiness import expected_heads
+
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == expected_heads()[0]
         assert {"teaching_activities", "teaching_activity_steps"} <= set(inspect(conn).get_table_names())
         assert "teaching_decisions" in inspect(conn).get_table_names()
         assert conn.scalar(text("SELECT COUNT(*) FROM teaching_decisions")) == 0
