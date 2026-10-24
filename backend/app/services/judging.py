@@ -187,8 +187,6 @@ def process_one(session_factory, judge) -> bool:
 
                 enqueue_evidence(db, s)
             timings["before_final_commit_ms"] = elapsed_ms(worker_started)
-            remote = {k: round(v, 3) if isinstance(v, float) else v for k, v in getattr(judge, "metrics", {}).items()}
-            s.feedback = {**s.feedback, "timing": {**timings, "judge": remote, "inflight_limit": window}}
             final_commit_started = time.perf_counter()
             db.commit()  # Results -> diagnosis -> mastery -> path are committed together here.
             timings["final_commit_ms"] = elapsed_ms(final_commit_started)

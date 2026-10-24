@@ -142,7 +142,8 @@ def assemble(db, user, request):
         for item in pool:
             tags = set(item["knowledge_ids"])
             required = ancestors(graph, tags)
-            required = required | tags if item["task_type"] == "project" else required - tags
+            if item["task_type"] != "project":
+                required -= tags
             if item["cognitive_load"] <= (path.max_load if path else 6) and required <= established:
                 eligible.append({**item, "prerequisites": sorted(required)})
     candidates = []

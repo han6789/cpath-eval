@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, MessagesSquare, Plus, Send, Sparkles } from "lucide-react";
-import { api, post } from "../api";
+import { api } from "../api";
 import {
   Badge,
   Empty,
@@ -11,8 +11,8 @@ import {
   PageTitle,
   Panel,
 } from "../components";
-import { TUTOR_CONTEXT_VERSION } from "../types";
-import type { Problem, User, TutorRequest, TutorReply } from "../types";
+import { HINT_LEVELS, buildTutorRequest, sendTutorMessage } from "../tutor";
+import type { Problem, User, TutorReply } from "../types";
 import CourseSources from "../CourseSources";
 type Message = {
   role: string;
@@ -44,21 +44,18 @@ export default function Chat() {
   const send = useMutation({
     mutationFn: async (text: string) => {
       const me = client.getQueryData<User>(["me"]);
-      const path = await api<{ id: string } | null>("/learning/path");
       const draft =
         me && problem
           ? sessionStorage.getItem(`draft-${me.id}-${problem}`)
           : null;
-      const request: TutorRequest = {
-        context_version: TUTOR_CONTEXT_VERSION,
-        session_id: session,
-        problem_id: problem || null,
+      const request = await buildTutorRequest({
+        sessionId: session,
+        problemId: problem || null,
         message: text,
-        hint_level: level,
-        expected_path_id: path?.id ?? null,
-        ...(draft !== null ? { current_code: draft } : {}),
-      };
-      return post<TutorReply>("/chat", request);
+        hintLevel: level,
+        currentCode: draft,
+      });
+      return sendTutorMessage(request);
     },
     onSuccess: (r) => {
       setSession(r.session_id);
@@ -140,9 +137,11 @@ export default function Chat() {
                 value={level}
                 onChange={(e) => setLevel(Number(e.target.value))}
               >
-                <option value="1">1 · 指出问题方向</option>
-                <option value="2">2 · 知识与引导问题</option>
-                <option value="3">3 · 详细解释</option>
+                {HINT_LEVELS.map((h) => (
+                  <option key={h.value} value={h.value}>
+                    {h.label}
+                  </option>
+                ))}
               </select>
             </label>
           </div>

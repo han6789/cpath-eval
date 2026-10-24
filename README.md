@@ -179,6 +179,35 @@ worker 默认同时保持最多3个正式用例在途，继续逐一保存每个
 
 浏览器 Performance 的 `oj.submit`、`oj.poll`、`oj.render` measure 记录提交往返、实际轮询间隔和收到最终结果至DOM提交的延迟，采用有界缓存且不记录代码或输入输出。Judge0记录HTTP往返、轮询休眠、CPU/运行wall time及远端created→finished聚合时间；无法独立测出编译耗时，缺失字段保留未知。远端各用例时间会重叠，流水线与数据库计时也有包含关系，不能直接相加；跨进程时间差需时钟同步。[本轮单次实测与限制](docs/IMPLEMENTATION_STATUS.md)。
 
+### Linux 自托管 Judge0
+
+部署目录为服务器 `/opt/cpatheval-judge0/judge0-v1.13.1`，使用官方 CE 1.13.1 和 `deploy/judge0/compose.yaml`。API 仅绑定 `127.0.0.1:2358`；PostgreSQL 和 Redis 不发布端口。配置包含独立随机数据库密码、API token、单 worker、容器资源上限及禁止评测代码联网。`filter_parameter_logging.rb` 屏蔽代码、测试输入/期望输出与凭据，并关闭 SQL debug 日志。特权 API/worker 是官方沙箱要求，不能视为和其他业务完全隔离。
+
+服务器启动、状态和日志（不会清理持久化卷）：
+
+```bash
+cd /opt/cpatheval-judge0/judge0-v1.13.1
+docker compose -f compose.yaml up -d
+docker compose -f compose.yaml ps
+docker compose -f compose.yaml logs --tail=100 -f server workers
+```
+
+本机先保持 SSH 隧道运行，再启动原有后端、worker 和前端。隧道只监听本机回环地址，核验 `~/.ssh/known_hosts`，交互输入 SSH 密码且不保存；仅部署辅助脚本依赖 Paramiko，不改变应用评测依赖。
+
+```powershell
+cd D:\CPathEval
+conda run -n cpatheval python -m pip install -r scripts/requirements-judge0-tunnel.txt
+.\scripts\run-judge0-tunnel.ps1
+# 另开终端启动各服务
+.\scripts\run-backend.ps1
+.\scripts\run-worker.ps1
+.\scripts\run-frontend.ps1
+```
+
+本机 `.env` 使用 `JUDGE0_URL=http://127.0.0.1:12358`、`JUDGE0_AUTH_HEADER=X-Auth-Token`、`JUDGE0_LANGUAGE_ID=50` 和私密 token。HTTP 仅在两端回环地址传输，跨公网段由 SSH 加密。隧道退出会导致评测服务不可用，必须保持该终端运行；不自动降级到 mock。更换配置后须重启 API 和 worker。历史 Judge0 配置仅保存在本机被忽略的 `backend/outputs/cloud-judge0/previous-judge0.json`，不要上传。
+
+`deploy/judge0/configure.py` 仅用于尚未设置认证的官方配置，生成秘密后将拒绝再次覆盖；不得对运行中的数据库盲目重新生成密码。官方发布说明：[Judge0 CE 1.13.1](https://github.com/judge0/judge0/releases/tag/v1.13.1)。
+
 ## LLM 配置
 
 ```dotenv

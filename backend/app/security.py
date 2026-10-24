@@ -30,6 +30,12 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
+def dummy_verify(password: str) -> None:
+    # 未知用户名也执行同量级 PBKDF2，避免响应时间差异暴露用户名是否存在。
+    salt = secrets.token_hex(16)
+    hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), ITERATIONS)
+
+
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 

@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
 import type { CourseDocument, Knowledge } from "../../types";
+import CourseExtraction from "./CourseExtraction";
 
-export default function CourseMaterials() {
+export default function CourseMaterials({ onOpenEdition }: { onOpenEdition?: (id: string, course: string) => void }) {
   const cache = useQueryClient();
   const [selected, setSelected] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -29,7 +30,7 @@ export default function CourseMaterials() {
   const refresh = () =>
     cache.invalidateQueries({ queryKey: ["course-materials"] });
   const upload = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (buildIndex: boolean) => {
       if (!file || !course) throw new Error("请选择课程和文件。");
       const data = new FormData();
       data.append("file", file);
@@ -39,7 +40,7 @@ export default function CourseMaterials() {
         method: "POST",
         body: data,
       });
-      return post<CourseDocument>(`/teacher/materials/${doc.id}/index`);
+      return buildIndex ? post<CourseDocument>(`/teacher/materials/${doc.id}/index`) : doc;
     },
     onSettled: refresh,
   });
@@ -54,7 +55,7 @@ export default function CourseMaterials() {
     onSettled: refresh,
   });
   return (
-    <Panel title="课程资料 · 导入、索引与发布">
+    <><Panel title="课程资料 · 导入、索引与发布">
       <p>
         支持有文字层的 PDF、PPTX、TXT/MD，最大 10MB、300 分块。旧 PPT 请先另存为
         PPTX，扫描 PDF 请先 OCR。
@@ -70,7 +71,7 @@ export default function CourseMaterials() {
         className="resource-form"
         onSubmit={(e) => {
           e.preventDefault();
-          upload.mutate();
+          upload.mutate(true);
         }}
       >
         <label>
@@ -123,11 +124,12 @@ export default function CourseMaterials() {
         >
           {upload.isPending ? "正在解析并建立索引…" : "导入并建立索引"}
         </button>
+        <button type="button" className="secondary" disabled={!file || !course || upload.isPending || action.isPending} onClick={() => upload.mutate(false)}>仅导入解析，用于候选构图</button>
       </form>
       {upload.error && <ErrorBox error={upload.error} />}
       {upload.isSuccess && (
         <div className="notice">
-          索引已建立。请核对资料，再点击发布供学生检索。
+          {upload.data?.status === "indexed" ? "索引已建立。请核对资料，再点击发布供学生检索。" : "原件与解析片段已保存，尚未调用 Embedding；可选择片段生成课程候选。"}
         </div>
       )}
       {action.error && <ErrorBox error={action.error} />}
@@ -190,6 +192,6 @@ export default function CourseMaterials() {
           </table>
         </div>
       )}
-    </Panel>
+    </Panel><CourseExtraction key={course} course={course} documents={documents.data || []} onOpen={onOpenEdition} /></>
   );
 }

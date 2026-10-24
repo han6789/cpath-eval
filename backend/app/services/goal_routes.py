@@ -39,7 +39,7 @@ ROUTE_PROMPT = """你是 DeepSeek 动态教学路线规划器，负责主要教�
 可执行步骤candidate_id必须来自candidates：study对应knowledge/resource/material，
 diagnostic/practice/challenge对应exercise，project对应project。topic是解释性标题，实际资源名由服务端提供。
 严格尊重SQL必要先修：未取得有效通过证据的prerequisites，后续任务entry=after_prerequisites，
-明确说明须经先修评测才能执行；阅读不等于掌握。project还要求其目标知识的通过证据。
+明确说明须经先修评测才能执行；阅读不等于掌握。project的目标知识可通过该项目首次取得教师审核证据，目标之间互为先修时仍需先完成相应先修。
 先修相关步骤排在依赖任务之前；不必把所有未来任务都当作现在能执行。
 若没有实际资源，使用kind=concept,candidate_id=null,entry=concept_only，明确仅概念规划、需补资源，
 不能编造题目、教材或ID。目标超出覆盖也可规划概念阶段；不要为了用现有题目而扭曲目标。

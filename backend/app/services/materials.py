@@ -54,6 +54,7 @@ def document_public(db, document):
         },
         "chunk_count": count,
         "embedding_space": document.embedding_space,
+        "content_revision": document.content_hash,
     }
 
 

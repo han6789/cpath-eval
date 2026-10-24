@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Download, GraduationCap, Users } from "lucide-react";
-import { api, token } from "../api";
+import type { EChartsOption } from "echarts";
+import { api, apiBlob, downloadBlob } from "../api";
 import {
   Badge,
   Chart,
@@ -36,6 +37,7 @@ type Overview = {
 export default function Teacher() {
   const [tab, setTab] = useState("overview"),
     [selected, setSelected] = useState("");
+  const [draft, setDraft] = useState<{ id: string; course: string } | null>(null);
   const overview = useQuery({
     queryKey: ["teacher-overview"],
     queryFn: () => api<Overview>("/teacher/overview"),
@@ -50,23 +52,71 @@ export default function Teacher() {
     enabled: !!selected,
   });
   const download = useMutation({
-    mutationFn: async () => {
-      const response = await fetch("/api/v1/teacher/report.csv", {
-        headers: { Authorization: `Bearer ${token()}` },
-      });
-      if (!response.ok) throw new Error("报告导出失败");
-      const url = URL.createObjectURL(await response.blob());
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "cpatheval-report.csv";
-      a.click();
-      URL.revokeObjectURL(url);
-    },
+    mutationFn: async () =>
+      downloadBlob(
+        await apiBlob("/teacher/report.csv", "报告导出失败"),
+        "cpatheval-report.csv",
+      ),
   });
   const d = overview.data;
-  const labels = Array.from(
-    new Set(d?.students.flatMap((s) => s.states.map((k) => k.name))),
+  const labels = useMemo(
+    () => Array.from(new Set(d?.students.flatMap((s) => s.states.map((k) => k.name)) ?? [])),
+    [d?.students],
   );
+  const heatmapOption = useMemo<EChartsOption | null>(() => {
+    if (!d) return null;
+    return {
+      tooltip: { position: "top" },
+      grid: { left: 90, right: 15, bottom: 95, top: 15 },
+      xAxis: {
+        type: "category",
+        data: labels,
+        axisLabel: { rotate: 50 },
+      },
+      yAxis: {
+        type: "category",
+        data: d.students.map((s) => s.display_name),
+      },
+      visualMap: {
+        min: 0,
+        max: 1,
+        calculable: true,
+        orient: "horizontal",
+        left: "center",
+        bottom: 0,
+        inRange: { color: ["#f4dcc0", "#f6f6ec", "#73b99d"] },
+      },
+      series: [
+        {
+          type: "heatmap",
+          data: d.students.flatMap((s, y) =>
+            s.states.map((k) => [labels.indexOf(k.name), y, k.mastery]),
+          ),
+        },
+      ],
+    };
+  }, [d, labels]);
+  const errorsOption = useMemo<EChartsOption | null>(() => {
+    if (!d || !Object.keys(d.errors).length) return null;
+    return {
+      tooltip: {},
+      xAxis: {
+        type: "category",
+        data: Object.keys(d.errors).map((k) =>
+          k === "compile" ? "编译相关" : "边界/逻辑",
+        ),
+      },
+      yAxis: { type: "value", minInterval: 1 },
+      series: [
+        {
+          type: "bar",
+          data: Object.values(d.errors),
+          itemStyle: { color: "#0f766e" },
+          barWidth: 38,
+        },
+      ],
+    };
+  }, [d]);
   return (
     <>
       <PageTitle
@@ -145,70 +195,15 @@ export default function Teacher() {
               </div>
               <div className="two-columns">
                 <Panel title="知识掌握热力图">
-                  {labels.length ? (
-                    <Chart
-                      height={330}
-                      option={{
-                        tooltip: { position: "top" },
-                        grid: { left: 90, right: 15, bottom: 95, top: 15 },
-                        xAxis: {
-                          type: "category",
-                          data: labels,
-                          axisLabel: { rotate: 50 },
-                        },
-                        yAxis: {
-                          type: "category",
-                          data: d.students.map((s) => s.display_name),
-                        },
-                        visualMap: {
-                          min: 0,
-                          max: 1,
-                          calculable: true,
-                          orient: "horizontal",
-                          left: "center",
-                          bottom: 0,
-                          inRange: { color: ["#f4dcc0", "#f6f6ec", "#73b99d"] },
-                        },
-                        series: [
-                          {
-                            type: "heatmap",
-                            data: d.students.flatMap((s, y) =>
-                              s.states.map((k) => [
-                                labels.indexOf(k.name),
-                                y,
-                                k.mastery,
-                              ]),
-                            ),
-                          },
-                        ],
-                      }}
-                    />
+                  {heatmapOption ? (
+                    <Chart height={330} option={heatmapOption} />
                   ) : (
                     <Empty>暂无实际提交，热力图将在评测后生成。</Empty>
                   )}
                 </Panel>
                 <Panel title="高频错误候选">
-                  {Object.keys(d.errors).length ? (
-                    <Chart
-                      option={{
-                        tooltip: {},
-                        xAxis: {
-                          type: "category",
-                          data: Object.keys(d.errors).map((k) =>
-                            k === "compile" ? "编译相关" : "边界/逻辑",
-                          ),
-                        },
-                        yAxis: { type: "value", minInterval: 1 },
-                        series: [
-                          {
-                            type: "bar",
-                            data: Object.values(d.errors),
-                            itemStyle: { color: "#0f766e" },
-                            barWidth: 38,
-                          },
-                        ],
-                      }}
-                    />
+                  {errorsOption ? (
+                    <Chart option={errorsOption} />
                   ) : (
                     <Empty>目前没有错误诊断证据。</Empty>
                   )}
@@ -282,9 +277,9 @@ export default function Teacher() {
           )
         )
       ) : tab === "curriculum" ? (
-        <CurriculumManager />
+        <CurriculumManager initialEditionId={draft?.id} initialCourseId={draft?.course} />
       ) : tab === "materials" ? (
-        <CourseMaterials />
+        <CourseMaterials onOpenEdition={(id, course) => { setDraft({ id, course }); setTab("curriculum"); }} />
       ) : tab === "graph" ? (
         <GraphManager />
       ) : tab === "reviews" ? (

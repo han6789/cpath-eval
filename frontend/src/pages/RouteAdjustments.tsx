@@ -28,10 +28,13 @@ export default function RouteAdjustments({ pathId }: { pathId: string }) {
   const query = useQuery({
     queryKey: ["route-adjustments", pathId],
     queryFn: () => api<RouteAdjustment | null>("/teaching/adjustments"),
-    refetchInterval: (q) =>
-      ["queued", "processing"].includes(q.state.data?.status || "")
-        ? 2000
-        : 10000,
+    refetchInterval: (q) => {
+      const status = q.state.data?.status;
+      if (!status) return 10000; // 尚无建议：慢轮询发现正式评测新触发的调整
+      if (status === "queued" || status === "processing") return 2000;
+      if (status === "needs_confirmation") return 10000; // 可能被更新的证据取代
+      return false; // applied/unchanged/failed/stale/superseded/rejected 终态
+    },
     retry: false,
   });
   const row = query.data;

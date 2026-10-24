@@ -19,6 +19,7 @@ from app.models import (
     User,
 )
 from app.repositories.catalog import knowledge_ids
+from .materials import course_ids
 from . import course_scope
 
 
@@ -159,8 +160,9 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
             for s in failures
         ):
             completed.add(item.target_id)
+    courses = course_ids(db, db.get(User, user_id))
     candidates = []
-    for p in db.scalars(select(Problem).where(Problem.id.in_(course_scope.resource_ids(db, user, "problem")))):
+    for p in db.scalars(select(Problem).where(Problem.id.in_(course_scope.resource_ids(db, user, "problem", courses)))):
         passed = db.scalar(
             select(Submission.id).where(
                 Submission.user_id == user_id, Submission.problem_id == p.id, Submission.pass_ratio == 1
@@ -178,7 +180,7 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
                 "cognitive_load": p.difficulty + 1,
             }
         )
-    for p in db.scalars(select(Project).where(Project.id.in_(course_scope.resource_ids(db, user, "project")))):
+    for p in db.scalars(select(Project).where(Project.id.in_(course_scope.resource_ids(db, user, "project", courses)))):
         if db.scalar(
             select(ProjectWork.id).where(
                 ProjectWork.user_id == user_id,
@@ -198,6 +200,8 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
                 "cognitive_load": p.cognitive_load,
             }
         )
+    from .route_catalog import admitted_knowledge
+
     result = build_plan(
         knowledge,
         prerequisites,
@@ -208,6 +212,7 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
         completed,
         observations=observations,
         policy=get_settings().path_policy,
+        admitted_knowledge_ids=admitted_knowledge(db, user_id),
     )
     tasks = result.tasks
     # Compare the effective task/evidence snapshot, not trigger IDs/timestamps or

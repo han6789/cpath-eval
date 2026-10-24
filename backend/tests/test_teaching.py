@@ -94,7 +94,10 @@ def test_novice_full_pool_not_rule_shortlist_and_no_learning_writes(client, head
     assert all(k["knowledge_status"] == "unobserved" for k in calls[0]["learner"]["knowledge"])
     targets = {c["target_id"] for c in calls[0]["candidates"]}
     assert {"problem-001", "problem-004", "card-a"} <= targets
-    assert "problem-002" not in targets and "project-001" not in targets
+    assert "problem-002" not in targets
+    # A project on a root concept can supply its first teacher-reviewed evidence.
+    root_project = next(c for c in calls[0]["candidates"] if c["target_id"] == "project-001")
+    assert root_project["prerequisites"] == []
     assert r["path_proposal"]["applied"] is False
     assert business_snapshot(factory) == before
     again = decide(client, h, current_code="CURRENT_CODE", intent="concept", question="解释表达式")

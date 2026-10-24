@@ -8,6 +8,16 @@ export class ApiError extends Error {
 }
 export const token = () => sessionStorage.getItem("cpatheval-token");
 
+const authHeaders = (): RequestInit["headers"] =>
+  token() ? { Authorization: `Bearer ${token()}` } : {};
+
+function handleAuthFailure(path: string, status: number) {
+  if (status === 401 && path !== "/auth/login") {
+    sessionStorage.removeItem("cpatheval-token");
+    window.dispatchEvent(new Event("auth-expired"));
+  }
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},
@@ -20,31 +30,64 @@ export async function api<T>(
         ...(options.body instanceof FormData
           ? {}
           : { "Content-Type": "application/json" }),
-        ...(token() ? { Authorization: `Bearer ${token()}` } : {}),
+        ...authHeaders(),
         ...options.headers,
       },
     });
   } catch {
     throw new ApiError("无法连接服务，请检查后端是否已启动。", 0);
   }
-  const body = await response.json();
+  let body: {
+    data?: T;
+    error?: { message?: string; fields?: { field: string; message: string }[] };
+  } | null = null;
+  try {
+    body = await response.json();
+  } catch {
+    // 网关或代理返回非 JSON 响应（如 502 HTML 错误页）时给出可读错误。
+  }
   if (!response.ok) {
-    if (response.status === 401 && path !== "/auth/login") {
-      sessionStorage.removeItem("cpatheval-token");
-      window.dispatchEvent(new Event("auth-expired"));
-    }
-    const fields = body.error?.fields
+    handleAuthFailure(path, response.status);
+    const fields = body?.error?.fields
       ?.map(
         (f: { field: string; message: string }) => `${f.field}：${f.message}`,
       )
       .join("；");
     throw new ApiError(
-      fields || body.error?.message || "请求失败",
+      fields ||
+        body?.error?.message ||
+        `请求失败（HTTP ${response.status}）`,
       response.status,
     );
   }
+  if (!body || typeof body !== "object" || !("data" in body))
+    throw new ApiError("服务返回了无法解析的数据。", response.status);
   return body.data as T;
 }
+
+export async function apiBlob(path: string, failMessage: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch("/api/v1" + path, { headers: authHeaders() });
+  } catch {
+    throw new ApiError("无法连接服务，请检查后端是否已启动。", 0);
+  }
+  if (!response.ok) {
+    handleAuthFailure(path, response.status);
+    throw new ApiError(failMessage, response.status);
+  }
+  return response.blob();
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export const post = <T>(path: string, data: unknown = {}) =>
   api<T>(path, { method: "POST", body: JSON.stringify(data) });
 export const put = <T>(path: string, data: unknown) =>

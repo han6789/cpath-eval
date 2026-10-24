@@ -4,6 +4,9 @@ export type CurriculumSource = {
   revision?: string;
   locator: string;
   quote?: string;
+  chunk_id?: string | null;
+  char_start?: number | null;
+  char_end?: number | null;
 };
 export type CurriculumNode = {
   id: string;
@@ -36,6 +39,18 @@ export type Curriculum = {
   nodes: CurriculumNode[];
   relations: CurriculumRelation[];
   resources: CurriculumResource[];
+  extraction?: {
+    version: "course-extraction.v1";
+    document_id: string;
+    document_revision: string;
+    event_key: string;
+    model: string;
+    intent: "outline" | "concepts" | "prerequisites";
+    chunk_ids: string[];
+    nodes: { node_id: string; name: string; kind: CurriculumNode["kind"]; source: CurriculumSource; confidence: number; matches: string[]; resolution: "pending" | "keep" | "merge" | "drop"; target_id: string | null }[];
+    relations: { id: string; source: string; target: string; kind: string; reason: string; provenance: CurriculumSource; confidence: number; resolution: "pending" | "keep" | "drop" }[];
+    warnings: string[];
+  } | null;
 };
 export type CourseEdition = {
   id: string;

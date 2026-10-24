@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { Badge, ErrorBox, Loading, Panel } from "../../components";
@@ -24,6 +24,12 @@ type Draft = {
   problem_ids: string[];
   rubric: Record<string, number>;
   recommendation_conditions: Record<string, unknown>;
+};
+type SaveRequest = {
+  id: string;
+  draftSelection: string | null;
+  version: number;
+  draft: Draft;
 };
 const blank = (): Draft => ({
   title: "",
@@ -70,7 +76,9 @@ export default function ResourceManager({
   const client = useQueryClient(),
     [selected, setSelected] = useState(""),
     [draft, setDraft] = useState<Draft>(blank),
+    [draftSelection, setDraftSelection] = useState<string | null>(""),
     [notice, setNotice] = useState("");
+  const selectionVersion = useRef(0);
   const list = useQuery({
     queryKey: [kind],
     queryFn: () => api<(Problem | Project)[]>(`/${kind}`),
@@ -84,18 +92,30 @@ export default function ResourceManager({
     queryFn: () => api<Problem[]>("/problems"),
   });
   const load = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, version }: { id: string; version: number }) => {
       if (kind === "problems")
-        return api<Partial<Draft>>(`/teacher/problems/${id}`);
-      return api<Partial<Draft>>(`/projects/${id}`);
+        return {
+          id,
+          version,
+          resource: await api<Partial<Draft>>(`/teacher/problems/${id}`),
+        };
+      return {
+        id,
+        version,
+        resource: await api<Partial<Draft>>(`/projects/${id}`),
+      };
     },
-    onSuccess: (r) => {
-      setDraft({ ...blank(), ...r });
+    onSuccess: ({ id, version, resource }) => {
+      if (version !== selectionVersion.current) return;
+      setDraft({ ...blank(), ...resource });
+      setDraftSelection(id);
       setNotice("");
     },
   });
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: ({ id, draftSelection, draft }: SaveRequest) => {
+      if (id && draftSelection !== id)
+        throw new Error("资源详情尚未加载，请稍后重试。");
       const body =
         kind === "problems"
           ? {
@@ -119,13 +139,14 @@ export default function ResourceManager({
               rubric: draft.rubric,
               recommendation_conditions: draft.recommendation_conditions,
             };
-      return selected
-        ? put(`/teacher/${kind}/${selected}`, body)
+      return id
+        ? put(`/teacher/${kind}/${id}`, body)
         : post(`/teacher/${kind}`, body);
     },
-    onSuccess: () => {
+    onSuccess: (_result, request) => {
       client.invalidateQueries({ queryKey: [kind] });
       client.invalidateQueries({ queryKey: ["graph"] });
+      if (request.version !== selectionVersion.current) return;
       setNotice("保存成功。Neo4j 模式请在图谱管理中同步投影。");
     },
   });
@@ -137,9 +158,12 @@ export default function ResourceManager({
         <button
           className="secondary"
           onClick={() => {
+            selectionVersion.current += 1;
             setSelected("");
+            setDraftSelection("");
             setDraft(blank());
             setNotice("");
+            load.reset();
             save.reset();
           }}
         >
@@ -156,8 +180,11 @@ export default function ResourceManager({
                 className={selected === p.id ? "active" : ""}
                 key={p.id}
                 onClick={() => {
+                  const version = ++selectionVersion.current;
                   setSelected(p.id);
-                  load.mutate(p.id);
+                  setDraftSelection(null);
+                  setDraft(blank());
+                  load.mutate({ id: p.id, version });
                   save.reset();
                 }}
               >
@@ -175,11 +202,20 @@ export default function ResourceManager({
           className="resource-form"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate();
+            save.mutate({
+              id: selected,
+              draftSelection,
+              version: selectionVersion.current,
+              draft,
+            });
           }}
         >
-          {load.isPending ? (
-            <Loading />
+          {selected && draftSelection !== selected ? (
+            load.error ? (
+              <ErrorBox error={load.error} />
+            ) : (
+              <Loading />
+            )
           ) : (
             <>
               <label>
@@ -427,8 +463,8 @@ export default function ResourceManager({
               </button>
             </>
           )}
-          {(load.error || save.error || knowledge.error) && (
-            <ErrorBox error={load.error || save.error || knowledge.error} />
+          {(save.error || knowledge.error) && (
+            <ErrorBox error={save.error || knowledge.error} />
           )}
           {notice && <div className="notice">{notice}</div>}
         </form>

@@ -22,6 +22,9 @@ def test_pipeline_overlaps_only_bounded_official_tests_and_keeps_results_durable
     id = submit(client, h, code="PRIVATE_SOURCE_SENTINEL")
     with factory() as db:
         total = db.scalar(select(func.count()).select_from(Case).where(Case.problem_id == "problem-001"))
+        public_total = db.scalar(
+            select(func.count()).select_from(Case).where(Case.problem_id == "problem-001", Case.hidden.is_(False))
+        )
         for case in db.scalars(select(Case).where(Case.problem_id == "problem-001", Case.hidden.is_(True))):
             case.stdin, case.expected_output = "PRIVATE_HIDDEN_INPUT", "PRIVATE_HIDDEN_OUTPUT"
         db.commit()
@@ -57,9 +60,8 @@ def test_pipeline_overlaps_only_bounded_official_tests_and_keeps_results_durable
     assert "oj_api;dur=" in response.headers["Server-Timing"]
     data = response.json()["data"]
     assert data["status"] == "accepted" and data["score"] == 100
-    assert data["progress"] == {"completed": total, "total": total}
-    assert data["feedback"]["timing"]["inflight_limit"] == window
-    assert data["feedback"]["timing"]["queue_wait_ms"] >= 0
+    assert data["progress"] == {"completed": public_total, "total": public_total}
+    assert "timing" not in data["feedback"]
     logs = [json.loads(r.message) for r in caplog.records if r.name == "cpatheval.oj_timing"]
     final = next(r for r in logs if r["event"] == "worker_finished")
     assert final["final_commit_ms"] >= 0 and final["worker_total_ms"] >= final["judge_pipeline_ms"]
@@ -70,6 +72,7 @@ def test_pipeline_overlaps_only_bounded_official_tests_and_keeps_results_durable
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(MasteryEvidence)) == 1
         s = db.get(Submission, id)
+        assert "timing" not in s.feedback
         statements = []
 
         def count(conn, cursor, statement, parameters, context, many):

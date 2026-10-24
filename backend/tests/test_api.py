@@ -1,6 +1,6 @@
 from sqlalchemy import select
 from app.adapters.judge0 import JudgeResult, JudgeUnavailable
-from app.models import KnowledgeState, User
+from app.models import KnowledgeState, Submission, TestCase as Case, TestResult as Result, User
 from app.security import hash_password
 from app.services.judging import process_one
 
@@ -68,12 +68,66 @@ def test_hidden_tests_protected_in_problem_and_result(client, headers, factory):
     id = submit(client, student)
     assert process_one(factory, TestJudge(False))
     result = client.get(f"/api/v1/submissions/{id}", headers=student).json()["data"]
-    for t in result["tests"]:
-        if t["hidden"]:
-            assert not {"stdin", "expected_output", "stdout", "stderr"} & set(t)
+    with factory() as db:
+        cases = list(db.scalars(select(Case).where(Case.problem_id == "problem-001")))
+        hidden_ids = {t.id for t in cases if t.hidden}
+        public_ids = {t.id for t in cases if not t.hidden}
+        internal = db.get(Submission, id)
+        assert hidden_ids & {e["test_id"] for d in internal.diagnostics for e in d["evidence"]}
+    assert {t["test_case_id"] for t in result["tests"]} == public_ids
+    assert all(not t["hidden"] for t in result["tests"])
+    assert result["progress"] == {"completed": len(public_ids), "total": len(public_ids)}
+    assert "timing" not in result["feedback"]
+    assert {e["test_id"] for d in result["diagnostics"] for e in d["evidence"]} == public_ids
+    assert all(d["confidence"] == 0.55 for d in result["diagnostics"])
+    history = client.get("/api/v1/learning/knowledge/kp-01-01/history", headers=student).json()["data"]
+    assert {e["test_id"] for s in history["submissions"] for d in s["diagnostics"] for e in d["evidence"]} <= public_ids
+    for hidden_id in hidden_ids:
+        assert hidden_id not in str(result) and hidden_id not in str(history)
     assert result["judge_mode"] == "test_mock" and result["score"] == 0
     assert result["created_at"].endswith("+00:00")
     assert client.get(f"/api/v1/submissions/{id}", headers=headers("student2")).status_code == 404
+
+
+def test_hidden_only_failure_does_not_generate_public_diagnostics(client, headers, factory):
+    class HiddenFailure(TestJudge):
+        def poll(self, token):
+            self.passed = token == "1"
+            result = super().poll(token)
+            if not self.passed:
+                result.compile_output = "PRIVATE_HIDDEN_COMPILER_OUTPUT"
+                result.stderr = "PRIVATE_HIDDEN_STDERR"
+                result.time = 9.876
+                result.memory = 98765
+            return result
+
+    student = headers()
+    id = submit(client, student)
+    assert process_one(factory, HiddenFailure())
+    with factory() as db:
+        internal = db.get(Submission, id)
+        assert internal.diagnostics
+        hidden_ids = set(db.scalars(select(Case.id).where(Case.problem_id == "problem-001", Case.hidden.is_(True))))
+        for result in db.scalars(select(Result).where(Result.submission_id == id, Result.test_case_id.in_(hidden_ids))):
+            result.status = "Processing"  # Simulate a hidden result still pending during student polling.
+        internal.feedback = {**internal.feedback, "timing": {"judge": {"reported_cpu_ms_sum": 9.876}}}
+        db.commit()
+    response = client.get(f"/api/v1/submissions/{id}", headers=student)
+    result = response.json()["data"]
+    assert result["status"] == "wrong_answer" and result["score"] < 100
+    assert result["diagnostics"] == []
+    assert len(result["tests"]) == 1 and result["tests"][0]["passed"]
+    assert result["progress"] == {"completed": len(result["tests"]), "total": len(result["tests"])}
+    assert "timing" not in result["feedback"]
+    history = client.get("/api/v1/learning/knowledge/kp-01-01/history", headers=student)
+    assert history.json()["data"]["submissions"][0]["diagnostics"] == []
+    report = client.get("/api/v1/learning/report", headers=student)
+    assert report.json()["data"]["errors"] == {}
+    for response_text in (response.text, history.text, report.text):
+        assert "PRIVATE_HIDDEN" not in response_text
+        assert "test-001-1" not in response_text
+        assert "98765" not in response_text
+        assert "9.876" not in response_text
 
 
 def test_submission_to_mastery_and_path_end_to_end_mock(client, headers, factory):

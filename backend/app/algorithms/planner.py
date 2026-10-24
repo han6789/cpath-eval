@@ -35,6 +35,7 @@ def build_plan(
     *,
     observations: dict[str, int] | None = None,
     policy: PlanningPolicy | None = None,
+    admitted_knowledge_ids: set[str] | None = None,
 ) -> PlanningResult:
     policy = policy or PlanningPolicy()
     if not goals or any(g not in knowledge for g in goals):
@@ -147,9 +148,14 @@ def build_plan(
         for k in tags:
             required.update(visit(k))
         # A foundational exercise may test a concept and its immediate applications
-        # together. A project cannot claim its own prerequisite tags are already ready.
+        # together. A project still requires every true ancestor, including an ancestor
+        # that is also one of its assessed tags; its target needs no prior evidence.
         external = required if c["task_type"] == "project" else required - tags
-        blocked = {k for k in external if state_map[k]["status"] != "proficient"}
+        blocked = (
+            external - admitted_knowledge_ids
+            if c["task_type"] == "project" and admitted_knowledge_ids is not None
+            else {k for k in external if state_map[k]["status"] != "proficient"}
+        )
         if blocked:
             excluded["prerequisite_not_ready"] += 1
             continue
@@ -160,17 +166,15 @@ def build_plan(
         diagnostic_for = sorted(
             tags & frontier & prerequisite_topics - {k for k in tags if state_map[k]["status"] == "weak"}
         )
-        if c["task_type"] == "project":
-            if any(state_map[k]["status"] != "proficient" for k in tags):
-                excluded["project_evidence_insufficient"] += 1
-                continue
-        elif diagnostic_for:
+        if c["task_type"] != "project" and diagnostic_for:
             if c["difficulty"] > policy.diagnostic_max_difficulty or c["cognitive_load"] > policy.diagnostic_max_load:
                 excluded["diagnostic_risk_limit"] += 1
                 continue
             c["task_type"] = "diagnostic"
-        elif any(state_map[k]["status"] != "proficient" for k in tags) and (
-            coassessed or not required or any(state_map[k]["status"] == "weak" for k in tags)
+        elif (
+            c["task_type"] != "project"
+            and any(state_map[k]["status"] != "proficient" for k in tags)
+            and (coassessed or not required or any(state_map[k]["status"] == "weak" for k in tags))
         ):
             # Bootstrap root concepts and remediate demonstrated gaps cautiously.
             # Do NOT require mastery of the target itself: an unseen target with
@@ -217,24 +221,27 @@ def build_plan(
         )
 
     eligible_counts = Counter(c["task_type"] for c in eligible)
+    basic_assessment_tags = {
+        k for c in eligible if c["task_type"] in ("exercise", "diagnostic") for k in c["knowledge_ids"]
+    }
     # Resource absence is distinct from low mastery and from a policy/load limit.
     for k in sorted(frontier):
-        if any(k in c["knowledge_ids"] and c["task_type"] in ("exercise", "diagnostic") for c in eligible):
+        if any(k in c["knowledge_ids"] and c["task_type"] in ("exercise", "diagnostic", "project") for c in eligible):
             continue
         load_blocked = any(
-            k in c["knowledge_ids"] and c["task_type"] == "exercise" and c["cognitive_load"] > max_load
+            k in c["knowledge_ids"] and c["task_type"] in ("exercise", "project") and c["cognitive_load"] > max_load
             for c in candidates
         )
         warnings.append(
             {
                 "code": "LOAD_LIMIT" if load_blocked else "RESOURCE_GAP",
                 "knowledge_id": k,
-                "message": f"{knowledge[k]}：当前负荷上限下没有可用的基础评测任务。"
+                "message": f"{knowledge[k]}：当前负荷上限下没有可用的评测任务。"
                 if load_blocked
-                else f"{knowledge[k]}：缺少同时满足必要先修、诊断难度与负荷限制的基础题。",
-                "suggestion": "可调整负荷上限或请教师补充低负荷题，不能绕过必要先修。"
+                else f"{knowledge[k]}：缺少同时满足必要先修与负荷限制的评测任务。",
+                "suggestion": "可调整负荷上限或请教师补充低负荷评测任务，不能绕过必要先修。"
                 if load_blocked
-                else "请教师补充覆盖该知识点的诊断题；已有阅读进度不能替代评测证据。",
+                else "请教师补充覆盖该知识点的基础题或可审核项目；已有阅读进度不能替代评测证据。",
             }
         )
 
@@ -253,6 +260,16 @@ def build_plan(
     def take(kind, why):
         limit = {"project": policy.project_limit, "diagnostic": policy.diagnostic_limit}.get(kind, policy.max_items)
         pool = [c for c in eligible if c["task_type"] == kind]
+        if kind == "project":
+            # Keep a short practice path when the same unseen target has a usable
+            # assessment; a project can bootstrap targets with no such exercise.
+            pool = [
+                c
+                for c in pool
+                if not any(
+                    state_map[k]["status"] != "proficient" and k in basic_assessment_tags for k in c["knowledge_ids"]
+                )
+            ]
         if not pool or selected_counts[kind] >= limit or len(tasks) >= policy.max_items:
             return False
         chosen = max(pool, key=lambda c: (c["base_score"], c["target_id"]))
@@ -303,16 +320,16 @@ def build_plan(
         if not changed:
             break
     for k in sorted(frontier):
-        if any(k in t["knowledge_ids"] and t["task_type"] in ("diagnostic", "exercise") for t in tasks):
+        if any(k in t["knowledge_ids"] and t["task_type"] in ("diagnostic", "exercise", "project") for t in tasks):
             continue
         if any(w["knowledge_id"] == k for w in warnings):
             continue
-        if any(k in c["knowledge_ids"] and c["task_type"] in ("diagnostic", "exercise") for c in eligible):
+        if any(k in c["knowledge_ids"] and c["task_type"] in ("diagnostic", "exercise", "project") for c in eligible):
             warnings.append(
                 {
                     "code": "TASK_BUDGET",
                     "knowledge_id": k,
-                    "message": f"{knowledge[k]}有可用基础题，但本轮任务容量或类型上限未选入。",
+                    "message": f"{knowledge[k]}有可用评测任务，但本轮任务容量或类型上限未选入。",
                     "suggestion": "完成当前评测任务后重新规划，或由管理员调整路径配额；此处不代表缺题或已掌握。",
                 }
             )

@@ -105,6 +105,24 @@ def require_problem_admission(db, user_id, problem_id):
     require_task_admission(db, user_id, problem_id, ["exercise", "diagnostic"])
 
 
+def require_project_admission(db, user, project, *, check_path=True):
+    course_scope.require_resource(db, user, "project", project.id)
+    if project.course_id not in course_ids(db, user):
+        raise HTTPException(404, "项目不存在或没有访问权限")
+    tags = knowledge_ids(db, "project", project.id)
+    if not tags:
+        raise HTTPException(409, "项目缺少知识点映射，请联系教师")
+    edges = [
+        dict(source=e.source, target=e.target)
+        for e in course_scope.prerequisites(db, user)
+    ]
+    missing = ancestors(edges, tags) - admitted_knowledge(db, user.id)
+    if missing:
+        raise HTTPException(409, "须先取得必要先修知识的有效通过证据。")
+    if check_path:
+        require_task_admission(db, user.id, project.id, ["project"])
+
+
 def require_task_admission(db, user_id, target_id, task_types):
     path = db.scalar(select(LearningPath).where(LearningPath.user_id == user_id, LearningPath.active.is_(True)))
     if not path or (path.planning or {}).get("origin") != "llm_goal":
@@ -195,7 +213,10 @@ def snapshot(db, user, request):
             if not tags or not set(tags) <= ids or (kind == "exercise" and not cases.get(p.id)):
                 continue
             required = ancestors(edges, tags)
-            required = required | set(tags) if kind == "project" else required - set(tags)
+            # A project can establish first evidence for its targets after review.
+            # An assessed tag that is itself an ancestor of another tag stays required.
+            if kind == "exercise":
+                required -= set(tags)
             candidates.append(
                 dict(
                     id=f"{kind}:{p.id}",

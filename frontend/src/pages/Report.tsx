@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import type { EChartsOption } from "echarts";
 import { api, statusLabel } from "../api";
 import {
   Badge,
@@ -54,10 +55,57 @@ export default function Report() {
     queryKey: ["report"],
     queryFn: () => api<ReportData>("/learning/report"),
   });
+  // 图表 option 按数据记忆化，筛选输入等无关重渲染不会触发图表重绘。
+  const scored = useMemo(
+    () => report.data?.trend.filter((t) => t.score !== null) ?? [],
+    [report.data],
+  );
+  const trendOption = useMemo<EChartsOption | null>(() => {
+    if (!scored.length) return null;
+    return {
+      color: ["#0f766e"],
+      tooltip: { trigger: "axis" },
+      grid: { left: 40, right: 20, top: 30, bottom: 40 },
+      xAxis: {
+        type: "category",
+        data: scored.map((s, i) => `第${i + 1}次`),
+      },
+      yAxis: { type: "value", min: 0, max: 100 },
+      series: [
+        {
+          type: "line",
+          smooth: false,
+          data: scored.map((s) => s.score),
+          symbolSize: 8,
+          areaStyle: { opacity: 0.08 },
+        },
+      ],
+    };
+  }, [scored]);
+  const errorsOption = useMemo<EChartsOption | null>(() => {
+    if (!report.data || !Object.keys(report.data.errors).length) return null;
+    return {
+      color: ["#e9b776", "#8bb9a7"],
+      tooltip: {},
+      xAxis: {
+        type: "category",
+        data: Object.keys(report.data.errors).map((s) =>
+          s === "compile" ? "编译相关" : "边界或逻辑",
+        ),
+      },
+      yAxis: { type: "value", minInterval: 1 },
+      series: [
+        {
+          type: "bar",
+          data: Object.values(report.data.errors),
+          barWidth: 40,
+        },
+      ],
+    };
+  }, [report.data]);
   if (report.isLoading) return <Loading />;
   if (report.error) return <ErrorBox error={report.error} />;
   const data = report.data!,
-    scored = data.trend.filter((t) => t.score !== null),
     rows = data.states.filter(
       (s) =>
         (!filter || s.name.includes(filter) || s.chapter.includes(filter)) &&
@@ -73,54 +121,15 @@ export default function Report() {
       <div className="notice">{data.data_note}</div>
       <div className="two-columns">
         <Panel title="客观评分趋势">
-          {scored.length ? (
-            <Chart
-              option={{
-                color: ["#0f766e"],
-                tooltip: { trigger: "axis" },
-                grid: { left: 40, right: 20, top: 30, bottom: 40 },
-                xAxis: {
-                  type: "category",
-                  data: scored.map((s, i) => `第${i + 1}次`),
-                },
-                yAxis: { type: "value", min: 0, max: 100 },
-                series: [
-                  {
-                    type: "line",
-                    smooth: false,
-                    data: scored.map((s) => s.score),
-                    symbolSize: 8,
-                    areaStyle: { opacity: 0.08 },
-                  },
-                ],
-              }}
-            />
+          {trendOption ? (
+            <Chart option={trendOption} />
           ) : (
             <Empty>暂无有效评测分数。服务错误不会计入趋势。</Empty>
           )}
         </Panel>
         <Panel title="常见错误候选">
-          {Object.keys(data.errors).length ? (
-            <Chart
-              option={{
-                color: ["#e9b776", "#8bb9a7"],
-                tooltip: {},
-                xAxis: {
-                  type: "category",
-                  data: Object.keys(data.errors).map((s) =>
-                    s === "compile" ? "编译相关" : "边界或逻辑",
-                  ),
-                },
-                yAxis: { type: "value", minInterval: 1 },
-                series: [
-                  {
-                    type: "bar",
-                    data: Object.values(data.errors),
-                    barWidth: 40,
-                  },
-                ],
-              }}
-            />
+          {errorsOption ? (
+            <Chart option={errorsOption} />
           ) : (
             <Empty>尚无错误诊断记录。</Empty>
           )}

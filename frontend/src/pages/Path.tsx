@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -23,6 +23,7 @@ import GoalRoutePlanner, { RoutePhases } from "./GoalRoutePlanner";
 import CourseSources from "../CourseSources";
 import RouteAdjustments from "./RouteAdjustments";
 export default function Path() {
+  const { hash } = useLocation();
   const client = useQueryClient(),
     [goals, setGoals] = useState<string[]>([]),
     [load, setLoad] = useState(6),
@@ -36,6 +37,19 @@ export default function Path() {
     queryFn: () => api<LearningPath | null>("/learning/path"),
     refetchOnMount: "always",
   });
+  useEffect(() => {
+    if (!hash || !path.data?.items.length) return;
+    let id: string;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      return;
+    }
+    const target = document.getElementById(id);
+    if (!target?.classList.contains("path-task")) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "start" });
+  }, [hash, path.data?.items]);
   useEffect(() => {
     if (path.data) {
       setGoals(path.data.goals);
@@ -174,8 +188,7 @@ export default function Path() {
       {path.data?.items.length ? (
         <div className="learning-timeline">
           {path.data.items.map((item, i) => {
-            const courseSource = item.evidence.course_source as
-              CourseSource | undefined;
+            const courseSource = item.evidence.course_source;
             const Icon = {
               knowledge: BookOpen,
               exercise: Code2,
@@ -183,7 +196,12 @@ export default function Path() {
               project: Layers,
             }[item.task_type];
             return (
-              <article key={item.id} className="path-task">
+              <article
+                key={item.id}
+                id={`item-${item.id}`}
+                className="path-task"
+                tabIndex={-1}
+              >
                 <div className="timeline-marker">
                   {item.completed ? (
                     <Check size={18} />

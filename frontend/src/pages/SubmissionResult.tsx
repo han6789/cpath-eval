@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { CheckCircle2, Clock, LockKeyhole } from "lucide-react";
+import { CheckCircle2, Clock } from "lucide-react";
 import { api, statusLabel } from "../api";
 import { useState } from "react";
 import CourseSources from "../CourseSources";
@@ -17,6 +17,7 @@ export default function SubmissionResult({
     error?: Error;
   }>();
   const currentMaterials = materials?.id === s.id ? materials : undefined;
+  const publicTests = s.tests.filter((test) => !test.hidden);
   async function findMaterials() {
     const id = s.id;
     setMaterials({ id, pending: true });
@@ -68,22 +69,21 @@ export default function SubmissionResult({
           <Clock className="spin" />
           {s.status === "queued"
             ? "提交已入队，等待评测 worker。"
-            : "Judge0 正在逐个评测测试用例。"}
+            : "Judge0 正在评测，公开样例结果会逐步更新。"}
           {s.progress && (
             <p>
-              已完成 {s.progress.completed}/{s.progress.total}{" "}
-              个测试用例，结果会自动刷新。
+              公开样例已完成 {s.progress.completed}/{s.progress.total}，正式评测可能仍在继续，结果会自动刷新。
             </p>
           )}
         </Empty>
       )}
       <div className="test-results">
-        {s.tests.map((t, i) => (
+        <h3>公开样例结果</h3>
+        <p className="fine">正式成绩由全部测试计算，其余用例不展示逐例结果。</p>
+        {publicTests.map((t, i) => (
           <div className="test-case" key={t.test_case_id}>
             <header>
-              <strong>
-                测试 {i + 1} {t.hidden && <LockKeyhole size={13} />}
-              </strong>
+              <strong>样例 {i + 1}</strong>
               <Badge tone={t.passed ? "mint" : "neutral"}>{t.status}</Badge>
             </header>
             <small>
@@ -93,7 +93,7 @@ export default function SubmissionResult({
             {t.compile_output && (
               <pre className="compiler-output">{t.compile_output}</pre>
             )}
-            {!t.hidden && t.status !== "Processing" && (
+            {t.status !== "Processing" && (
               <details>
                 <summary>公开样例执行详情</summary>
                 <span>输入</span>
@@ -107,6 +107,9 @@ export default function SubmissionResult({
             )}
           </div>
         ))}
+        {!publicTests.length && !["queued", "judging"].includes(s.status) && (
+          <p className="fine">本次没有可展示的公开样例结果。</p>
+        )}
       </div>
       {s.feedback?.message && (
         <div className="feedback-box">

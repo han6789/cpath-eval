@@ -1,17 +1,23 @@
 """Goal → model preview → explicit confirmation. All DBs/adapters are test_mock."""
 
+import hashlib
 import json
 import pytest
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete
 from app.config import Settings
 from app.models import (
+    Classroom,
+    Enrollment,
     LearningPath,
     PathItem,
     KnowledgeState,
     MasteryEvidence,
     Problem,
+    ProjectKnowledge,
+    ProjectWork,
     RouteProposal,
     Resource,
+    User,
 )
 from app.services import goal_routes
 from app.adapters.llm import LLMUnavailable
@@ -401,7 +407,14 @@ def test_withdrawn_official_cases_disable_saved_task(client, headers, factory, m
 
 
 def test_project_hard_admission_is_enforced_by_backend(client, headers, factory, monkeypatch):
-    model(
+    with factory() as db:
+        db.get(User, "student2").role = "teacher"
+        db.get(Classroom, "class").teacher_id = "student2"
+        # A tagged ancestor remains a prerequisite even when the project also
+        # assesses it; only the new target can start without evidence.
+        db.add(ProjectKnowledge(project_id="project-002", knowledge_id="a"))
+        db.commit()
+    calls = model(
         monkeypatch,
         lambda c, o: {
             **o,
@@ -409,23 +422,126 @@ def test_project_hard_admission_is_enforced_by_backend(client, headers, factory,
                 dict(title="基础", objective="复习", steps=[step("study", "knowledge:a", "学习变量")]),
                 dict(
                     title="项目",
-                    objective="取得评测证据后做项目",
-                    steps=[step("project", "project:project-001", "项目", "after_prerequisites")],
+                    objective="通过必要先修后用项目取得目标首次证据",
+                    steps=[
+                        step("project", "project:project-002", "数组项目", "after_prerequisites"),
+                        step("project", "project:project-003", "综合项目", "after_prerequisites"),
+                    ],
                 ),
             ],
         },
+        matching={**match(), "interpretation": "学习综合应用", "knowledge_ids": ["c"]},
     )
     h = headers()
     proposal = preview(client, h)
     assert proposal["status"] == "ready", proposal
+    candidates = {c["id"]: c for c in calls[1]["candidates"]}
+    assert candidates["project:project-002"]["knowledge_ids"] == ["a", "b"]
+    assert candidates["project:project-002"]["prerequisites"] == ["a"]
+    assert candidates["project:project-003"]["prerequisites"] == ["a", "b"]
     saved = confirm(client, h, proposal).json()["data"]
+    assert not saved["items"][-2]["admission"]["ready"]
     assert not saved["items"][-1]["admission"]["ready"]
     assert (
         client.post(
-            "/api/v1/projects/project-001/works", headers=h, json={"artifact": "test_mock project artifact"}
+            "/api/v1/projects/project-002/works", headers=h, json={"artifact": "test_mock project artifact"}
         ).status_code
         == 409
     )
+    assess(client, h, factory, code="test_mock prerequisite accepted")
+    current = client.get("/api/v1/learning/path", headers=h).json()["data"]
+    assert current["items"][-2]["admission"]["ready"]
+    assert not current["items"][-1]["admission"]["ready"]
+    assert (
+        next(s for s in client.get("/api/v1/learning/states", headers=h).json()["data"] if s["knowledge_id"] == "b")[
+            "observations"
+        ]
+        == 0
+    )
+    response = client.post(
+        "/api/v1/projects/project-002/works", headers=h, json={"artifact": "test_mock project artifact"}
+    )
+    assert response.status_code == 201, response.text
+    work = response.json()["data"]
+    assert not client.get("/api/v1/learning/path", headers=h).json()["data"]["items"][-1]["admission"]["ready"]
+    reviewed = client.post(
+        f"/api/v1/teacher/project-works/{work['id']}/review",
+        headers=headers("student2"),
+        json={"scores": work["rubric_snapshot"], "review": "test_mock reviewed project evidence"},
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    current = client.get("/api/v1/learning/path", headers=h).json()["data"]
+    assert current["items"][-1]["admission"]["ready"]
+    assert (
+        next(s for s in client.get("/api/v1/learning/states", headers=h).json()["data"] if s["knowledge_id"] == "b")[
+            "observations"
+        ]
+        == 1
+    )
+    with factory() as db:
+        db.execute(delete(Enrollment).where(Enrollment.user_id == "student"))
+        db.commit()
+    denied = client.get("/api/v1/learning/path", headers=h).json()["data"]["items"][-1]["admission"]
+    assert not denied["ready"] and "资源" in denied["message"]
+    assert (
+        client.post(
+            "/api/v1/projects/project-003/works",
+            headers=h,
+            json={"artifact": "test_mock comprehensive project artifact"},
+        ).status_code
+        == 404
+    )
+
+
+def test_project_outside_route_and_legacy_pending_work_require_prerequisite(client, headers, factory):
+    h = headers()
+    route = request_path(client, h, goal="a")
+    assert all(item["target_id"] != "project-002" for item in route["items"])
+    artifact = "test_mock legacy pending array project artifact"
+    with factory() as db:
+        db.get(User, "student2").role = "teacher"
+        work = ProjectWork(
+            user_id="student",
+            project_id="project-002",
+            artifact=artifact,
+            artifact_hash=hashlib.sha256(artifact.encode()).hexdigest(),
+            rubric_snapshot={"功能": 100},
+        )
+        db.add(work)
+        db.commit()
+        work_id = work.id
+    teacher = headers("student2")
+
+    def review():
+        return client.post(
+            f"/api/v1/teacher/project-works/{work_id}/review",
+            headers=teacher,
+            json={"scores": {"功能": 100}, "review": "test_mock review after prerequisite"},
+        )
+
+    assert review().status_code == 409
+    assert client.post("/api/v1/projects/project-002/works", headers=h, json={"artifact": artifact}).status_code == 409
+    assert (
+        client.post(
+            "/api/v1/projects/project-002/works",
+            headers=h,
+            json={"artifact": "test_mock new array project artifact"},
+        ).status_code
+        == 409
+    )
+    with factory() as db:
+        assert db.get(ProjectWork, work_id).status == "pending_review"
+        assert db.scalar(select(func.count()).select_from(MasteryEvidence)) == 0
+    assess(client, h, factory, code="test_mock accepted variable prerequisite")
+    assert all(
+        item["target_id"] != "project-002"
+        for item in client.get("/api/v1/learning/path", headers=h).json()["data"]["items"]
+    )
+    duplicate = client.post("/api/v1/projects/project-002/works", headers=h, json={"artifact": artifact})
+    assert duplicate.status_code == 201 and duplicate.json()["data"]["id"] == work_id
+    assert review().status_code == 200
+    state = next(s for s in client.get("/api/v1/learning/states", headers=h).json()["data"] if s["knowledge_id"] == "b")
+    assert state["observations"] == 1
 
 
 def test_state_changed_during_model_generation_returns_stale(client, headers, factory, monkeypatch):

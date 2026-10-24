@@ -11,8 +11,8 @@ from app.algorithms.planning_policy import PlanningPolicy, knowledge_status
 from app.db import Base, make_engine
 from app.models import (
     Classroom,
-    Enrollment,
     Course,
+    Enrollment,
     GraphEdge,
     GraphNode,
     KnowledgeState,
@@ -504,3 +504,77 @@ def test_ready_prerequisites_unlock_unobserved_target_without_requiring_self_mas
     assert result["feedback"]["mastery_updated"]
     state = next(s for s in client.get("/api/v1/learning/states", headers=h).json()["data"] if s["knowledge_id"] == "c")
     assert state["observations"] == 1 and state["mastery"] == 0.75
+
+
+def test_project_only_target_can_obtain_first_evidence_after_real_prerequisites():
+    project = {
+        "task_type": "project",
+        "target_id": "project-b",
+        "title": "数组项目",
+        "knowledge_ids": ["b"],
+        "difficulty": 3,
+        "cognitive_load": 5,
+    }
+    knowledge = {"a": "变量", "b": "数组"}
+    graph = [("a", "b")]
+    blocked = build_plan(knowledge, graph, {}, [project], ["b"], 6, observations={})
+    assert not any(t["target_id"] == "project-b" for t in blocked.tasks)
+    assert blocked.stats["excluded"]["prerequisite_not_ready"] == 1
+
+    posterior_only = build_plan(
+        knowledge,
+        graph,
+        {"a": 0.75},
+        [project],
+        ["b"],
+        6,
+        observations={"a": 1},
+        admitted_knowledge_ids=set(),
+    )
+    assert not any(t["target_id"] == "project-b" for t in posterior_only.tasks)
+    ready = build_plan(
+        knowledge,
+        graph,
+        {"a": 0.75},
+        [project],
+        ["b"],
+        6,
+        observations={"a": 1},
+        admitted_knowledge_ids={"a"},
+    )
+    task = next(t for t in ready.tasks if t["target_id"] == "project-b")
+    assert task["task_type"] == "project" and task["prerequisites"] == ["a"]
+    assert task["evidence"]["knowledge_states"]["b"]["status"] == "unobserved"
+    assert task["evidence"]["strict_prerequisites"] == ["a"]
+    assert not any(w["knowledge_id"] == "b" for w in ready.warnings)
+
+
+def test_project_cannot_hide_unready_ancestor_inside_its_own_tags():
+    project = {
+        "task_type": "project",
+        "target_id": "project-ab",
+        "title": "变量与数组项目",
+        "knowledge_ids": ["a", "b"],
+        "difficulty": 3,
+        "cognitive_load": 5,
+    }
+    blocked = build_plan({"a": "变量", "b": "数组"}, [("a", "b")], {}, [project], ["b"], 6, observations={})
+    assert not any(t["target_id"] == "project-ab" for t in blocked.tasks)
+    assert blocked.stats["excluded"]["prerequisite_not_ready"] == 1
+
+
+def test_rule_path_does_not_offer_project_without_objective_prerequisite_pass(client, headers, factory):
+    with factory() as db:
+        db.add(KnowledgeState(user_id="student", knowledge_id="a", alpha=7, beta=1, observations=3))
+        db.commit()
+    h = headers()
+    path = request_path(client, h, goal="b")
+    assert not any(t["target_id"] == "project-002" for t in path["items"])
+    assert (
+        client.post(
+            "/api/v1/projects/project-002/works",
+            headers=h,
+            json={"artifact": "test_mock project without accepted prerequisite"},
+        ).status_code
+        == 409
+    )

@@ -1,5 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -17,6 +23,7 @@ import {
 } from "lucide-react";
 import { api, post, token } from "./api";
 import { ErrorBox, Loading } from "./components";
+import ErrorBoundary from "./ErrorBoundary";
 import type { Health, User } from "./types";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
@@ -39,6 +46,8 @@ const links = [
   ["/chat", "AI 学伴", MessagesSquare],
 ] as const;
 export default function App() {
+  const location = useLocation();
+  const mobileAccount = useRef<HTMLDetailsElement>(null);
   const client = useQueryClient();
   const [signedIn, setSignedIn] = useState(!!token());
   const user = useQuery({
@@ -59,15 +68,20 @@ export default function App() {
     window.addEventListener("auth-expired", expire);
     return () => window.removeEventListener("auth-expired", expire);
   }, [client]);
+  useEffect(() => {
+    mobileAccount.current?.removeAttribute("open");
+  }, [location.pathname, location.search, location.hash]);
   if (!signedIn)
     return (
-      <Login
-        onLogin={(u) => {
-          client.clear();
-          client.setQueryData(["me"], u);
-          setSignedIn(true);
-        }}
-      />
+      <ErrorBoundary>
+        <Login
+          onLogin={(u) => {
+            client.clear();
+            client.setQueryData(["me"], u);
+            setSignedIn(true);
+          }}
+        />
+      </ErrorBoundary>
     );
   if (user.isLoading) return <Loading />;
   if (user.error)
@@ -105,6 +119,28 @@ export default function App() {
             CPathEval<small>知识驱动 · 自适应学习</small>
           </span>
         </NavLink>
+        <details className="mobile-account" ref={mobileAccount}>
+          <summary aria-label="账户菜单">
+            <span className="avatar">{u.display_name.slice(0, 1)}</span>
+            <Settings2 size={16} />
+          </summary>
+          <div className="mobile-account-menu">
+            <p>
+              <strong>{u.display_name}</strong>
+              <span>
+                {{ student: "学生", teacher: "教师", admin: "管理员" }[u.role]}
+              </span>
+            </p>
+            <NavLink to="/settings">
+              <Settings2 size={16} />
+              账户设置
+            </NavLink>
+            <button onClick={logout}>
+              <LogOut size={16} />
+              退出登录
+            </button>
+          </div>
+        </details>
         <div className="workspace-label">学习工作台</div>
         <nav>
           {links.map(([to, label, Icon]) => (
@@ -164,36 +200,39 @@ export default function App() {
           </div>
         </header>
         <main>
-          <Suspense fallback={<Loading />}>
-            <Routes>
-              <Route path="/" element={<Dashboard user={u} />} />
-              <Route path="/practice/:id?" element={<Practice />} />
-              <Route path="/graph" element={<Graph />} />
-              <Route path="/path" element={<Path />} />
-              <Route path="/projects/:id?" element={<Projects />} />
-              <Route path="/report" element={<Report />} />
-              <Route path="/chat" element={<Chat />} />
-              <Route
-                path="/teacher"
-                element={
-                  u.role === "student" ? <Navigate to="/" /> : <Teacher />
-                }
-              />
-              <Route
-                path="/settings"
-                element={
-                  <Settings
-                    onChanged={() => {
-                      sessionStorage.removeItem("cpatheval-token");
-                      setSignedIn(false);
-                      client.clear();
-                    }}
-                  />
-                }
-              />
-              <Route path="*" element={<Navigate to="/" />} />
-            </Routes>
-          </Suspense>
+          {/* key 让路由切换时重置边界：上一页的渲染异常不应留在下一页 */}
+          <ErrorBoundary key={location.pathname}>
+            <Suspense fallback={<Loading />}>
+              <Routes>
+                <Route path="/" element={<Dashboard user={u} />} />
+                <Route path="/practice/:id?" element={<Practice />} />
+                <Route path="/graph" element={<Graph />} />
+                <Route path="/path" element={<Path />} />
+                <Route path="/projects/:id?" element={<Projects />} />
+                <Route path="/report" element={<Report />} />
+                <Route path="/chat" element={<Chat />} />
+                <Route
+                  path="/teacher"
+                  element={
+                    u.role === "student" ? <Navigate to="/" /> : <Teacher />
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    <Settings
+                      onChanged={() => {
+                        sessionStorage.removeItem("cpatheval-token");
+                        setSignedIn(false);
+                        client.clear();
+                      }}
+                    />
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" />} />
+              </Routes>
+            </Suspense>
+          </ErrorBoundary>
         </main>
         <footer>
           CPATH EVAL <span>让每一次练习，都成为可解释的进步。</span>

@@ -9,6 +9,7 @@ test("measure exactly one real official assessment without changing testcases", 
     "Requires a separately prepared isolated latency DB and real Judge0.",
   );
   test.setTimeout(360000);
+  let selfTestMs: number | undefined;
   const api: {
     kind: string;
     received_epoch_ms: number;
@@ -73,6 +74,39 @@ test("measure exactly one real official assessment without changing testcases", 
   await page.keyboard.insertText(
     '#include <stdio.h>\nint main(void){int a,b; if(scanf("%d%d",&a,&b)!=2) return 1; printf("%d\\n",a+b); return 0;}\n',
   );
+  if (process.env.E2E_OJ_SELF_TEST === "1") {
+    await page.getByLabel("自定义输入（stdin）").fill("7 8\n");
+    const auth = {
+      Authorization: `Bearer ${await page.evaluate(() => sessionStorage.getItem("cpatheval-token"))}`,
+    };
+    const before = await page.request.get("/api/v1/learning/states", {
+      headers: auth,
+    });
+    const started = Date.now();
+    const ran = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/v1/runs") && r.request().method() === "POST",
+      { timeout: 150000 },
+    );
+    await page.getByRole("button", { name: "运行自测" }).click();
+    const response = await ran;
+    selfTestMs = Date.now() - started;
+    expect(response.status()).toBe(200);
+    const data = (await response.json()).data;
+    expect(data.judge_mode).toBe("judge0");
+    expect(data.stdout.trim()).toBe("15");
+    expect(data).not.toHaveProperty("score");
+    await expect(page.getByText("执行完成（未判题）")).toBeVisible();
+    const after = await page.request.get("/api/v1/learning/states", {
+      headers: auth,
+    });
+    expect((await after.json()).data).toEqual((await before.json()).data);
+    expect(posts).toBe(0);
+    await page.screenshot({
+      path: "test-results/cloud-judge0-self-test.png",
+      fullPage: true,
+    });
+  }
   await page.getByRole("button", { name: "正式提交", exact: true }).click();
   // Fail immediately on a terminal service error instead of sending a second real submission.
   await expect(
@@ -105,7 +139,13 @@ test("measure exactly one real official assessment without changing testcases", 
   writeFileSync(
     "test-results/oj-latency.json",
     JSON.stringify(
-      { formal_posts: posts, api, browser, final: finalData },
+      {
+        formal_posts: posts,
+        self_test_ms: selfTestMs,
+        api,
+        browser,
+        final: finalData,
+      },
       null,
       2,
     ),
@@ -116,6 +156,10 @@ test("measure exactly one real official assessment without changing testcases", 
   expect(browser.entries.some((entry) => entry.name === "oj.render")).toBe(
     true,
   );
+  await page.screenshot({
+    path: "test-results/cloud-judge0-formal.png",
+    fullPage: true,
+  });
   console.log(
     JSON.stringify({
       formal_posts: posts,

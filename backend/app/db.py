@@ -15,8 +15,12 @@ def make_engine(url: str):
     if url.startswith("sqlite"):
 
         @event.listens_for(engine, "connect")
-        def foreign_keys(connection, _):
+        def sqlite_pragmas(connection, _):
+            # API 进程、worker 进程与 worker 内调整线程并发写同一 SQLite 文件；
+            # 没有 busy_timeout 时任何写锁冲突都会立即抛 database is locked。
             connection.execute("PRAGMA foreign_keys=ON")
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("PRAGMA busy_timeout=5000")
 
     return engine
 

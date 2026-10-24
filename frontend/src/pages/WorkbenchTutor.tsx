@@ -7,10 +7,13 @@ import { api, post, statusLabel } from "../api";
 import { Badge, ErrorBox } from "../components";
 import CourseSources from "../CourseSources";
 import TeachingAdvice from "./TeachingAdvice";
-import { TUTOR_CONTEXT_VERSION } from "../types";
+import {
+  HINT_LEVELS,
+  buildTutorRequest,
+  sendTutorMessage,
+} from "../tutor";
 import type {
   TutorReply,
-  TutorRequest,
   TeachingActivity,
   GuidedStep,
 } from "../types";
@@ -118,7 +121,6 @@ export default function WorkbenchTutor({
   }, [open]);
   const send = useMutation({
     mutationFn: async (job: Job) => {
-      const path = await api<{ id: string } | null>("/learning/path");
       // Preserve IDs on a network retry. A fresh deliberate action receives a fresh ID.
       job.requestId ??= crypto.randomUUID();
       const current = activityRef.current;
@@ -141,31 +143,31 @@ export default function WorkbenchTutor({
         job.activityId = current.id;
         job.activityRevision = current.revision;
       }
-      const request: TutorRequest = {
-        context_version: TUTOR_CONTEXT_VERSION,
-        session_id: session.current,
-        problem_id: problemId,
+      const request = await buildTutorRequest({
+        sessionId: session.current,
+        problemId,
         message: job.message,
-        hint_level: job.level,
-        current_code: job.code,
-        expected_path_id: path?.id ?? null,
-        focus: job.focus,
-        guided: true,
-        request_id: job.requestId,
-        teaching_action: job.activityId ? (job.action ?? "hint") : "start",
-        ...(job.activityId
-          ? {
-              activity_id: job.activityId,
-              activity_revision: job.activityRevision,
-            }
-          : {}),
-        ...(job.selection ? { selection: job.selection } : {}),
-        ...(job.submissionId
-          ? { analysis_submission_id: job.submissionId }
-          : {}),
-        ...(job.receipt ? { self_test_receipt: job.receipt } : {}),
-      };
-      return post<TutorReply>("/chat", request);
+        hintLevel: job.level,
+        currentCode: job.code,
+        requestId: job.requestId,
+        extras: {
+          focus: job.focus,
+          guided: true,
+          teaching_action: job.activityId ? (job.action ?? "hint") : "start",
+          ...(job.activityId
+            ? {
+                activity_id: job.activityId,
+                activity_revision: job.activityRevision,
+              }
+            : {}),
+          ...(job.selection ? { selection: job.selection } : {}),
+          ...(job.submissionId
+            ? { analysis_submission_id: job.submissionId }
+            : {}),
+          ...(job.receipt ? { self_test_receipt: job.receipt } : {}),
+        },
+      });
+      return sendTutorMessage(request);
     },
     retry: false,
     onMutate: () => onBusy(true),
@@ -367,9 +369,11 @@ export default function WorkbenchTutor({
           value={level}
           onChange={(e) => setLevel(Number(e.target.value))}
         >
-          <option value="1">1 · 检查方向</option>
-          <option value="2">2 · 知识引导</option>
-          <option value="3">3 · 详细解释与可选修改方案</option>
+          {HINT_LEVELS.map((h) => (
+            <option key={h.value} value={h.value}>
+              {h.label}
+            </option>
+          ))}
         </select>
       </label>
       <div className="tutor-quick-actions">

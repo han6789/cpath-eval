@@ -21,14 +21,16 @@ from app.models import (
     Project,
     Resource,
     Submission,
+    TestCase,
     User,
 )
 from app.repositories.catalog import node_public, problem_public, project_public, validate_knowledge_ids
 from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, PathInput, RunInput
-from app.security import current_user, hash_password, issue_token, token_hash, verify_password
+from app.security import current_user, dummy_verify, hash_password, issue_token, token_hash, verify_password
 from app.services import learning
+from app.services.materials import course_ids
 from app.services.chat import chat
-from app.services.judging import enqueue, submission_public
+from app.services.judging import enqueue, public_diagnostics, submission_public
 from app.services.execution import get_judge, require_runtime, run_code, runtime_status
 from app.services.oj_timing import elapsed_ms, emit
 
@@ -63,7 +65,8 @@ def login(payload: LoginInput, request: Request, db: Session = Depends(get_db)):
     key = (request.client.host if request.client else "unknown", payload.username)
     stamp = time.monotonic()
     if len(attempts) > 10000:
-        attempts.clear()
+        # 逐键淘汰最旧记录：整体清空会让攻击者灌满字典后一键重置所有限流。
+        attempts.pop(next(iter(attempts)), None)
     queue = attempts[key]
     while queue and queue[0] < stamp - 60:
         queue.popleft()
@@ -71,7 +74,11 @@ def login(payload: LoginInput, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(429, "登录尝试过多，请一分钟后重试")
     queue.append(stamp)
     user = db.scalar(select(User).where(User.username == payload.username))
-    if not user or not verify_password(payload.password, user.password_hash):
+    if user is None:
+        # 与真实校验相同的 PBKDF2 开销，避免响应时间差异暴露用户名是否存在。
+        dummy_verify(payload.password)
+        raise HTTPException(401, "用户名或密码错误")
+    if not verify_password(payload.password, user.password_hash):
         raise HTTPException(401, "用户名或密码错误")
     queue.clear()
     return ok({"token": issue_token(db, user), "user": user_public(user)})
@@ -109,8 +116,6 @@ def change_password(payload: PasswordInput, user: User = Depends(current_user), 
 
 @router.get("/courses")
 def courses(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from app.services.course_scope import course_ids
-
     return ok([{"id": c.id, "title": c.title, "description": c.description}
                for c in db.scalars(select(Course).where(Course.id.in_(course_ids(db, user))))])
 
@@ -157,7 +162,11 @@ def projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
 def project(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.services.course_scope import require_resource
 
-    return ok(project_public(db, require_resource(db, user, "project", id)))
+    require_resource(db, user, "project", id)
+    p = require(db, Project, id)
+    if p.course_id not in course_ids(db, user):
+        raise HTTPException(404, "项目不存在或没有访问权限")
+    return ok(project_public(db, p))
 
 
 @router.post("/submissions", status_code=201)
@@ -410,12 +419,29 @@ def complete_item(id: str, user: User = Depends(current_user), db: Session = Dep
     return ok(learning.path_public(db, p))
 
 
+def public_cases_by_problem(db, submissions):
+    cases = {}
+    if submissions:
+        for problem_id, test_id in db.execute(
+            select(TestCase.problem_id, TestCase.id).where(
+                TestCase.problem_id.in_({s.problem_id for s in submissions}), TestCase.hidden.is_(False)
+            )
+        ):
+            cases.setdefault(problem_id, set()).add(test_id)
+    return cases
+
+
 @router.get("/learning/report")
 def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
     from collections import Counter
 
     rows = list(db.scalars(select(Submission).where(Submission.user_id == user.id).order_by(Submission.created_at)))
-    errors = Counter(d["error_pattern"] for s in rows for d in s.diagnostics)
+    public_cases = public_cases_by_problem(db, rows)
+    errors = Counter(
+        d["error_pattern"]
+        for s in rows
+        for d in public_diagnostics(s.diagnostics, public_cases.get(s.problem_id, set()))
+    )
     return ok(
         {
             "states": learning.states(db, user.id),
@@ -444,6 +470,7 @@ def knowledge_history(id: str, user: User = Depends(current_user), db: Session =
             .order_by(Submission.created_at.desc())
         )
     )
+    public_cases = public_cases_by_problem(db, submissions)
     works = list(
         db.scalars(
             select(ProjectWork)
@@ -464,7 +491,11 @@ def knowledge_history(id: str, user: User = Depends(current_user), db: Session =
                     "status": s.status,
                     "score": s.score,
                     "created_at": s.created_at,
-                    "diagnostics": [d for d in s.diagnostics if d["knowledge_id"] == id],
+                    "diagnostics": [
+                        d
+                        for d in public_diagnostics(s.diagnostics, public_cases.get(s.problem_id, set()))
+                        if d["knowledge_id"] == id
+                    ],
                     "mastery_counted": s.feedback.get("mastery_updated", False),
                 }
                 for s in submissions

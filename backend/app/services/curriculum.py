@@ -146,11 +146,17 @@ def source_valid(db, course_id, source, existing_ids):
             raise HTTPException(422, "人工来源请填写说明，不得冒用文档 ID")
     elif source.kind == "document":
         doc = db.get(CourseDocument, source.reference_id)
-        if not doc or doc.course_id != course_id or source.revision != doc.updated_at.isoformat():
+        if not doc or doc.course_id != course_id or source.revision not in {doc.content_hash, doc.updated_at.isoformat()}:
             raise HTTPException(409, "来源文档不存在、越界或版本已变化")
         chunks = list(db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == doc.id)))
         if not source.quote or not any(source.quote in c.content and c.locator == source.locator for c in chunks):
             raise HTTPException(422, "来源引文与实际文档位置不符")
+        if source.chunk_id is not None and not any(
+            c.id == source.chunk_id and c.locator == source.locator and source.char_start is not None
+            and source.char_end == source.char_start + len(source.quote)
+            and c.content[source.char_start:source.char_end] == source.quote for c in chunks
+        ):
+            raise HTTPException(422, "来源分块及字符位置不符")
     else:
         if not source.reference_id or source.reference_id not in existing_ids:
             raise HTTPException(422, "既有来源引用不存在或不属于课程")
@@ -158,6 +164,9 @@ def source_valid(db, course_id, source, existing_ids):
 
 def validate(db, row):
     data = Curriculum.model_validate(row.payload)
+    if data.extraction:
+        if any(n.resolution == "pending" for n in data.extraction.nodes) or any(e.resolution == "pending" for e in data.extraction.relations):
+            raise HTTPException(422, "请先核对并处理全部 AI 候选，再送审")
     nodes = {n.id: n for n in data.nodes}
     if len(nodes) != len(data.nodes) or row.course_id in nodes:
         raise HTTPException(422, "节点稳定 ID 重复或占用课程 ID")
@@ -333,7 +342,10 @@ def change(db, user, row, request, action):
     if action == "edit":
         if row.status != "draft":
             raise HTTPException(409, "仅草稿可以编辑；审核/历史版本请另建草稿")
-        row.payload = request.curriculum.model_dump()
+        incoming = request.curriculum.model_dump()
+        if row.payload.get("extraction") and incoming.get("extraction") != row.payload["extraction"]:
+            raise HTTPException(409, "抽取审阅记录不能直接改写，请使用候选处理接口")
+        row.payload = incoming
     elif action == "submit":
         if row.status != "draft":
             raise HTTPException(409, "仅草稿可以送审")
@@ -413,6 +425,10 @@ def apply_publication(db, row, data):
     for e in data.relations:
         db.add(GraphEdge(source=e.source, target=e.target, kind=e.kind, description=e.reason))
     for r in data.resources:
+        if r.kind == "document":
+            # Only a reviewed publication can change a published course's
+            # document-to-knowledge mapping. Content and visibility stay intact.
+            db.get(CourseDocument, r.target_id).knowledge_ids = r.knowledge_ids
         if r.kind == "document" or r.visibility != "student":
             continue
         obj = db.get(scope.RESOURCE_MODELS[r.kind], r.target_id)

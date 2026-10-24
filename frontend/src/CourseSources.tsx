@@ -1,19 +1,16 @@
 import { useState } from "react";
-import { token } from "./api";
+import { apiBlob, downloadBlob } from "./api";
 import { ErrorBox } from "./components";
 import type { CourseRetrieval, CourseSource } from "./types";
 
 export async function downloadMaterial(documentId: string, filename: string) {
-  const response = await fetch(`/api/v1/materials/${documentId}/source`, {
-    headers: { Authorization: `Bearer ${token()}` },
-  });
-  if (!response.ok) throw new Error("原资料已撤回或你没有访问权限。");
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(
+    await apiBlob(
+      `/materials/${documentId}/source`,
+      "原资料已撤回或你没有访问权限。",
+    ),
+    filename,
+  );
 }
 
 export default function CourseSources({

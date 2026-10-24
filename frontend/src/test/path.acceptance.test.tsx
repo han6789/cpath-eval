@@ -25,13 +25,13 @@ function item(id: string, task_type: PathItem["task_type"]): PathItem {
   };
 }
 
-function mount() {
+function mount(entry = "/path") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/path"]}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/path" element={<Path />} />
           <Route path="/practice/:id" element={<p>进入诊断编辑器路由</p>} />
@@ -85,6 +85,23 @@ it("keeps the backend array order and allows diagnosis while every card is unrea
   await userEvent.click(screen.getByRole("link", { name: "开始任务" }));
   expect(await screen.findByText("进入诊断编辑器路由")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
+});
+
+it("focuses and scrolls to a linked task after the saved path loads", async () => {
+  const original = HTMLElement.prototype.scrollIntoView;
+  const scroll = vi.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
+  try {
+    mount("/path#item-item-problem-001");
+    await screen.findByText("任务-problem-001");
+    const target = document.getElementById("item-item-problem-001");
+    expect(target).toHaveClass("path-task");
+    await waitFor(() => expect(document.activeElement).toBe(target));
+    expect(scroll).toHaveBeenCalledWith({ block: "start" });
+  } finally {
+    if (original) HTMLElement.prototype.scrollIntoView = original;
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  }
 });
 
 it("replaces order and reasons after the active path cache is invalidated", async () => {

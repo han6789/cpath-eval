@@ -1,26 +1,10 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense } from "react";
 import type { ReactNode } from "react";
-import { init, use } from "echarts/core";
-import { BarChart, LineChart, HeatmapChart } from "echarts/charts";
-import {
-  GridComponent,
-  TooltipComponent,
-  VisualMapComponent,
-} from "echarts/components";
-import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts";
 import { AlertCircle, ArrowUpRight, LoaderCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 
-use([
-  BarChart,
-  LineChart,
-  HeatmapChart,
-  GridComponent,
-  TooltipComponent,
-  VisualMapComponent,
-  CanvasRenderer,
-]);
+const ChartCanvas = lazy(() => import("./ChartCanvas"));
 
 export function Loading() {
   return (
@@ -109,24 +93,15 @@ export function Chart({
   option: EChartsOption;
   height?: number;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!ref.current) return;
-    const chart = init(ref.current);
-    chart.setOption(option);
-    const observer = new ResizeObserver(() => chart.resize());
-    observer.observe(ref.current);
-    return () => {
-      observer.disconnect();
-      chart.dispose();
-    };
-  }, [option]);
   return (
-    <div
-      ref={ref}
-      style={{ height, width: "100%" }}
-      role="img"
-      aria-label="学习数据图表"
-    />
+    <Suspense
+      fallback={
+        <div className="empty" style={{ height }} role="status">
+          <LoaderCircle className="spin" /> 图表正在加载…
+        </div>
+      }
+    >
+      <ChartCanvas option={option} height={height} />
+    </Suspense>
   );
 }

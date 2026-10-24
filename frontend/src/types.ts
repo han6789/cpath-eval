@@ -281,6 +281,22 @@ export type SelfTest = {
   message: string;
   runtime: JudgeRuntime;
 };
+// 后端规划器/路线服务输出的证据字段；索引签名兼容后端追加的其余诊断字段。
+export type PathItemEvidence = {
+  resource_gap?: boolean;
+  course_source?: CourseSource;
+  score_parts?: Record<string, number>;
+  recommendation_score?: number;
+  selection_reason?: string;
+  related_goals?: string[];
+  threshold?: number;
+  strict_prerequisites?: string[];
+  coassessed_prerequisites?: string[];
+  diagnostic_for?: string[];
+  knowledge_states?: Record<string, unknown>;
+  prerequisite_states?: Record<string, unknown>;
+  [key: string]: unknown;
+};
 export type PathItem = {
   admission?: {
     ready: boolean;
@@ -294,7 +310,7 @@ export type PathItem = {
   reason: string;
   knowledge_ids: string[];
   prerequisites: string[];
-  evidence: Record<string, unknown>;
+  evidence: PathItemEvidence;
   difficulty: number;
   completed: boolean;
   assessment?: { score: number; status: string };

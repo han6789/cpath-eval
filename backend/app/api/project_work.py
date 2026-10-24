@@ -4,12 +4,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.algorithms.assessment import update_mastery
 from app.db import get_db
-from app.models import KnowledgeState, LearningPath, PathItem, ProjectWork, User
+from app.models import KnowledgeState, LearningPath, PathItem, Project, ProjectWork, User
 from app.repositories.catalog import knowledge_ids
 from app.schemas import ProjectWorkInput, ReviewInput
 from app.security import current_user, teacher
 from app.services.learning import generate_path
 from app.services.course_scope import require_resource
+from app.services.materials import course_ids
+from app.services.route_catalog import require_project_admission
 from .routes import ok
 from .teacher import allowed_students
 
@@ -49,6 +51,7 @@ def my_work(user: User = Depends(current_user), db: Session = Depends(get_db)):
 @router.post("/projects/{id}/works", status_code=201)
 def submit_work(id: str, payload: ProjectWorkInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     p = require_resource(db, user, "project", id)
+    require_project_admission(db, user, p)
     digest = hashlib.sha256(payload.artifact.encode()).hexdigest()
     existing = db.scalar(
         select(ProjectWork).where(
@@ -57,9 +60,6 @@ def submit_work(id: str, payload: ProjectWorkInput, user: User = Depends(current
     )
     if existing:
         return ok(public(existing))
-    from app.services.route_catalog import require_task_admission
-
-    require_task_admission(db, user.id, id, ["project"])
     work = ProjectWork(
         user_id=user.id, project_id=id, artifact=payload.artifact, artifact_hash=digest, rubric_snapshot=p.rubric
     )
@@ -75,7 +75,11 @@ def review_queue(user: User = Depends(teacher), db: Session = Depends(get_db)):
             public(w)
             for w in db.scalars(
                 select(ProjectWork)
-                .where(ProjectWork.user_id.in_(allowed_students(db, user)))
+                .join(Project, Project.id == ProjectWork.project_id)
+                .where(
+                    ProjectWork.user_id.in_(allowed_students(db, user)),
+                    Project.course_id.in_(course_ids(db, user)),
+                )
                 .order_by(ProjectWork.created_at.desc())
             )
         ]
@@ -85,11 +89,15 @@ def review_queue(user: User = Depends(teacher), db: Session = Depends(get_db)):
 @router.post("/teacher/project-works/{id}/review")
 def review_work(id: str, payload: ReviewInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
     w = db.scalar(select(ProjectWork).where(ProjectWork.id == id).with_for_update())
-    if not w or w.user_id not in allowed_students(db, user):
+    p = db.get(Project, w.project_id) if w else None
+    if not w or w.user_id not in allowed_students(db, user) or not p or p.course_id not in course_ids(db, user):
         raise HTTPException(404, "项目作品不存在")
     if w.status != "pending_review":
         raise HTTPException(409, "已审核作品不可重复计分")
     require_resource(db, db.get(User, w.user_id), "project", w.project_id)
+    # A pending work from before this admission rule cannot mint new evidence
+    # after course access or a necessary prerequisite is lost.
+    require_project_admission(db, db.get(User, w.user_id), p, check_path=False)
     if set(payload.scores) != set(w.rubric_snapshot) or any(
         v < 0 or v > w.rubric_snapshot[k] for k, v in payload.scores.items()
     ):

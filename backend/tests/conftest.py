@@ -91,8 +91,10 @@ def seeded_db(tmp_path_factory):
     factory = sessionmaker(engine, expire_on_commit=False)
     with factory() as db:
         import_seed(db, demo=True, password=PASSWORD)
-    yield engine
+    # WAL 模式下提交的数据可能仍在 -wal 边车文件；dispose 关闭最后一个连接时
+    # 才会合并进主库文件。factory 只复制单个文件，必须先完成合并。
     engine.dispose()
+    yield engine
 
 
 @pytest.fixture

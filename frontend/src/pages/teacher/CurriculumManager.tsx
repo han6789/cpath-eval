@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { Badge, ErrorBox, Loading, Panel } from "../../components";
+import CandidateReview from "./CandidateReview";
 import type {
   CourseEdition,
   Curriculum,
@@ -31,9 +32,9 @@ const kinds = {
   ErrorPattern: "错误模式",
 };
 
-export default function CurriculumManager() {
+export default function CurriculumManager({ initialEditionId, initialCourseId }: { initialEditionId?: string; initialCourseId?: string }) {
   const client = useQueryClient();
-  const [selectedCourse, setSelectedCourse] = useState("");
+  const [selectedCourse, setSelectedCourse] = useState(initialCourseId || "");
   const [edition, setEdition] = useState<CourseEdition | null>(null);
   const [content, setContent] = useState<Curriculum | null>(null);
   const [reviewReason, setReviewReason] = useState("");
@@ -97,6 +98,7 @@ export default function CurriculumManager() {
       api<CourseEdition>(`/teacher/course-editions/${id}`),
     onSuccess: remember,
   });
+  useEffect(() => { if (initialEditionId) load.mutate(initialEditionId); }, [initialEditionId]);
   const action = useMutation({
     mutationFn: async (
       command: "save" | "submit" | "approve" | "reject" | "publish",
@@ -306,6 +308,7 @@ export default function CurriculumManager() {
           </>
         )}
       </Panel>
+      {edition?.curriculum.extraction && <CandidateReview key={edition.id + ":" + edition.revision} edition={edition} onResolved={remember} />}
       {content && (
         <>
           <div className="two-columns">

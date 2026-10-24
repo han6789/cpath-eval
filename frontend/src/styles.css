@@ -398,6 +398,9 @@ hr {
   inset: 0 auto 0 0;
   z-index: 20;
 }
+.mobile-account {
+  display: none;
+}
 .brand {
   display: flex;
   align-items: center;
@@ -642,73 +645,68 @@ main {
   font-size: 9px;
   color: #71916c;
 }
-.banner-graph {
-  position: relative;
-  width: 320px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #8faf8a;
+.welcome-content {
+  min-width: 0;
+  flex: 1;
 }
-.banner-graph > svg {
-  opacity: 0.5;
-  width: 150px;
-  height: 150px;
-  transform: rotate(-12deg);
+.welcome-content h2 {
+  max-width: 610px;
 }
-.banner-graph:before {
-  content: "";
-  position: absolute;
-  width: 230px;
-  height: 230px;
-  border: 1px solid #b6cdb544;
-  border-radius: 50%;
+.welcome-content > p:not(.next-task-kind) {
+  max-width: 580px;
+  line-height: 1.7;
 }
-.banner-graph:after {
-  content: "";
-  position: absolute;
-  width: 310px;
-  height: 310px;
-  border: 1px dashed #bccfb544;
-  border-radius: 50%;
-}
-.bg-node {
-  position: absolute;
-  background: #f6faf3;
-  border: 1px solid #cddfc9;
-  padding: 7px 12px;
-  border-radius: 8px;
+.next-task-kind {
   font-size: 10px;
-  z-index: 1;
-  box-shadow: 0 5px 15px #5f865509;
+  color: #5c8366;
+  margin: -7px 0 13px;
 }
-.bg-node.n1 {
-  top: 17px;
-  left: 90px;
+.next-progress {
+  align-self: center;
+  width: 236px;
+  flex-shrink: 0;
+  padding: 22px;
+  border: 1px solid #d6e6d8;
+  background: #ffffffb8;
+  border-radius: 12px;
+  color: #63826c;
+  box-shadow: 0 10px 30px #4f775c0a;
 }
-.bg-node.n2 {
-  left: 0;
-  top: 100px;
+.next-progress > span,
+.next-progress > small {
+  display: block;
+  font-size: 10px;
 }
-.bg-node.n3 {
-  right: 5px;
-  top: 70px;
+.next-progress strong {
+  display: block;
+  font-size: 27px;
+  color: #355c47;
+  margin: 8px 0 2px;
 }
-.bg-node.n4 {
-  left: 65px;
-  bottom: 24px;
+.next-progress-track {
+  height: 7px;
+  margin: 17px 0;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #e5eee5;
 }
-.bg-node.n5 {
-  right: 35px;
-  bottom: 45px;
+.next-progress-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #51a18a;
 }
-.graph-caption {
-  position: absolute;
-  bottom: 0;
-  font-size: 9px;
-  letter-spacing: 1px;
-  color: #a4b59a;
+.next-progress > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 18px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #277767;
+}
+.next-progress-track + a {
+  margin-top: 0;
 }
 .stats-grid {
   display: grid;
@@ -819,6 +817,12 @@ main {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.path-item-state {
+  display: block;
+  margin-top: 5px;
+  color: #a36d38;
+  font-size: 10px;
 }
 .path-preview > a > svg {
   flex-shrink: 0;
@@ -1324,6 +1328,11 @@ main {
   gap: 23px;
   position: relative;
   padding-bottom: 24px;
+  scroll-margin-top: 24px;
+}
+.path-task:focus {
+  outline: 2px solid #51a18a;
+  outline-offset: 4px;
 }
 .path-task:not(:last-child):before {
   content: "";
@@ -1786,9 +1795,6 @@ main {
   .welcome-banner {
     min-height: 290px;
   }
-  .banner-graph {
-    width: 420px;
-  }
   .chapter-bars {
     gap: 16px 25px;
   }
@@ -1816,13 +1822,6 @@ main {
   }
   .main-shell > footer {
     margin: 0 25px;
-  }
-  .banner-graph {
-    width: 240px;
-  }
-  .banner-graph:after {
-    width: 250px;
-    height: 250px;
   }
   .welcome-banner p {
     max-width: 330px;
@@ -1917,8 +1916,10 @@ main {
   .welcome-banner h2 {
     font-size: 23px;
   }
-  .banner-graph {
-    display: none;
+  .next-progress {
+    width: 205px;
+    padding: 17px;
+    margin-left: 15px;
   }
   .welcome-banner p {
     max-width: 470px;
@@ -2018,6 +2019,71 @@ main {
   .sidebar > .brand small {
     display: none;
   }
+  .mobile-account {
+    display: block;
+    position: absolute;
+    right: 16px;
+    top: 12px;
+  }
+  .mobile-account summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    list-style: none;
+    color: #527963;
+    border-radius: 8px;
+  }
+  .mobile-account summary::-webkit-details-marker {
+    display: none;
+  }
+  .mobile-account summary:focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: 3px;
+  }
+  .mobile-account .avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .mobile-account-menu {
+    position: absolute;
+    right: 0;
+    top: 40px;
+    width: 205px;
+    padding: 9px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 14px 35px #253e2b1f;
+  }
+  .mobile-account-menu p {
+    display: flex;
+    flex-direction: column;
+    padding: 7px 10px 11px;
+    color: #57715e;
+    font-size: 11px;
+  }
+  .mobile-account-menu p span {
+    color: #929f91;
+    font-size: 10px;
+  }
+  .mobile-account-menu a,
+  .mobile-account-menu button {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 11px 10px;
+    border-radius: 6px;
+    background: transparent;
+    color: #52715a;
+    font-size: 11px;
+    text-align: left;
+  }
+  .mobile-account-menu a:hover,
+  .mobile-account-menu button:hover {
+    background: #edf5ee;
+  }
   .sidebar nav {
     display: flex;
     gap: 5px;
@@ -2033,6 +2099,9 @@ main {
   .sidebar nav svg {
     width: 14px;
     height: 14px;
+  }
+  .path-task {
+    scroll-margin-top: 120px;
   }
   .workspace-label,
   .sidebar-bottom {
@@ -2075,12 +2144,23 @@ main {
   .welcome-banner {
     padding: 23px;
     min-height: 250px;
+    flex-direction: column;
+    gap: 18px;
   }
   .welcome-banner h2 {
     font-size: 23px;
   }
   .welcome-banner p {
     font-size: 10px;
+  }
+  .next-progress {
+    align-self: stretch;
+    width: auto;
+    margin-left: 0;
+    padding: 14px 17px;
+  }
+  .next-progress strong {
+    font-size: 22px;
   }
   .stats-grid {
     gap: 10px;
@@ -2357,4 +2437,28 @@ main {
     position: static;
     max-height: none;
   }
+}
+
+/* 渲染错误兜底：路由级 ErrorBoundary 的降级卡片 */
+.error-boundary {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 28px;
+  margin: 48px auto;
+  max-width: 560px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.error-boundary svg {
+  color: #9b4f3e;
+}
+.error-boundary h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.error-boundary p {
+  margin: 0;
+  overflow-wrap: anywhere;
 }

@@ -539,8 +539,8 @@ export default function Practice() {
                 }
               >
                 {currentResult?.progress
-                  ? `已完成 ${currentResult.progress.completed}/${currentResult.progress.total} 个测试用例。`
-                  : "正在读取评测进度。"}
+                  ? `公开样例 ${currentResult.progress.completed}/${currentResult.progress.total}，正式评测可能继续运行。`
+                  : "正在读取公开样例进度，正式评测可能继续运行。"}
                 评测使用提交时的代码，可继续编辑草稿。
                 {result.error && (
                   <button
