@@ -13,6 +13,7 @@ export default function TeachingAdvice({
   submissionId,
   question,
   helpBusy = false,
+  autoAssessments = true,
   onHelp,
 }: {
   problemId: string;
@@ -21,6 +22,7 @@ export default function TeachingAdvice({
   submissionId?: string;
   question?: string;
   helpBusy?: boolean;
+  autoAssessments?: boolean;
   onHelp: (question: string, level: number) => void;
 }) {
   const client = useQueryClient();
@@ -55,11 +57,17 @@ export default function TeachingAdvice({
   });
   // Only a completed formal-assessment event (not each poll or keystroke) triggers inference.
   useEffect(() => {
-    if (open && submissionId && triggered.current !== submissionId) {
+    if (
+      open &&
+      autoAssessments &&
+      !helpBusy &&
+      submissionId &&
+      triggered.current !== submissionId
+    ) {
       triggered.current = submissionId;
       request.mutate(submissionId);
     }
-  }, [open, submissionId]);
+  }, [open, submissionId, autoAssessments, helpBusy]);
   const query = useQuery({
     queryKey: ["teaching-decision", id],
     queryFn: () => api<TeachingDecision>(`/teaching/decisions/${id}`),

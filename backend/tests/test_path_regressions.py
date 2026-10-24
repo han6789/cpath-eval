@@ -10,6 +10,8 @@ from app.algorithms.planner import build_plan
 from app.algorithms.planning_policy import PlanningPolicy, knowledge_status
 from app.db import Base, make_engine
 from app.models import (
+    Classroom,
+    Enrollment,
     Course,
     GraphEdge,
     GraphNode,
@@ -43,6 +45,10 @@ def factory(tmp_path):
         db.add(Course(id="course-c", title="隔离路径测试课程", description="测试专用"))
         for id in ("student", "student2"):
             db.add(User(id=id, username=id, display_name=id, role="student", password_hash=hash_password(PASSWORD)))
+        db.flush()
+        db.add(Classroom(id="class-path", title="test_mock path class", teacher_id="student2", course_id="course-c"))
+        db.flush()
+        db.add_all([Enrollment(user_id=id, class_id="class-path") for id in ("student", "student2")])
         db.add_all(
             [
                 GraphNode(id=k, kind="KnowledgePoint", name=n, description="测试专用知识", chapter="测试")

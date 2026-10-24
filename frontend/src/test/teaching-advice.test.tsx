@@ -40,7 +40,12 @@ beforeEach(() => {
     );
   vi.mocked(post).mockReset().mockResolvedValue({ id: "decision" });
 });
-function mount(submissionId?: string, open = true, question?: string) {
+function mount(
+  submissionId?: string,
+  open = true,
+  question?: string,
+  autoAssessments = true,
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -55,6 +60,7 @@ function mount(submissionId?: string, open = true, question?: string) {
           open={visible}
           submissionId={submissionId}
           question={question}
+          autoAssessments={autoAssessments}
           onHelp={help}
         />
       </MemoryRouter>
@@ -68,6 +74,14 @@ function mount(submissionId?: string, open = true, question?: string) {
       result.rerender(view(code, visible)),
   };
 }
+it("avoids a second automatic model request during a guided activity but keeps manual advice", async () => {
+  mount("formal-submission", true, undefined, false);
+  expect(post).not.toHaveBeenCalled();
+  await userEvent.click(
+    screen.getByRole("button", { name: "获取当前教学建议" }),
+  );
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+});
 it("only explicit request calls model; shows advice and forwards chosen help level to existing chat", async () => {
   const ui = mount();
   expect(post).not.toHaveBeenCalled();

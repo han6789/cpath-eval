@@ -1,4 +1,5 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session, sessionmaker
 from app.db import get_db
 from app.models import TeachingDecision, User
@@ -7,12 +8,56 @@ from app.services.teaching_contract import DecisionRequest
 from app.services import teaching
 from app.services import goal_routes
 from app.services.route_contract import RouteRequest, ConfirmRoute
-from app.models import LearningPath, RouteProposal, RouteAdjustment
+from app.models import LearningPath, RouteProposal, RouteAdjustment, TeachingActivity, Problem
 from app.services import route_adjustments
 from sqlalchemy import select
 from .routes import ok
 
 router = APIRouter(prefix="/api/v1/teaching")
+
+
+@router.get("/activities")
+def latest_activity(
+    problem_id: str = Query(max_length=80), user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    from app.services import guided
+    from app.services.materials import course_ids
+
+    problem = db.get(Problem, problem_id)
+    if not problem or problem.course_id not in course_ids(db, user):
+        raise HTTPException(404, "题目不存在或无访问权限")
+    row = db.scalar(
+        select(TeachingActivity)
+        .where(
+            TeachingActivity.user_id == user.id,
+            TeachingActivity.problem_id == problem_id,
+        )
+        .order_by(TeachingActivity.created_at.desc(), TeachingActivity.id)
+        .limit(1)
+    )
+    return ok(guided.public(db, user, row) if row else None)
+
+
+@router.get("/activities/{id}")
+def read_activity(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.services import guided
+
+    return ok(guided.public(db, user, guided.own(db, user, id)))
+
+
+class TransferRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    problem_id: str = Field(min_length=1, max_length=80)
+    revision: int = Field(ge=0)
+
+
+@router.post("/activities/{id}/transfer")
+def begin_transfer(
+    id: str, payload: TransferRequest, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    from app.services import guided
+
+    return ok(guided.begin_transfer(db, user, guided.own(db, user, id), payload.problem_id, payload.revision))
 
 
 def own_adjustment(db, user, id):

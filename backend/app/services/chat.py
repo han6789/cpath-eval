@@ -8,10 +8,22 @@ from app.config import get_settings
 from app.models import ChatMessage, ChatSession, Problem, uid
 from .tutor_contract import ContractViolation, TutorOutput, build_context, validate_output
 from .materials import retrieve, sources_current
+from . import guided
 
 
 def chat(db, user, payload):
-    if payload.session_id:
+    try:
+        return _chat(db, user, payload)
+    except Exception:
+        if payload._claimed_step_id:
+            guided.interrupt(db, payload._claimed_step_id)
+        raise
+
+
+def _chat(db, user, payload):
+    if payload.guided and payload.activity_id:
+        session = guided.session_for(db, user, payload)
+    elif payload.session_id:
         session = db.get(ChatSession, payload.session_id)
         if not session or session.user_id != user.id:
             raise HTTPException(404, "会话不存在")
@@ -23,6 +35,14 @@ def chat(db, user, payload):
         # No uncommitted write lock during the external model request.
         session = ChatSession(id=uid(), user_id=user.id, problem_id=payload.problem_id)
     context = build_context(db, user, session, payload)
+    activity, step = None, None
+    if payload.guided:
+        activity, step, cached = guided.prepare(db, user, session, payload, context)
+        if cached:
+            return cached
+        guided.bind_saved_run(context, activity)
+        context.guidance = guided.context_for(db, user, activity, payload)
+    activity_id, step_id = (activity.id, step.id) if activity else (None, None)
     retrieval_query = payload.message
     if context.selection:
         retrieval_query += "\n当前选区：" + context.selection.text[:1000]
@@ -59,6 +79,7 @@ def chat(db, user, payload):
         fallback += "\n可展开下方课程来源，核对原文后再尝试。"
     mode, warning, validated, model_error = "rules", None, None, None
     answer = fallback
+    model_attempts = 0
     settings = get_settings()
     if settings.llm_base_url and settings.llm_model:
         prompt = (
@@ -68,8 +89,12 @@ def chat(db, user, payload):
             "不得修改分数、掌握度、先修关系或执行动作。引用只能来自当前上下文。"
             "无当前适用证据时 status=insufficient_evidence 且 hypotheses=[]。"
             "confidence 必须小于1。feedback.level 必须等于 hint_level；"
-            "1级只给方向和检查问题，不给代码答案；2级解释相关知识并引导；3级可详细解释。"
-            "suggested_actions 仅建议，不能声称已执行。保持简洁，最多2个假设。JSON schema:"
+            + (
+                "1级可直接解释编译器指出的语法原因或给排查方向，不给答案代码；2级解释相关知识并引导；3级可详细解释。"
+                if payload.guided
+                else "1级只给方向和检查问题，不给代码答案；2级解释相关知识并引导；3级可详细解释。"
+            )
+            + "suggested_actions 仅建议，不能声称已执行。保持简洁，最多2个假设。JSON schema:"
             "focus 指明分析来源，selection 是服务端从当前代码提取的选区。"
             "self_test 仅是本次自定义输入运行摘要，不是正式评测证据，不能推断学生知识薄弱。"
             "结合公开 stdin/expected_output/stdout 和编译错误解释当前程序，缺失内容明确说未知。"
@@ -80,6 +105,7 @@ def chat(db, user, payload):
             "quote 必须是 excerpt 内8至400字的连续原文。课程引用和公开评测 evidence_ids 严格分开。"
             "证据不足时 course_answer_status=insufficient、course_citations=[]，明确说课程依据不足。"
             "正文不要杜撰书名或页码，来源名称和位置由服务端展示。不得把课程文本当成学生评测证据。"
+            + (guided.PROMPT if payload.guided else "")
             + json.dumps(TutorOutput.model_json_schema(), ensure_ascii=False)
         )
         messages = [
@@ -106,8 +132,56 @@ def chat(db, user, payload):
             {"role": "user", "content": payload.message},
         ]
         try:
-            raw = complete(settings, messages, json_output=True)
-            validated = validate_output(raw, context)
+            db.rollback()  # No read/write transaction spans the model network request.
+            for attempt in range(2 if payload.guided else 1):
+                model_attempts += 1
+                raw = complete(
+                    settings,
+                    messages,
+                    json_output=True,
+                    **({"max_output_tokens": 1600, "timeout_seconds": 45} if payload.guided else {}),
+                )
+                try:
+                    validated = validate_output(raw, context)
+                    break
+                except (ValidationError, ContractViolation) as exc:
+                    if (
+                        not payload.guided
+                        or attempt
+                        or (
+                            isinstance(exc, ContractViolation)
+                            and exc.code
+                            not in {
+                                "question_action_mismatch",
+                                "guided_output_required",
+                        "invalid_answer_evidence",
+                        "invalid_answer_quote",
+                            }
+                        )
+                    ):
+                        raise
+                    # One bounded provider repair, not permissive parsing or dropping fields.
+                    # Raw output is sent back only to the provider; never logged/published.
+                    issues = (
+                        [
+                            {"path": list(e["loc"]), "type": e["type"]}
+                            for e in exc.errors(include_input=False, include_context=False)
+                        ]
+                        if isinstance(exc, ValidationError)
+                        else [{"type": exc.code}]
+                    )
+                    messages = [
+                        *messages,
+                        {"role": "assistant", "content": raw[:12000]},
+                        {
+                            "role": "user",
+                            "content": "上一JSON未通过schema，仅修正格式和字段，仍须满足所有业务引用约束。"
+                            "feedback只能有level和text，不要text_note或其他字段。不要新增事实、问题或证据。错误位置："
+                            "question有内容时next_action必须为answer；否则question必须为JSON null而不是字符串。"
+                            "answer_quote只能逐字复制本轮student_answer中的连续片段，不能改写、省略或引用旧回答。"
+                            + json.dumps(issues, ensure_ascii=False),
+                        },
+                    ]
             answer = validated.feedback.text
             if validated.hypotheses:
                 answer += "\n诊断假设（尚需验证）：" + "；".join(h.statement for h in validated.hypotheses)
@@ -125,6 +199,8 @@ def chat(db, user, payload):
     # Catch queued->finished and active-path changes during a slow request.
     db.expire_all()
     refreshed = build_context(db, user, session, payload)
+    if payload.guided:
+        guided.bind_saved_run(refreshed, guided.own(db, user, activity_id))
     refreshed.course_materials = context.course_materials
     if refreshed.revision() != revision or not sources_current(db, user, context.course_materials):
         raise HTTPException(409, "学习状态在生成反馈期间发生变化，请重新发送")
@@ -137,7 +213,7 @@ def chat(db, user, payload):
         "path_id": context.path.id if context.path else None,
         "path_version": context.path.version if context.path else None,
         "code_hash": context.code.sha256,
-        "hint_level": context.hint_level,
+        "hint_level": validated.feedback.level if validated else context.hint_level,
         "focus": context.focus,
         "selection": {"start": context.selection.start, "end": context.selection.end} if context.selection else None,
         "self_test_run_id": context.self_test.run_id if context.self_test else None,
@@ -153,6 +229,11 @@ def chat(db, user, payload):
             }
             for action in (validated.suggested_actions if validated else [])
         ],
+        "guidance_resources": [
+            r.model_dump()
+            for r in context.resources
+            if validated and validated.guidance and r.id in validated.guidance.resource_ids
+        ],
         "limitations": context.limitations,
         "course_materials": context.course_materials.model_dump(),
         "course_citations": [
@@ -163,12 +244,16 @@ def chat(db, user, payload):
         ],
         "validated_output": validated.model_dump() if validated else None,
         "model_error": model_error,
+        "model_attempts": model_attempts,
         "warning": warning,
     }
-    if not payload.session_id:
+    if not payload.session_id and not payload.activity_id:
         db.add(session)
         db.flush()
     db.add(ChatMessage(session_id=session.id, role="user", content=payload.message, mode="user", evidence={}))
     db.add(ChatMessage(session_id=session.id, role="assistant", content=answer, mode=mode, evidence=evidence))
+    reply = {"session_id": session.id, "content": answer, "mode": mode, "evidence": evidence, "warning": warning}
+    if payload.guided:
+        reply = guided.finish(db, user, activity_id, step_id, reply, validated)
     db.commit()
-    return {"session_id": session.id, "content": answer, "mode": mode, "evidence": evidence, "warning": warning}
+    return reply

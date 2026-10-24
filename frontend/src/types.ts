@@ -19,6 +19,11 @@ export type TutorRequest = {
   analysis_submission_id?: string;
   self_test_receipt?: string;
   selection?: { start: number; end: number };
+  guided?: boolean;
+  activity_id?: string;
+  activity_revision?: number;
+  request_id?: string;
+  teaching_action?: "start" | "answer" | "hint" | "explain";
 };
 export type TutorFeedback = {
   version: "tutor-feedback.v1";
@@ -42,6 +47,60 @@ export type TutorFeedback = {
     proposed_code: string;
     explanation: string;
   } | null;
+  guidance?: GuidedStep | null;
+};
+export type GuidedStep = {
+  strategy:
+    | "direct_explanation"
+    | "guided_question"
+    | "graded_hint"
+    | "targeted_review"
+    | "understanding_check";
+  strategy_reason: string;
+  understanding: "not_checked" | "uncertain" | "partial" | "understood";
+  check_reason: string;
+  question: string | null;
+  next_action: string;
+  resource_ids: string[];
+};
+export type TeachingActivity = {
+  version: "guided-activity.v1";
+  id: string;
+  session_id: string;
+  problem_id: string;
+  code_hash: string;
+  revision: number;
+  status: "active" | "resolved";
+  state: {
+    understanding: GuidedStep["understanding"];
+    question: string | null;
+    strategy?: GuidedStep["strategy"];
+    check_reason?: string;
+    max_hint_level: number;
+    assessment_followups: {
+      submission_id: string;
+      code_hash?: string;
+      status: string;
+      assisted: boolean;
+      role: string;
+    }[];
+    independent_transfer: { status: string; problem_id?: string };
+  };
+  transfer_options: {
+    problem_id: string;
+    title: string;
+    ready: boolean;
+    message: string;
+  }[];
+  resource_gaps: string[];
+  steps: {
+    revision: number;
+    status: string;
+    message: string;
+    content: string | null;
+    guidance: GuidedStep | null;
+  }[];
+  note: string;
 };
 export type TutorReply = {
   session_id: string;
@@ -72,6 +131,14 @@ export type TutorReply = {
       target_id: string;
       title: string;
       knowledge_id: string | null;
+    }[];
+    activity?: TeachingActivity;
+    guidance_resources?: {
+      id: string;
+      title: string;
+      knowledge_id: string;
+      excerpt: string;
+      is_demo?: boolean;
     }[];
   };
   warning: string | null;

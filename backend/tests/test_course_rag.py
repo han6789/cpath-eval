@@ -5,7 +5,7 @@ from io import BytesIO
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.adapters.embedding import EmbeddingUnavailable, embed
 from app.config import Settings
@@ -30,6 +30,9 @@ factory = chain_factory
 @pytest.fixture
 def rag(client, headers, factory, monkeypatch):
     with factory() as db:
+        # This access-control scenario needs a non-member. The shared path fixture
+        # now enrolls both students, so establish the intended precondition here.
+        db.execute(delete(Enrollment).where(Enrollment.user_id == "student2"))
         db.add(
             User(
                 id="teacher",
@@ -182,10 +185,8 @@ def test_upload_index_publish_retrieve_persistence_and_access(client, headers, f
     other = headers("student2")  # No enrollment in this class.
     assert client.get(f"/api/v1/materials/{doc['id']}/source", headers=other).status_code == 404
     assert upload(client, other).status_code == 403
-    foreign = client.post("/api/v1/chat", headers=other, json={"problem_id": "problem-001", "message": "变量"}).json()[
-        "data"
-    ]
-    assert foreign["evidence"]["course_materials"]["sources"] == []
+    foreign = client.post("/api/v1/chat", headers=other, json={"problem_id": "problem-001", "message": "变量"})
+    assert foreign.status_code == 404  # Reject the inaccessible task itself, before model/context assembly.
     assert client.get(f"/api/v1/chat/sessions/{data['session_id']}", headers=student).json()["data"][-1]["evidence"][
         "course_materials"
     ]["sources"] == [source]

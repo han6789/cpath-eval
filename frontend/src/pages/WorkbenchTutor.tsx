@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { DiffEditor } from "@monaco-editor/react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Bot, Send, X } from "lucide-react";
-import { api, post } from "../api";
+import { api, post, statusLabel } from "../api";
 import { Badge, ErrorBox } from "../components";
 import CourseSources from "../CourseSources";
 import TeachingAdvice from "./TeachingAdvice";
 import { TUTOR_CONTEXT_VERSION } from "../types";
-import type { TutorReply, TutorRequest } from "../types";
+import type {
+  TutorReply,
+  TutorRequest,
+  TeachingActivity,
+  GuidedStep,
+} from "../types";
 
 export type TutorAnalysis = {
   sequence: number;
@@ -18,6 +23,10 @@ export type TutorAnalysis = {
   receipt?: string;
 };
 type Job = {
+  action?: "start" | "answer" | "hint" | "explain";
+  requestId?: string;
+  activityId?: string;
+  activityRevision?: number;
   code: string;
   message: string;
   level: number;
@@ -56,6 +65,53 @@ export default function WorkbenchTutor({
   const session = useRef<string | null>(null);
   const processed = useRef<number | null>(null);
   const panel = useRef<HTMLElement>(null);
+  const navigate = useNavigate();
+  const [activity, setActivity] = useState<TeachingActivity | null>(null);
+  const activityRef = useRef<TeachingActivity | null>(null);
+  const activityDraft = useRef<string | null>(null);
+  const [codeHash, setCodeHash] = useState("");
+  const restore = useQuery({
+    queryKey: ["guided-activity", problemId, completedSubmissionId],
+    queryFn: () =>
+      api<TeachingActivity | null>(
+        `/teaching/activities?problem_id=${encodeURIComponent(problemId)}`,
+      ),
+    enabled: open,
+    retry: false,
+  });
+  const remember = (value: TeachingActivity) => {
+    if (value?.version !== "guided-activity.v1") return;
+    activityRef.current = value;
+    setActivity(value);
+    session.current = value.session_id;
+  };
+  useEffect(() => {
+    const value = restore.data;
+    if (
+      value?.version === "guided-activity.v1" &&
+      (!activityRef.current ||
+        (activityRef.current.id === value.id &&
+          activityRef.current.revision <= value.revision))
+    )
+      remember(value);
+  }, [restore.data]);
+  useEffect(() => {
+    let active = true;
+    if (crypto.subtle)
+      void crypto.subtle
+        .digest("SHA-256", new TextEncoder().encode(code))
+        .then((bytes) => {
+          if (active)
+            setCodeHash(
+              Array.from(new Uint8Array(bytes), (b) =>
+                b.toString(16).padStart(2, "0"),
+              ).join(""),
+            );
+        });
+    return () => {
+      active = false;
+    };
+  }, [code]);
   useEffect(() => {
     if (open && window.matchMedia?.("(max-width: 1100px)").matches)
       panel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -63,6 +119,28 @@ export default function WorkbenchTutor({
   const send = useMutation({
     mutationFn: async (job: Job) => {
       const path = await api<{ id: string } | null>("/learning/path");
+      // Preserve IDs on a network retry. A fresh deliberate action receives a fresh ID.
+      job.requestId ??= crypto.randomUUID();
+      const current = activityRef.current;
+      const hash = crypto.subtle
+        ? Array.from(
+            new Uint8Array(
+              await crypto.subtle.digest(
+                "SHA-256",
+                new TextEncoder().encode(job.code),
+              ),
+            ),
+            (b) => b.toString(16).padStart(2, "0"),
+          ).join("")
+        : null;
+      if (
+        !job.activityId &&
+        current &&
+        (hash === current.code_hash || job.code === activityDraft.current)
+      ) {
+        job.activityId = current.id;
+        job.activityRevision = current.revision;
+      }
       const request: TutorRequest = {
         context_version: TUTOR_CONTEXT_VERSION,
         session_id: session.current,
@@ -72,6 +150,15 @@ export default function WorkbenchTutor({
         current_code: job.code,
         expected_path_id: path?.id ?? null,
         focus: job.focus,
+        guided: true,
+        request_id: job.requestId,
+        teaching_action: job.activityId ? (job.action ?? "hint") : "start",
+        ...(job.activityId
+          ? {
+              activity_id: job.activityId,
+              activity_revision: job.activityRevision,
+            }
+          : {}),
         ...(job.selection ? { selection: job.selection } : {}),
         ...(job.submissionId
           ? { analysis_submission_id: job.submissionId }
@@ -84,10 +171,26 @@ export default function WorkbenchTutor({
     onMutate: () => onBusy(true),
     onSuccess: (reply, job) => {
       session.current = reply.session_id;
+      if (reply.evidence?.activity) {
+        activityDraft.current = job.code;
+        remember(reply.evidence.activity);
+      }
       setTurns((previous) => [...previous, { job, reply }]);
       setMessage("");
     },
     onSettled: () => onBusy(false),
+  });
+  const transfer = useMutation({
+    mutationFn: (problem_id: string) =>
+      post<TeachingActivity>(`/teaching/activities/${activity!.id}/transfer`, {
+        problem_id,
+        revision: activity!.revision,
+      }),
+    retry: false,
+    onSuccess: (value) => {
+      remember(value);
+      navigate(`/practice/${value.state.independent_transfer.problem_id}`);
+    },
   });
   useEffect(() => {
     if (!analysis || processed.current === analysis.sequence) return;
@@ -101,12 +204,22 @@ export default function WorkbenchTutor({
           : "请分析这次正式提交的公开评测反馈和对应代码，解释可能的问题及下一步检查方向。",
     });
   }, [analysis]); // Only an explicit analysis button creates a new sequence.
-  const draft = (text: string, selected = false) =>
+  const matches =
+    !!activity &&
+    (activity.code_hash === codeHash || activityDraft.current === code);
+  const draft = (
+    text: string,
+    selected = false,
+    action?: Job["action"],
+    hint = level,
+  ) =>
     send.mutate({
       code,
       message: text,
-      level,
+      level: hint,
       focus: "draft",
+      action:
+        action ?? (matches && activity?.state.question ? "answer" : "hint"),
       ...(selected && selection ? { selection } : {}),
     });
   return (
@@ -132,6 +245,106 @@ export default function WorkbenchTutor({
       <p className="fine">
         理解当前题目、草稿与公开评测。自测仅辅助调试，建议不会改变分数或学习路径。
       </p>
+      {activity && (
+        <section className="tutor-turn" aria-label="持续引导式教学活动">
+          <strong>引导式调试 · 第 {activity.revision} 步</strong>
+          <div className="tags">
+            <Badge>
+              {activity.status === "resolved"
+                ? "当前题理解检查与评测已完成"
+                : "教学活动进行中"}
+            </Badge>
+            <Badge>
+              理解：
+              {
+                {
+                  not_checked: "尚未检查",
+                  uncertain: "证据不足",
+                  partial: "部分理解",
+                  understood: "形成性检查通过",
+                }[activity.state.understanding]
+              }
+            </Badge>
+          </div>
+          {activity.state.check_reason && <p>{activity.state.check_reason}</p>}
+          {!matches && (
+            <p className="notice">
+              {activity.status === "resolved" &&
+              activity.state.assessment_followups.some(
+                (a) => a.code_hash === codeHash,
+              )
+                ? "本活动从原错误代码开始，现已关联当前版本的后续正式评测；原代码记录保留。"
+                : "此活动对应旧代码版本。新代码可启动关联活动，旧记录会保留。"}
+            </p>
+          )}
+          {activity.state.question && activity.status !== "resolved" && (
+            <p className="notice">待回答：{activity.state.question}</p>
+          )}
+          <p className="fine">
+            已记录最高提示等级 {activity.state.max_hint_level}
+            。当前题通过不代表独立迁移；理解检查不计入成绩或掌握度。
+          </p>
+          {activity.state.assessment_followups.map((a) => (
+            <p className="fine" key={a.submission_id}>
+              后续{a.role === "transfer" ? "迁移" : "正式"}评测：
+              {statusLabel?.[a.status] ?? a.status} ·{" "}
+              {a.assisted ? "已记录帮助" : "未记录站内帮助"}
+            </p>
+          ))}
+          <p>
+            独立迁移：
+            {{
+              not_checked: "尚未检查",
+              pending: "已登记，等待另一道题的正式评测",
+              passed: "另一题有效通过且未记录帮助",
+              not_passed: "另一题尚未通过",
+              assisted: "已获得帮助，不能记为独立完成",
+            }[activity.state.independent_transfer.status] ?? "尚未检查"}
+          </p>
+          {activity.status === "resolved" &&
+            ["not_checked", "not_passed", "assisted"].includes(
+              activity.state.independent_transfer.status,
+            ) &&
+            activity.transfer_options.map((o) => (
+              <div key={o.problem_id}>
+                <button
+                  className="text-link"
+                  disabled={!o.ready || transfer.isPending || send.isPending}
+                  onClick={() => transfer.mutate(o.problem_id)}
+                >
+                  独立迁移检查：{o.title}
+                </button>
+                {!o.ready && <p className="fine">{o.message}</p>}
+              </div>
+            ))}
+          {activity.resource_gaps.map((g, i) => (
+            <p className="fine" key={i}>
+              {g}
+            </p>
+          ))}
+          {!turns.length &&
+            activity.steps
+              .filter((s) => s.content)
+              .slice(-3)
+              .map((s) => (
+                <details key={s.revision}>
+                  <summary>
+                    恢复的第 {s.revision} 步：{s.message}
+                  </summary>
+                  <p className="tutor-answer">{s.content}</p>
+                </details>
+              ))}
+          <button
+            className="text-link"
+            disabled={send.isPending}
+            onClick={() => void restore.refetch()}
+          >
+            刷新教学活动状态
+          </button>
+          {transfer.error && <ErrorBox error={transfer.error} />}
+        </section>
+      )}
+      {restore.error && <ErrorBox error={restore.error} />}
       <TeachingAdvice
         problemId={problemId}
         code={code}
@@ -139,6 +352,9 @@ export default function WorkbenchTutor({
         submissionId={completedSubmissionId}
         question={message.trim() || undefined}
         helpBusy={send.isPending}
+        autoAssessments={
+          (!analysis && !activity) || activity?.status === "resolved"
+        }
         onHelp={(text, hint) => {
           setLevel(hint);
           send.mutate({ code, message: text, level: hint, focus: "draft" });
@@ -173,6 +389,39 @@ export default function WorkbenchTutor({
         >
           检查当前代码
         </button>
+        <button
+          className="secondary"
+          disabled={send.isPending}
+          onClick={() => {
+            setLevel(3);
+            draft(
+              "请直接解释当前代码的相关问题，不必强制追问；请说明修改思路。",
+              false,
+              "explain",
+              3,
+            );
+          }}
+        >
+          直接解释
+        </button>
+        {matches && activity?.status !== "resolved" && (
+          <button
+            className="secondary"
+            disabled={send.isPending}
+            onClick={() => {
+              const next = Math.min(3, level + 1);
+              setLevel(next);
+              draft(
+                "我还没理解上一条提示，请换一种讲法，用最小反例或变量跟踪帮助我。",
+                false,
+                "hint",
+                next,
+              );
+            }}
+          >
+            没理解，换种讲法
+          </button>
+        )}
       </div>
       <div className="tutor-turns" aria-live="polite">
         {!turns.length && (
@@ -204,6 +453,26 @@ export default function WorkbenchTutor({
                 </p>
               )}
               <p className="tutor-answer">{reply.content}</p>
+              {reply.evidence?.validated_output?.guidance && (
+                <GuidanceNote
+                  guidance={reply.evidence.validated_output.guidance}
+                />
+              )}
+              {reply.evidence?.guidance_resources?.map((resource) => (
+                <details key={resource.id}>
+                  <summary>
+                    {resource.is_demo ? "演示知识卡" : "知识卡"}：
+                    {resource.title}
+                  </summary>
+                  <p className="tutor-answer">{resource.excerpt}</p>
+                  <Link
+                    className="text-link"
+                    to={`/graph?center=${encodeURIComponent(resource.knowledge_id)}`}
+                  >
+                    查看知识与资源
+                  </Link>
+                </details>
+              ))}
               {reply.warning && <p className="notice">{reply.warning}</p>}
               <CourseSources
                 retrieval={reply.evidence?.course_materials}
@@ -287,7 +556,13 @@ export default function WorkbenchTutor({
           aria-label="OJ 学伴消息"
           value={message}
           maxLength={4000}
-          placeholder={selection ? "将同时附上当前选区…" : "针对当前代码提问…"}
+          placeholder={
+            matches && activity?.state.question
+              ? "回答上方理解检查，也可以说明哪里还不明白…"
+              : selection
+                ? "将同时附上当前选区…"
+                : "针对当前代码提问…"
+          }
           onChange={(e) => setMessage(e.target.value)}
         />
         <button
@@ -295,12 +570,31 @@ export default function WorkbenchTutor({
           disabled={!message.trim() || send.isPending}
         >
           <Send size={16} />
-          发送给学伴
+          {matches && activity?.state.question ? "提交理解回答" : "发送给学伴"}
         </button>
       </form>
       <p className="fine">
         主动请求时，将当前代码与筛选后的学习上下文发送给已配置的模型服务。
       </p>
     </aside>
+  );
+}
+
+function GuidanceNote({ guidance }: { guidance: GuidedStep }) {
+  const labels = {
+    direct_explanation: "直接解释",
+    guided_question: "引导提问",
+    graded_hint: "分级提示",
+    targeted_review: "针对性补学",
+    understanding_check: "理解检查",
+  };
+  return (
+    <div className="fine">
+      <Badge>{labels[guidance.strategy]}</Badge>
+      <p>{guidance.strategy_reason}</p>
+      {guidance.resource_ids.map((id) => (
+        <span key={id}>已验证知识卡：{id} </span>
+      ))}
+    </div>
   );
 }

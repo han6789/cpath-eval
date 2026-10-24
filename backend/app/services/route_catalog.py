@@ -25,7 +25,7 @@ from app.models import (
 from app.repositories.catalog import knowledge_ids
 from .learning import states
 from .materials import course_ids
-from .teaching_context import assessment_history, fingerprint
+from .teaching_context import activity_summaries, assessment_history, fingerprint
 
 
 def admitted_knowledge(db, user_id):
@@ -285,6 +285,7 @@ def snapshot(db, user, request):
         learner=learner,
         admitted_knowledge_ids=sorted(admitted_knowledge(db, user.id)),
         recent_assessments=assessment_history(db, user.id, courses, ids),
+        teaching_activities=activity_summaries(db, user.id, ids),
         candidates=candidates,
         material_availability=docs,
     )
@@ -319,6 +320,7 @@ def focus_context(base, match, request):
         learner=[s for s in base["learner"] if s["knowledge_id"] in related],
         admitted_knowledge_ids=[k for k in base["admitted_knowledge_ids"] if k in related],
         recent_assessments=[s for s in base["recent_assessments"] if set(s["knowledge_ids"]) & related],
+        teaching_activities=[s for s in base["teaching_activities"] if set(s["knowledge_ids"]) & related],
         candidates=candidates,
         verified_resource_gaps=gaps,
         material_availability=base["material_availability"],

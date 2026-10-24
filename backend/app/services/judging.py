@@ -36,6 +36,9 @@ def enqueue(db, user, problem, code):
         code_hash=hashlib.sha256(code.encode()).hexdigest(),
         status="queued",
     )
+    from .guided import assistance
+
+    s.feedback = {"assistance": assistance(db, user.id, problem.id)}
     db.add(s)
     started = time.perf_counter()
     db.commit()
@@ -138,6 +141,7 @@ def process_one(session_factory, judge) -> bool:
             s.diagnostics = diagnose(evidence, tags)
             changed = apply_evidence(db, s, tags)
             s.feedback = {
+                "assistance": (s.feedback or {}).get("assistance", {}),
                 "runtime": runtime,
                 "mode": "rules",
                 "message": rule_feedback(s.status, s.pass_ratio, s.diagnostics),
@@ -174,6 +178,9 @@ def process_one(session_factory, judge) -> bool:
                     },
                 )
             if changed:
+                from .guided import observe_assessment
+
+                observe_assessment(db, s)
                 # Durable outbox only; the independent worker lane performs the
                 # model request after this grading/evidence transaction commits.
                 from .route_adjustments import enqueue_evidence

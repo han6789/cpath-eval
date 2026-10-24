@@ -108,6 +108,7 @@ class LearningResource(Contract):
     title: str
     excerpt: str
     source_type: str
+    is_demo: bool = True
 
 
 class Turn(Contract):
@@ -152,10 +153,11 @@ class TutorContext(Contract):
     focus: Literal["draft", "submission", "self_test"] = "draft"
     selection: SelectedCode | None = None
     self_test: SelfTestContext | None = None
+    guidance: dict | None = None
 
     def revision(self):
         # Dialogue is not a learner-state revision; never cache state across turns.
-        data = self.model_dump(exclude={"history"})
+        data = self.model_dump(exclude={"history", "guidance"})
         return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -197,6 +199,22 @@ class CodeEdit(Contract):
     explanation: str = Field(min_length=1, max_length=500)
 
 
+class GuidedOutput(Contract):
+    version: Literal["guided-step.v1"]
+    strategy: Literal["direct_explanation", "guided_question", "graded_hint", "targeted_review", "understanding_check"]
+    strategy_reason: str = Field(min_length=1, max_length=400)
+    error_kind: Literal["compile", "logic", "runtime", "concept", "unknown"]
+    evidence_ids: list[str] = Field(max_length=8)
+    knowledge_ids: list[str] = Field(min_length=1, max_length=8)
+    understanding: Literal["not_checked", "uncertain", "partial", "understood"]
+    check_reason: str = Field(min_length=1, max_length=500)
+    answer_quote: str | None = Field(default=None, min_length=1, max_length=500)
+    question: str | None = Field(default=None, min_length=4, max_length=600)
+    next_action: Literal["answer", "revise_code", "continue", "review", "transfer"]
+    resource_ids: list[str] = Field(max_length=3)
+    transfer_problem_id: str | None = None
+
+
 class TutorOutput(Contract):
     version: Literal["tutor-feedback.v1"]
     status: Literal["hypotheses", "insufficient_evidence"]
@@ -206,6 +224,7 @@ class TutorOutput(Contract):
     course_answer_status: Literal["used", "insufficient", "not_requested"] = "not_requested"
     course_citations: list[CourseCitation] = Field(default_factory=list, max_length=5)
     code_edit: CodeEdit | None = None
+    guidance: GuidedOutput | None = None
 
     @model_validator(mode="after")
     def coherent_status(self):
@@ -221,6 +240,11 @@ def build_context(db, user, session, payload) -> TutorContext:
     problem = db.get(Problem, session.problem_id) if session.problem_id else None
     if session.problem_id and not problem:
         raise HTTPException(404, "当前会话题目已不可用")
+    if problem:
+        from .materials import course_ids
+
+        if problem.course_id not in course_ids(db, user):
+            raise HTTPException(404, "当前课程题目不可用或无访问权限")
     if payload.current_code is not None and not problem:
         raise HTTPException(422, "代码上下文必须关联当前题目")
     path = db.scalar(
@@ -440,10 +464,18 @@ def build_context(db, user, session, payload) -> TutorContext:
         ],
         resources=[
             LearningResource(
-                id=r.id, knowledge_id=r.knowledge_id, title=r.title, excerpt=r.content[:1000], source_type=r.source_type
+                id=r.id,
+                knowledge_id=r.knowledge_id,
+                title=r.title,
+                excerpt=r.content[:1000],
+                source_type=r.source_type,
+                is_demo=r.is_demo,
             )
             for r in db.scalars(
-                select(Resource).where(Resource.knowledge_id.in_(related)).order_by(Resource.id).limit(6)
+                select(Resource)
+                .where(Resource.knowledge_id.in_(related))
+                .order_by(Resource.knowledge_id.in_(direct_ids).desc(), Resource.id)
+                .limit(6)
             )
         ],
         hint_level=payload.hint_level,
@@ -465,10 +497,12 @@ class ContractViolation(ValueError):
 
 def validate_output(raw: str, context: TutorContext) -> TutorOutput:
     output = TutorOutput.model_validate_json(raw, strict=True)
-    if output.feedback.level != context.hint_level:
+    if (not context.guidance and output.feedback.level != context.hint_level) or (
+        context.guidance and output.feedback.level > context.hint_level
+    ):
         raise ContractViolation("hint_policy_mismatch")
     if output.code_edit:
-        if context.hint_level != 3 or output.code_edit.base_code_hash != context.code.sha256:
+        if context.hint_level != 3 or output.feedback.level != 3 or output.code_edit.base_code_hash != context.code.sha256:
             raise ContractViolation("invalid_code_edit_base_or_level")
         if output.code_edit.proposed_code == context.code.text:
             raise ContractViolation("unchanged_code_edit")
@@ -488,9 +522,14 @@ def validate_output(raw: str, context: TutorContext) -> TutorOutput:
             output.feedback.text,
             *[h.statement for h in output.hypotheses],
             *[c.quote for c in output.course_citations],
+            *(
+                [output.guidance.question or "", output.guidance.check_reason, output.guidance.strategy_reason]
+                if output.guidance
+                else []
+            ),
         ]
     )
-    if context.hint_level == 1 and re.search(r"```|#include|int\s+main\s*\(", text):
+    if output.feedback.level == 1 and re.search(r"```|#include|int\s+main\s*\(", text):
         raise ContractViolation("hint_policy_solution_disclosure")
     known = {k.id for k in context.knowledge}
     assessment = context.assessment
@@ -515,4 +554,10 @@ def validate_output(raw: str, context: TutorContext) -> TutorOutput:
     for action in output.suggested_actions:
         if action.target_id not in targets[action.action]:
             raise ContractViolation("action_target_not_available")
+    if context.guidance:
+        from .guided import validate_guidance
+
+        validate_guidance(output, context)
+    elif output.guidance:
+        raise ContractViolation("unexpected_teaching_activity")
     return output

@@ -264,6 +264,7 @@ def assemble(db, user, request):
         },
         prerequisites=[dict(source=a, target=b) for a, b in edges if a in related and b in related],
         recent_assessments=recent,
+        teaching_activities=activity_summaries(db, user.id, related),
         candidates=candidates,
         resources=resources,
         material_availability=materials,
@@ -330,8 +331,15 @@ def assessment_history(db, user_id, courses, related):
                 public_results=public,
                 mastery_evidence_id=evidence_id,
                 updated_at=submission.updated_at.isoformat(),
+                assistance=(submission.feedback or {}).get("assistance", {"recorded": None}),
             )
         )
         if len(recent) == 8:
             break
     return recent
+
+
+def activity_summaries(db, user_id, related):
+    from .guided import summaries
+
+    return summaries(db, user_id, related)

@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 
 class LoginInput(BaseModel):
@@ -36,6 +36,7 @@ class SelectionInput(BaseModel):
 
 
 class ChatInput(BaseModel):
+    _claimed_step_id: str | None = PrivateAttr(default=None)
     context_version: Literal["tutor-context.v1"] = "tutor-context.v1"
     session_id: str | None = None
     problem_id: str | None = None
@@ -48,6 +49,11 @@ class ChatInput(BaseModel):
     analysis_submission_id: str | None = Field(default=None, max_length=80)
     self_test_receipt: str | None = Field(default=None, max_length=100000)
     selection: SelectionInput | None = None
+    guided: bool = False
+    activity_id: str | None = Field(default=None, max_length=80)
+    activity_revision: int | None = Field(default=None, ge=0)
+    request_id: str | None = Field(default=None, min_length=8, max_length=80)
+    teaching_action: Literal["start", "answer", "hint", "explain"] = "start"
 
     @model_validator(mode="after")
     def analysis_source(self):
@@ -55,6 +61,15 @@ class ChatInput(BaseModel):
             raise ValueError("正式评测分析必须指定且只能使用正式提交ID")
         if (self.focus == "self_test") != bool(self.self_test_receipt):
             raise ValueError("自测分析必须指定且只能使用服务端自测凭据")
+        if self.guided:
+            if not self.problem_id or not self.request_id:
+                raise ValueError("教学活动需要题目和幂等请求ID")
+            if bool(self.activity_id) != (self.activity_revision is not None):
+                raise ValueError("教学活动ID和版本必须同时提供")
+            if self.teaching_action != "start" and not self.activity_id:
+                raise ValueError("继续教学活动需要活动ID")
+        elif self.activity_id or self.request_id or self.activity_revision is not None:
+            raise ValueError("活动字段仅用于引导式教学")
         return self
 
 

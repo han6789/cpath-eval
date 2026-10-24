@@ -255,3 +255,20 @@ npm run e2e
 当前限制：课程复习卡和先修关系需要教师复核；知识状态和诊断置信度尚未校准；暂不含知识追踪模型比较、SSO、用户/班级创建界面、正式教学实验与生产监控。教师作品审核不能冒充自动项目执行。正式部署还需验证 PostgreSQL/Neo4j/自托管 Judge0、HTTPS反代、备份与恢复和服务容量。
 
 更多文档：[架构](docs/ARCHITECTURE.md)、[数据模型](docs/DATABASE_SCHEMA.md)、[API](docs/API.md)、[测试计划](docs/TEST_PLAN.md)、[开发计划](PLANS.md)。Gitee 主分支为 master，遵守 AGENTS.md，不进行 force push，不提交 `.env`、密钥或 `.workbuddy/`。
+
+## 持续引导式 OJ 教学（MVP）
+
+本版在原 OJ 学伴内保存引导式教学活动。首次启用先在 Miniconda `cpatheval` 环境中执行：
+
+```powershell
+cd D:\CPathEval\backend
+python -m alembic upgrade head
+```
+
+`0007` 只增加教学活动与步骤表，不重建数据库，也不修改已有成绩或掌握度。随后按原方式启动后端、worker 和前端；不要重新 bootstrap 或导入种子。
+
+进入“编程练习 → 累加到 N”，提交或自测后点击“AI 分析”，也可主动提问。学伴按真实上下文选择直接解释、引导提问、分级提示、补学或理解检查；“没理解，换种讲法”请求新的解释，回答会继续当前活动。刷新后可恢复活动和历史反馈。
+
+教学对话不计分、不更新掌握度或直接改路。有效正式评测仍走原 Judge0 → 掌握证据 → 路径流程，并附已记录帮助及形成性活动摘要。“理解检查通过 + 当前题通过”不会自动变成“独立迁移通过”；迁移须登记另一道真实、未尝试、满足先修的练习，再取得未记录站内帮助的有效正式评测。资源或先修不满足时明确显示原因。
+
+新功能隔离测试：`python -m pytest tests/test_guided_activities.py`。真实浏览器用例 `frontend/e2e/guided-teaching.spec.ts` 默认跳过，须显式设置 `E2E_GUIDED_REAL=1` 并预先准备独立测试库和账号；不能指向正式学生数据。

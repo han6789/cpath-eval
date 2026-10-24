@@ -326,6 +326,38 @@ class ChatMessage(Record, Base):
     evidence: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class TeachingActivity(Record, Base):
+    """Formative tutoring state, deliberately separate from MasteryEvidence."""
+
+    __tablename__ = "teaching_activities"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"), index=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("chat_sessions.id"))
+    event_key: Mapped[str] = mapped_column(String(64))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    state: Mapped[dict] = mapped_column(JSON, default=dict)
+    busy_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (UniqueConstraint("user_id", "event_key"),)
+
+
+class TeachingStep(Record, Base):
+    __tablename__ = "teaching_activity_steps"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    activity_id: Mapped[str] = mapped_column(ForeignKey("teaching_activities.id"), index=True)
+    request_id: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    revision: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="processing")
+    record: Mapped[dict] = mapped_column(JSON)
+    reply: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_id"),
+        UniqueConstraint("activity_id", "revision"),
+    )
+
+
 class ProjectWork(Record, Base):
     __tablename__ = "project_works"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
