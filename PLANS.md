@@ -1,4 +1,10 @@
-# 执行计划
+# 开发计划入口
+
+后续需求、优先级、依赖和验收边界统一维护在 [产品架构与开发路线图](docs/PRODUCT_ROADMAP.md)。
+该路线图以当前代码和数据库只读检查为基线；新增需求先归入现有迭代，避免另起重复计划。
+具体实现与历次测试记录仍见 [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md)。
+
+## 初始建设清单（历史记录，不表示当前完成状态）
 
 0. 检查 Git/环境，保存任务与设计文档。
 1. FastAPI/SQLAlchemy/Alembic、认证、Docker Compose、React/Vite 基础设施。
