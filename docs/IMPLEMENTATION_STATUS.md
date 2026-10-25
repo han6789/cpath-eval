@@ -1,5 +1,13 @@
 # 实施进度
 
+## I3 后端小节内容合同实现（2026-10-25）
+
+- 分支 `feature/i3-backend` 基于 `master / 1f1efb3`，只实现 [I3_LESSON_CONTENT_CONTRACT.md](I3_LESSON_CONTENT_CONTRACT.md) 的后端部分；未合并 `master`，未迁移开发库，未新增 SQL 表/列或 Alembic 版本。
+- 新增 `lesson_contract.py`、`services/lesson_content.py`、`api/lesson_content.py` 和两组隔离测试；复用现有 DeepSeek 适配器、DOCX/文档分块、课程资源目录与 `curriculum` 审核发布。4 个接口为：生成提案、处置提案（adopt/discard）、教师保存正文、学生安全读取。
+- v2 合同存入现有 `CourseEdition.payload`：v1 原样解析/指纹不变，v2 必填 `lessons`；生成/采纳/保存/送审/审核/发布均重验来源 hash、分块字符区间、资源版本及隐私依赖。提案、模型原文与教师定稿分离；未采纳提案、推测、悬空引用、私有教材依赖均不能送审或发布；学生响应为服务器白名单投影，撤回依赖资料后返回 `availability=unavailable` 且不带正文。
+- **PASS（自动化，test_mock）**：新增 19 项 I3 测试；后端全量 **341 passed / 1 warning / 128.02s**。Ruff 对 `app`、`seed` 及新增测试通过；未改动的历史测试文件存在既有 F811（重复导入 fixture）告警，不在本次范围。
+- **NOT RUN**：真实 DeepSeek 生成、真实 Embedding/检索、Judge0 执行、前端编辑器与 390px/浏览器验收，均留待最终集成阶段。本阶段未宣称真实模型每次成功，也未运行宿主机代码。
+
 ## I2 顺序集成与真实单章验收（2026-10-25）
 
 - 主工作区从干净的 `master / cef974e` 开始，核对后端 `e27589c`、前端 `279cb51` 的文件边界与实际 diff 后，依次无冲突合并为 `ef206ad`、`8211ff2`。特性分支及两个原 worktree 保留且干净，不覆盖已有修改。

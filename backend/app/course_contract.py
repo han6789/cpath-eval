@@ -1,8 +1,8 @@
 """Versioned I1/I2 contract: candidates are not authoritative graph records."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 StableId = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")]
 
@@ -116,15 +116,43 @@ class Curriculum(Contract):
     extraction: ExtractionTrace | None = None
 
 
+def parse_curriculum(value):
+    """Read a stored/draft payload with its declared version; never add v2 defaults to v1."""
+    if isinstance(value, Curriculum):
+        return value
+    if isinstance(value, BaseModel):
+        return parse_curriculum(value.model_dump())
+    if not isinstance(value, dict):
+        raise ValueError("课程内容必须为对象")
+    version = value.get("version")
+    if version in (None, "course-ontology.v1"):
+        return Curriculum.model_validate(value)
+    if version == "course-ontology.v2":
+        from .lesson_contract import CurriculumV2
+
+        return CurriculumV2.model_validate(value)
+    raise ValueError("不支持的课程内容版本")
+
+
 class DraftInput(Contract):
     expected_edition_id: StableId | None
     origin: Literal["teacher", "extraction_candidate"] = "teacher"
-    curriculum: Curriculum | None = None
+    curriculum: Any = None
+
+    @field_validator("curriculum", mode="before")
+    @classmethod
+    def curriculum_version(cls, value):
+        return None if value is None else parse_curriculum(value)
 
 
 class EditDraft(Contract):
     revision: int = Field(ge=0)
-    curriculum: Curriculum
+    curriculum: Any
+
+    @field_validator("curriculum", mode="before")
+    @classmethod
+    def curriculum_version(cls, value):
+        return parse_curriculum(value)
 
 
 class Transition(Contract):

@@ -4,6 +4,14 @@ from sqlalchemy.orm import Session
 
 from app.course_contract import Curriculum, DraftInput, EditDraft, ReviewInput, Transition
 from app.db import get_db
+from app.lesson_contract import (
+    CurriculumV2,
+    GenerateLessonRequest,
+    GenerationOutput,
+    Lesson,
+    ResolveLessonRequest,
+    SaveLessonRequest,
+)
 from app.models import Course, CourseEdition, User
 from app.repositories.catalog import knowledge_ids
 from app.security import current_user, teacher
@@ -19,10 +27,20 @@ def ontology(user: User = Depends(teacher)):
     return ok(
         dict(
             version="course-ontology.v1",
+            supported_versions=["course-ontology.v1", "course-ontology.v2"],
             curriculum=Curriculum.model_json_schema(),
+            curriculum_v2=CurriculumV2.model_json_schema(),
+            lesson_content=Lesson.model_json_schema(),
+            lesson_generation=GenerationOutput.model_json_schema(),
+            lesson_requests=dict(
+                generate=GenerateLessonRequest.model_json_schema(),
+                resolve=ResolveLessonRequest.model_json_schema(),
+                save=SaveLessonRequest.model_json_schema(),
+            ),
             candidate=DraftInput.model_json_schema(),
             workflow=["draft", "in_review", "approved", "published"],
-            note="候选不能写入正式图；必须审核后显式发布。来源定位不代表关系已成立。",
+            note="候选不能写入正式图；必须审核后显式发布。来源定位不代表关系已成立。"
+            "v2 小节正文必须经生成提案、教师采纳并随课程一起审核发布。",
         )
     )
 
