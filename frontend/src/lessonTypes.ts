@@ -1,6 +1,6 @@
 // I3 小节教学内容合同（docs/I3_LESSON_CONTENT_CONTRACT.md §2–§3）的前端镜像类型。
 // 课程 payload 升级为 course-ontology.v2 后新增 lessons；v1 历史版本没有该字段。
-import type { Curriculum, CurriculumSource } from "./curriculumTypes";
+import type { Curriculum, CurriculumV1, CurriculumSource } from "./curriculumTypes";
 
 export type AttributedOrigin =
   | "textbook_quote"
@@ -110,6 +110,8 @@ export type GenerationRecord = {
   prompt_version: string;
   inputs: LessonGenerationInput[];
   context_fingerprint: string;
+  materials_fingerprint: string;
+  teaching_focus: string;
   knowledge_ids: string[];
   resource_refs: LessonResourceRef[];
   candidate: LessonCandidate | null;
@@ -146,15 +148,14 @@ export type LessonWriteContent = {
   resource_links: LessonResourceRef[];
 };
 
-export type LessonCurriculum = Omit<Curriculum, "version"> & {
+export type LessonCurriculum = Omit<CurriculumV1, "version"> & {
   version: "course-ontology.v2";
   lessons: Lesson[];
 };
 
 // v1 课程没有 lessons；v2 课程按 section 读取至多一份 Lesson。
 export function readLessons(curriculum: Curriculum): Lesson[] {
-  const lessons = (curriculum as unknown as Partial<LessonCurriculum>).lessons;
-  return Array.isArray(lessons) ? (lessons as Lesson[]) : [];
+  return curriculum.version === "course-ontology.v2" ? curriculum.lessons : [];
 }
 
 export const ORIGIN_LABELS: Record<AttributedOrigin, string> = {

@@ -34,8 +34,7 @@ export type CurriculumResource = {
   visibility: "student" | "teacher";
   source: CurriculumSource;
 };
-export type Curriculum = {
-  version: "course-ontology.v1";
+export type CurriculumBase = {
   nodes: CurriculumNode[];
   relations: CurriculumRelation[];
   resources: CurriculumResource[];
@@ -52,6 +51,11 @@ export type Curriculum = {
     warnings: string[];
   } | null;
 };
+export type CurriculumV1 = CurriculumBase & { version: "course-ontology.v1" };
+export type Curriculum = CurriculumV1 | (CurriculumBase & {
+  version: "course-ontology.v2";
+  lessons: import("./lessonTypes").Lesson[];
+});
 export type CourseEdition = {
   id: string;
   course_id: string;

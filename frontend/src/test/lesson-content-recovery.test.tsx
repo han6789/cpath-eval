@@ -118,6 +118,8 @@ const generationBase = {
   prompt_version: "lesson-prompt.v1",
   inputs: [{ document_id: "doc", document_revision: "hash-1", chunk_ids: ["ch1"] }],
   context_fingerprint: "cf-1",
+  materials_fingerprint: "mf-1",
+  teaching_focus: "",
   knowledge_ids: ["kp-while"],
   resource_refs: [],
 };
@@ -194,6 +196,7 @@ const v2Curriculum = (lessons: Lesson[]) =>
 
 const editionRow = (curriculum: Curriculum, over: Partial<CourseEdition> = {}): CourseEdition => ({
   id: "ed1",
+  base_id: "published-1",
   course_id: "c",
   number: 1,
   revision: 0,
@@ -333,6 +336,31 @@ describe("生成结果待确认", () => {
 });
 
 describe("处置与保存的冲突恢复", () => {
+  it("keeps local text until explicit server adoption and then leaves edit mode", async () => {
+    const server = editionRow(v2Curriculum([adoptedLesson]), { revision: 2 });
+    vi.mocked(api).mockImplementation(async path => {
+      if (path === "/teacher/materials?course_id=c") return [doc] as never;
+      if (path === "/teacher/course-editions/ed1") return server as never;
+      throw new Error("Unexpected test_mock read: " + path);
+    });
+    vi.mocked(put).mockRejectedValueOnce(Object.assign(new Error("test_mock lost response"), { status: 504 }));
+    const { onEdition } = mountEditor(v2Curriculum([adoptedLesson]));
+    await userEvent.click(await screen.findByRole("button", { name: "编辑正文（两层版本保护）" }));
+    await userEvent.type(screen.getByLabelText("代码解释文本"), " 本地修改");
+    await userEvent.type(screen.getByLabelText("正文保存理由"), "核对服务器版本");
+    await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+    await screen.findByText(/结果待确认/);
+    await userEvent.click(screen.getByRole("button", { name: "核对服务器内容" }));
+    await screen.findByText(/服务器该节 content_revision/);
+    expect(screen.getByLabelText("代码解释文本")).toHaveValue("循环体把 i 加到 3 后条件不成立。 本地修改");
+    expect(onEdition).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "采用服务器内容（刷新本节）" }));
+    expect(onEdition).toHaveBeenCalledWith(server);
+    expect(screen.queryByLabelText("代码解释文本")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "编辑正文（两层版本保护）" })).toBeVisible();
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps local edits on a 409 lesson save and reads the server state without replaying", async () => {
     mockMaterialApis();
     let serverRow = editionRow(v2Curriculum([adoptedLesson]));
@@ -473,6 +501,7 @@ describe("课程编排工作台集成", () => {
 
     // 采用服务器内容后，本节显示服务器上的待处置提案；整体仍走既有送审/审核/发布。
     expect(await screen.findByText(/待处置生成提案/)).toBeVisible();
+    expect(screen.getByLabelText("编排课程")).toBeEnabled();
     expect(post).toHaveBeenCalledTimes(1);
   });
 });

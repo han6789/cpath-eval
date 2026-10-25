@@ -249,6 +249,8 @@ class GenerationRecord(Contract):
     prompt_version: str = Field(min_length=1, max_length=100)
     inputs: list[GenerationInput] = Field(min_length=1, max_length=2)
     context_fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    materials_fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    teaching_focus: str = Field(default="", max_length=500)
     knowledge_ids: list[StableId] = Field(min_length=1, max_length=10)
     resource_refs: list[GenerationResourceRef] = Field(default_factory=list, max_length=12)
     candidate: GenerationCandidate
@@ -290,7 +292,7 @@ class Lesson(Contract):
         _unique([b.activity_id for b in self.blocks if isinstance(b, CheckBlock)], "活动")
         _unique([(r.kind, r.target_id) for r in self.resource_links], "关联资源")
         _unique([g.id for g in self.generations], "生成记录")
-        _unique([g.request_id for g in self.generations], "请求 ID")
+        _unique([(g.edition_id, g.request_id) for g in self.generations], "版本内请求 ID")
         pending = [g for g in self.generations if g.disposition == "pending"]
         if len(pending) > 1:
             raise ValueError("每节至多一个待确认提案")

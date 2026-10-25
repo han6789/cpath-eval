@@ -243,6 +243,7 @@ export default function LessonContentEditor({
   busy,
   onEdition,
   onWrite,
+  onRecovered,
 }: {
   edition: CourseEdition;
   curriculum: Curriculum;
@@ -255,6 +256,7 @@ export default function LessonContentEditor({
     stage: string,
     run: () => Promise<CourseEdition>,
   ) => Promise<CourseEdition>;
+  onRecovered?: () => void;
 }) {
   const lesson =
     readLessons(curriculum).find(l => l.section_id === section.id) ?? null;
@@ -265,6 +267,7 @@ export default function LessonContentEditor({
 
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [draft, setDraft] = useState<LessonWriteContent | null>(null);
+  const [draftVersion, setDraftVersion] = useState<{ edition: number; content: number } | null>(null);
   const [saveReason, setSaveReason] = useState("");
   const [showPreview, setShowPreview] = useState(false);
   const [resolveReason, setResolveReason] = useState("");
@@ -332,6 +335,7 @@ export default function LessonContentEditor({
     0,
   );
   const genReady =
+    !!edition.base_id &&
     materials.length >= 1 &&
     materials.length <= 2 &&
     selectedChunks.length >= 1 &&
@@ -365,12 +369,13 @@ export default function LessonContentEditor({
           `/teacher/course-editions/${edition.id}/sections/${section.id}/generate-lesson`,
           {
             revision: edition.revision,
-            expected_edition_id: edition.id,
+            expected_edition_id: edition.base_id,
             request_id: requestId,
             materials: payloadMaterials,
             knowledge_ids: [...genKpIds],
             resource_refs: genResourceKeys.map(key => {
-              const [kind, target_id] = key.split(":");
+              const [kind] = key.split(":");
+              const target_id = key.slice(key.indexOf(":") + 1);
               return { kind, target_id } as LessonResourceRef;
             }),
             ...(focus.trim() ? { teaching_focus: focus.trim() } : {}),
@@ -416,7 +421,7 @@ export default function LessonContentEditor({
   const save = useMutation({
     retry: false,
     mutationFn: async () => {
-      if (!lesson || !draft) throw new Error("没有可保存的正文。");
+      if (!lesson || !draft || !draftVersion) throw new Error("没有可保存的正文。");
       const reason = saveReason.trim();
       if (!reason) throw new Error("保存正文前请填写修改理由（1..1000 字）。");
       setAttempt({ stage: "保存小节内容", requestId: null, uncertain: false });
@@ -424,8 +429,8 @@ export default function LessonContentEditor({
         put<CourseEdition>(
           `/teacher/course-editions/${edition.id}/sections/${section.id}/lesson`,
           {
-            revision: edition.revision,
-            content_revision: lesson.content_revision,
+            revision: draftVersion.edition,
+            content_revision: draftVersion.content,
             reason,
             content: draft,
           },
@@ -436,6 +441,7 @@ export default function LessonContentEditor({
       setAttempt(null);
       setMode("view");
       setDraft(null);
+      setDraftVersion(null);
       setSaveReason("");
       onEdition(row);
     },
@@ -449,12 +455,13 @@ export default function LessonContentEditor({
   });
 
   const writing =
-    busy || generate.isPending || resolve.isPending || save.isPending;
+    busy || generate.isPending || resolve.isPending || save.isPending || !!attempt?.uncertain;
   const canEdit = editable && !pending && hasContent && !writing;
 
   const startEdit = () => {
     if (!lesson) return;
     setDraft(toWriteContent(lesson));
+    setDraftVersion({ edition: edition.revision, content: lesson.content_revision });
     setSaveReason("");
     setMode("edit");
   };
@@ -595,7 +602,7 @@ export default function LessonContentEditor({
     : null;
   const matchedRecords =
     serverLesson && attempt?.requestId
-      ? serverLesson.generations.filter(g => g.request_id === attempt.requestId)
+      ? serverLesson.generations.filter(g => g.edition_id === edition.id && g.request_id === attempt.requestId)
       : [];
 
   return (
@@ -852,8 +859,13 @@ export default function LessonContentEditor({
                 className="secondary"
                 onClick={() => {
                   onEdition(check.data);
+                  setDraft(null);
+                  setDraftVersion(null);
+                  setMode("view");
+                  setSaveReason("");
                   setAttempt(null);
                   check.reset();
+                  onRecovered?.();
                 }}
               >
                 采用服务器内容（刷新本节）
@@ -865,6 +877,7 @@ export default function LessonContentEditor({
             onClick={() => {
               setAttempt(null);
               check.reset();
+              onRecovered?.();
             }}
           >
             结束核对

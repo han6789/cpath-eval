@@ -60,6 +60,7 @@ ai_supplement 是明确补充；只有证据不足时才用 inference 并写 not
 blocks 使用局部 key，必须恰好包含 objective、explanation、code、pitfall、check 五类，每类至少一块。
 code 只展示 C 代码或完整程序，不声称已编译、运行或通过评测；禁止输出 execution_status、activity_id、作者、审核状态或链接。
 knowledge_ids、relation_refs、resource_links 只能从输入白名单中选择真实 ID；资源不足时不要补假链接。
+knowledge_ids 必须保留输入 knowledge 中的全部 id；教学正文仍以当前 section 为重点，不把关联知识扩成其他小节。
 title 必须与给定小节名称一致。warnings 用中文简短说明资料不足或不确定之处。只输出 JSON。
 schema:
 """
@@ -149,19 +150,15 @@ def _request_fingerprint(section_id, request):
     )
 
 
-def find_generation(db, course_id, section_id, request_id):
-    """Idempotency scope is request_id within course/section across editions."""
-    editions = db.scalars(
-        select(CourseEdition).where(CourseEdition.course_id == course_id).order_by(CourseEdition.number.desc())
-    )
-    for edition in editions:
-        if edition.payload.get("version") != "course-ontology.v2":
-            continue
+def find_generation(db, edition_id, section_id, request_id):
+    """A request belongs to its original edition/section, including copied history."""
+    edition = db.get(CourseEdition, edition_id)
+    if edition and edition.payload.get("version") == "course-ontology.v2":
         for lesson in edition.payload.get("lessons", []):
             if lesson.get("section_id") != section_id:
                 continue
             for record in lesson.get("generations", []):
-                if record.get("request_id") == request_id:
+                if record.get("edition_id") == edition_id and record.get("request_id") == request_id:
                     return edition, lesson, record
     return None
 
@@ -334,24 +331,34 @@ def _dependency_documents(lesson):
     return docs
 
 
-def _check_generation_inputs(db, row, record):
+def _check_generation_inputs(db, row, record, *, full_context=True):
+    data = parse_curriculum(row.payload)
+    materials = []
     for selected in record.inputs:
-        doc = db.get(CourseDocument, selected.document_id)
-        if not doc or doc.course_id != row.course_id:
-            raise HTTPException(409, "活动正文依赖的教材已变化，请重新生成")
-        if doc.content_hash != selected.document_revision:
-            raise HTTPException(409, "活动正文依赖的教材原件已变化，请重新生成")
-        if not set(db.scalars(select(DocumentChunk.id).where(DocumentChunk.document_id == doc.id))) >= set(
-            selected.chunk_ids
-        ):
-            raise HTTPException(409, "活动正文依赖的教材片段已变化，请重新生成")
+        doc, chunks = _require_material(db, row.course_id, selected)
+        materials.append(dict(document_id=doc.id, filename=doc.filename, document_revision=doc.content_hash,
+            chunks=[dict(id=c.id, page=c.page, chapter=c.chapter, locator=c.locator, content=c.content) for c in chunks]))
+    if curriculum.fingerprint(materials) != record.materials_fingerprint:
+        raise HTTPException(409, "生成所依据的教材片段或位置已变化，请重新核对来源")
+    if not full_context:
+        return
+    resources = []
+    for ref in record.resource_refs:
+        binding, obj = _require_selected_resource(db, row.course_id, data, ref, record.knowledge_ids)
+        if _resource_revision(obj) != ref.revision:
+            raise HTTPException(409, "生成所依据的资源版本已变化，请重新生成")
+        resources.append(_safe_resource(db, binding, obj))
+    context = _context(data, _section(data, record.section_id), _checked_knowledge(data, record.knowledge_ids),
+                       materials, resources, record.teaching_focus)
+    if curriculum.fingerprint(context) != record.context_fingerprint:
+        raise HTTPException(409, "生成所依据的教材或教学上下文已变化，请重新生成")
 
 
-def _check_publish_dependencies(db, row, data, lesson):
+def _check_publish_dependencies(db, row, data, lesson, *, check_context=True):
     active = next((g for g in lesson.generations if g.id == lesson.active_generation_id), None)
     if not active or active.disposition != "adopted":
         raise HTTPException(422, "活动正文缺少已采纳的生成记录")
-    _check_generation_inputs(db, row, active)
+    _check_generation_inputs(db, row, active, full_context=check_context)
     for document_id, revision in _dependency_documents(lesson).items():
         binding = next(
             (r for r in data.resources if r.kind == "document" and r.target_id == document_id),
@@ -378,7 +385,7 @@ def _check_publish_dependencies(db, row, data, lesson):
             raise HTTPException(422, "活动正文依赖的教材缺少有效分块索引")
 
 
-def _check_lesson(db, row, data, lesson, *, publishing, links=True):
+def _check_lesson(db, row, data, lesson, *, publishing, links=True, check_context=True):
     if lesson.section_id not in {n.id for n in data.nodes if n.kind == "Section"}:
         raise HTTPException(422, "小节内容必须指向本版真实 Section")
     knowledge = {n.id for n in data.nodes if n.kind == "KnowledgePoint"}
@@ -405,14 +412,14 @@ def _check_lesson(db, row, data, lesson, *, publishing, links=True):
         active = next((g for g in lesson.generations if g.id == lesson.active_generation_id), None)
         if not active or active.disposition != "adopted":
             raise HTTPException(422, "已采纳正文必须保留活动生成记录")
-        _check_generation_inputs(db, row, active)
+        _check_generation_inputs(db, row, active, full_context=check_context)
     for link in lesson.resource_links if links else []:
         _check_resource_link(db, row, data, link, lesson.knowledge_ids)
     pending = [g for g in lesson.generations if g.disposition == "pending"]
     if publishing and pending:
         raise HTTPException(422, "请先采纳或舍弃待确认的小节内容提案，再送审")
     if publishing:
-        _check_publish_dependencies(db, row, data, lesson)
+        _check_publish_dependencies(db, row, data, lesson, check_context=check_context)
 
 
 def validate_lesson_references(db, row, data):
@@ -607,7 +614,7 @@ def _citation_from_selected(citation, selected):
 def generate(db, user, edition_id, section_id, request: GenerateLessonRequest):
     row = curriculum.own(db, user, edition_id)
     course_id = row.course_id
-    existing = find_generation(db, course_id, section_id, request.request_id)
+    existing = find_generation(db, edition_id, section_id, request.request_id)
     if existing:
         found, _, record = existing
         if record.get("request_fingerprint") != _request_fingerprint(section_id, request):
@@ -720,6 +727,8 @@ def generate(db, user, edition_id, section_id, request: GenerateLessonRequest):
             for m in request.materials
         ],
         context_fingerprint=context_fingerprint,
+        materials_fingerprint=curriculum.fingerprint(materials),
+        teaching_focus=request.teaching_focus,
         knowledge_ids=request.knowledge_ids,
         resource_refs=resource_refs,
         candidate=candidate,
@@ -729,7 +738,7 @@ def generate(db, user, edition_id, section_id, request: GenerateLessonRequest):
     row = curriculum.own(db, user, edition_id)
     curriculum.lock(db, course_id)
     db.refresh(row)
-    existing = find_generation(db, course_id, section_id, request.request_id)
+    existing = find_generation(db, edition_id, section_id, request.request_id)
     if existing:
         found, _, winner = existing
         if winner.get("request_fingerprint") != request_fingerprint:
@@ -752,6 +761,7 @@ def generate(db, user, edition_id, section_id, request: GenerateLessonRequest):
     _checked_knowledge(data, request.knowledge_ids)
     for ref in request.resource_refs:
         _require_selected_resource(db, course_id, data, ref, request.knowledge_ids)
+    _check_generation_inputs(db, row, record)
     if isinstance(data, CurriculumV2):
         lesson = _lesson(data, section_id)
         if lesson and any(g.disposition == "pending" for g in lesson.generations):
@@ -816,6 +826,8 @@ def resolve(db, user, edition_id, section_id, generation_id, request: ResolveLes
         reason=request.reason,
     )
     if request.action == "adopt":
+        _head(db, row, record.base_edition_id)
+        _check_generation_inputs(db, row, record)
         if lesson.content_revision != record.previous_content_revision:
             raise HTTPException(409, "生成后正文已变化，不能借此覆盖新编辑，请重新生成")
         candidate = record.candidate
@@ -955,9 +967,11 @@ def _student_block(block):
     }
 
 
-def _resource_public(db, row, user, link):
-    model = course_scope.RESOURCE_MODELS[link.kind]
-    obj = db.get(model, link.target_id)
+def _resource_public(db, row, data, lesson, link):
+    try:
+        _, obj = _check_resource_link(db, row, data, link, lesson.knowledge_ids)
+    except HTTPException:
+        obj = None
     kind_title = obj.filename if link.kind == "document" and obj else getattr(obj, "title", "")
     available, href = False, None
     if obj and (link.kind == "card" or obj.course_id == row.course_id):
@@ -990,7 +1004,7 @@ def _dependency_available(db, row, data, lesson):
         active = next((g for g in lesson.generations if g.id == lesson.active_generation_id), None)
         if not active or active.disposition != "adopted":
             return False
-        _check_lesson(db, row, data, lesson, publishing=True, links=False)
+        _check_lesson(db, row, data, lesson, publishing=True, links=False, check_context=False)
     except (HTTPException, ValidationError, ValueError):
         return False
     return True
@@ -1034,6 +1048,7 @@ def student_read(db, user, course_id, section_id, expected_edition_id):
         citations.append(
             {
                 "id": citation.id,
+                "source": citation.source.model_dump(),
                 "document_id": doc.id,
                 "document_name": doc.filename,
                 "locator": citation.source.locator,
@@ -1058,7 +1073,7 @@ def student_read(db, user, course_id, section_id, expected_edition_id):
             "knowledge_ids": lesson.knowledge_ids,
             "relations": relations,
             "citations": citations,
-            "resources": [_resource_public(db, head, user, link) for link in lesson.resource_links],
+            "resources": [_resource_public(db, head, data, lesson, link) for link in lesson.resource_links],
             "resource_gaps": [gap.model_dump() for gap in lesson.resource_gaps],
         },
     }

@@ -138,6 +138,8 @@ const generationBase = {
   prompt_version: "lesson-prompt.v1",
   inputs: [{ document_id: "doc", document_revision: "hash-1", chunk_ids: ["ch1"] }],
   context_fingerprint: "cf-1",
+  materials_fingerprint: "mf-1",
+  teaching_focus: "",
   knowledge_ids: ["kp-while"],
   resource_refs: [],
 };
@@ -274,6 +276,7 @@ const v2Curriculum = (lessons: Lesson[]) =>
 
 const editionRow: CourseEdition = {
   id: "ed1",
+  base_id: "published-1",
   course_id: "c",
   number: 1,
   revision: 0,
@@ -358,7 +361,7 @@ describe("LessonContentEditor 生成与预算", () => {
       "/teacher/course-editions/ed1/sections/sec-42/generate-lesson",
       {
         revision: 0,
-        expected_edition_id: "ed1",
+        expected_edition_id: "published-1",
         request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
         materials: [
           {

@@ -4,6 +4,8 @@
 
 **本文只冻结待实现合同。本次只新增本文，不改源码、不建表、不迁移、不调用 AI，也不派发并行任务。** 下文明确区分已有 API 与拟新增 API；新字段和约束均须后续实现及验收，当前服务不会接受它们。
 
+执行补记（2026-10-25）：上述为合同制定时的基线说明。后端 `52e17fd`、前端 `037c71f` 已集成，本文所列新增 API 已实现；真实通过、失败及未验范围见 [I3 集成验收记录](I3_INTEGRATION_ACCEPTANCE.md)。本次集成只补明生成记录的输入快照字段和学生引用投影，不改变既有审批生命周期。
+
 ## 1. 已有依据、缺口与本阶段范围
 
 | 源码依据 | 已有能力 | I3 需要的增量 |
@@ -107,10 +109,13 @@ id, request_id, request_fingerprint, version="lesson-generation.v1",
 edition_id, section_id, input_edition_revision, base_edition_id,
 previous_content_revision, created_by, created_at, model, prompt_version,
 inputs[{document_id,document_revision,chunk_ids}], context_fingerprint,
+materials_fingerprint, teaching_focus（原请求教学重点，默认空、最多500字）,
 knowledge_ids, resource_refs（含生成时的服务器资源版本摘要）,
 candidate（校验通过的原模型提案，含 blocks/citations/关联 ID/warnings）,
 disposition=pending|adopted|discarded, decided_by?, decided_at?, reason
 ```
+
+`materials_fingerprint` 是全部所选块的真实内容、位置、章节、页码及文档 ID/名称/hash 的服务器摘要，不限于最终被引用的子串；`context_fingerprint` 还覆盖小节、所选知识/已有关系、安全资源快照和 teaching_focus。模型返回后、采纳及送审/审核/发布前均重验完整上下文。学生读取重验教材完整输入与当前公开依赖；可选练习/卡片撤回单独标不可用，不连带隐藏仍有效的教材正文。两字段不接受教师或模型写入，不新增数据库列；v1 历史不回填。尚未发布的特性分支 v2 草稿若缺该字段须重新生成，不能伪造摘要放行。
 
 candidate 的正文不可被编辑接口改写，教师修改保存到活动正文 blocks；因此仍可对比“模型原产物”和“本版教师定稿”。每节至多一个 pending 提案，生成不会覆盖现有正文；必须先采纳/舍弃再生成下一次。每节最多8条记录，达限422，不自动删除历史或换新 request_id 绕限；更大规模归档另行设计。v2 payload 总序列化上限1MiB（v1 不追加该限制）；生成提案上限128KiB。该有界设计服务首个小节试点，不承诺无限草稿编辑历史。
 
@@ -226,6 +231,8 @@ StudentLesson = {
   resources（由真实 ResourceRef 投影：kind/id/title/is_demo/available/href）, resource_gaps
 }
 ```
+
+学生 citations 每项为 `{id,source:SourceRef,document_id,document_name,locator,quote}`；source 保留真实文档 hash、chunk_id、字符区间，平铺字段兼容简单展示端。仅在同一公开依赖校验通过后返回这些字段。
 
 只查当前 published 版本和本课程 Section；没当前发布内容/没采纳正文/Section 不存在或越权统一404，无 legacy 正文回退。所有同课登录角色走**同一学生内容可见策略**，教师草稿预览使用教师 Edition，不以 teacher 的宽松资源读取权限伪装学生视角。
 

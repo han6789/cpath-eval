@@ -62,6 +62,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
     "student",
   );
   const [lessonSectionId, setLessonSectionId] = useState("");
+  const [lessonReloadKey, setLessonReloadKey] = useState(0);
   const courses = useQuery({
     queryKey: ["curriculum-courses"],
     queryFn: () =>
@@ -334,7 +335,8 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
               <p>服务器第 {row.number} 版 · {labels[row.status]} · 修订号 {row.revision} · {row.current ? "当前有效" : "非当前指针"}</p>
               <details><summary>查看服务器课程内容</summary><pre>{JSON.stringify(row.curriculum, null, 2)}</pre></details>
               <button className="secondary" disabled={verify.data.length !== 1} onClick={() => {
-                remember(row); setRecovery(null); verify.reset(); action.reset(); create.reset();
+                remember(row); setRecovery(null); verify.reset(); action.reset(); create.reset(); lessonWrite.reset();
+                setLessonReloadKey(k => k + 1);
               }}>采用服务器版本（替换本地草稿）</button>
             </div>)}
           </>}
@@ -827,14 +829,15 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                 </label>
                 {lessonSection && (
                   <LessonContentEditor
-                    key={`${edition!.id}:${lessonSection.id}`}
+                    key={`${edition!.id}:${lessonSection.id}:${lessonReloadKey}`}
                     edition={edition!}
                     curriculum={content}
                     section={lessonSection}
                     catalog={catalog.data ?? []}
                     editable={editable}
                     busy={busy}
-                    onEdition={remember}
+                    onEdition={row => { if (row.id === activeEdition.current) remember(row); }}
+                    onRecovered={() => { setRecovery(null); verify.reset(); lessonWrite.reset(); }}
                     onWrite={async (stage, run) =>
                       (await lessonWrite.mutateAsync({ stage, run })).row
                     }
