@@ -1,8 +1,8 @@
 # I2 实现与前后端接口契约
 
-日期：2026-10-25。源码基线：`master / 824e538`。本文是 [主路线图](PRODUCT_ROADMAP.md) 下的 I2 实施契约，不另设产品计划；[开源调研](OPEN_SOURCE_REUSE_RESEARCH.md) 的原型/许可结论保持不变。本文只新增文档，未实施下述待补齐项，也不表示已完成真实端到端验收。
+日期：2026-10-25。初稿源码基线：`master / 824e538`；五项决策复核基线：`master / d64b37c`。本文是 [主路线图](PRODUCT_ROADMAP.md) 下的 I2 实施契约，不另设产品计划；[开源调研](OPEN_SOURCE_REUSE_RESEARCH.md) 的原型/许可结论保持不变。本次仅修订文档，未实施下述待补齐项，也不表示已完成真实端到端验收。
 
-约定分为 **已有行为**、**协作要求**、**待决问题**。接口表、字段和状态均来自当前源码；协作要求不能被当作服务器已有保证。开发库已到 `0008`，I0/I1、RAG、DeepSeek 适配和教学/路线系统直接复用，本轮不执行数据库迁移。
+约定分为 **已有行为**、**已确定的实施要求**、**延期事项**。接口表、字段和状态均来自当前源码；第9节决策及其待实施要求不能被当作服务器已有保证。开发库已到 `0008`，I0/I1、RAG、DeepSeek 适配和教学/路线系统直接复用，本轮不执行数据库迁移。
 
 ## 1. 源码依据与职责边界
 
@@ -110,7 +110,7 @@ problem/project 必须引用本课程现有真实资源，knowledge_ids 必须�
 | 人工说明/既有目录来源 | kind=manual/existing；不能标“教材逐字引文”，existing 不保证每个对象有不可变内容版本 |
 | 来源需刷新/无法核验 | 收到409/422或发现当前块不匹配时的页面提示，不是持久化来源状态枚举；保留旧位置作历史，不标有效 |
 
-不要依据置信度自动标“可信”。独立、持久化的“教师核对过原件/OCR可靠性”字段尚未定义，作为第9节待决事项保留。
+不要依据置信度自动标“可信”。第9.1节已决定I2使用现有字段派生展示，不新增持久化可信状态；原件/OCR核对专用记录延期。
 
 ### 2.5 ExtractionTrace 与 CourseEdition 响应
 
@@ -141,7 +141,7 @@ merge 只允许合并到该草稿中的非本批候选、同类型节点；不�
 
 所有 pending 清零只是允许继续编排；submit/review/publish 是三个独立动作，后端从不自动串联。每次成功 edit/resolve/submit/review/首次publish 都递增 revision，后续操作必须采用响应中的新值；重复 publish 已发布版直接返回，不重新激活旧发布指针，也不校验其请求 revision。
 
-in_review/approved/rejected/published 均不能直接 edit。**rejected 没有返回 draft 的 API**；只能新建草稿，create 默认复制当前发布版或旧目录，不会自动复制某个被驳回版；若传 curriculum 复制被驳回 payload，其 extraction 审阅记录的保留/重审问题见第9节。UI 不展示不存在的“驳回后继续编辑/撤销送审”动作。
+in_review/approved/rejected/published 均不能直接 edit。**rejected 没有返回 draft 的 API**；只能新建草稿，create 默认复制当前发布版或旧目录，不会自动复制某个被驳回版。第9.3节确定采用“新草稿重新编排、人工迁入所需内容、重新送审审核”，不整份恢复旧payload或重置trace。UI 不展示不存在的“原位重开/撤销送审”动作。
 
 review 通过时保存 payload＋资源/测试用例版本指纹；publish 重验当前发布基线、来源、资源及指纹，不一致返回409或相应校验错误。旧发布快照与学习记录保留。审核者为授权课程教师/管理员，当前允许作者自审，不承诺两人会签。
 
@@ -174,7 +174,7 @@ review 通过时保存 payload＋资源/测试用例版本指纹；publish 重�
 | DELETE `/api/v1/teacher/materials/{id}` | 无 | data={deleted:true}，200；任何历史已发布课程引用的资源受保护，409 |
 | GET `/api/v1/materials/{id}/source` | 无；已登录且有权限 | 200 octet-stream附件；学生须资料published且在可见资源范围，否则404 |
 
-knowledge_ids 全量替换，不是增量追加；遗漏默认为空可能触发历史资源保护。变更已被发布版引用的文档知识归属受409保护，但不改变映射的撤回可见性仍允许。当前 upload/publication 对知识 ID 的存在性验证不等于完整课程成员验证，前端只使用授权课程目录，跨课 ID 服务端补强见第9节。
+knowledge_ids 全量替换，不是增量追加；遗漏默认为空可能触发历史资源保护。变更已被发布版引用的文档知识归属受409保护，但不改变映射的撤回可见性仍允许。当前 upload/publication 对知识 ID 的存在性验证不等于完整课程成员验证；第9.5节已将所选课程的服务端成员校验列入I2必做补强，路径、请求字段与错误信封不变，不能只依赖前端筛选。
 
 ### 4.3 抽取与整批候选处理
 
@@ -249,7 +249,7 @@ knowledge_ids 全量替换，不是增量追加；遗漏默认为空可能触发
 5. **来源失效**：抽取使用不可变原件hash；index/published元数据更新不会自行使该hash失效。课程validate兼容hash或updated_at，但RAG来源用updated_at，元数据变更会让旧RAG来源过期。保留节点/关系/资源的来源在resolve/submit/通过审核/publish时验证；不是所有草稿PUT都即时校验。被drop/merge移除的候选原始trace仅作历史，validate不逐条重验全部trace引文，不承诺其始终有效。
 6. **来源与语义分开**：引用片段属于选中块、节点名有原文支持可以程序验证；先修真假、知识粒度、映射是否有教学价值需要教师审核。相同原文多次出现取首次字符匹配；不能把局部span当全页唯一定位。若需要多证据/精准版面或OCR可信状态，先定新合同，不偷偷扩v1。
 7. **隔离与三重可见门槛**：草稿/待审/已批准未发布的课程候选不进入正式图、路线候选或学生structure。学生RAG还要求课程权限、资料published、indexed且embedding_space匹配，以及当前发布课程中的student资源绑定；读取原件同样查课程和资料可见。没有课程发布版时仍有legacy兼容资源读取，资料published可影响兼容学生检索；不能把“未课程发布”误当所有原件的全局私有保证。
-8. **保守资料公开顺序**：教师私有资料保持published=false及teacher绑定。单章试点若要学生RAG，只选授权可公开原件，主动index并设资料published，编辑草稿document.visibility=student，再送审/审核/课程publish。legacy兼容下提前资料published可能先开放原件，所以不得用私有答案文件试跑。不存在自动识别并隔离同一原件中答案段落的能力，受保护文件不能原样开放下载。
+8. **资料公开顺序**：教师私有资料保持published=false及teacher绑定。I2按第9.5节在已有发布课程范围内准备公开；首次课程发布先保留teacher绑定，再完成索引/资料可见，另建草稿审核发布student绑定，避开legacy公开窗口。不存在自动识别并隔离同一原件中答案段落的能力，受保护文件不能原样开放下载；已公开旧资料不会因新草稿自动变私有。
 9. **历史/证据保护**：仅publish执行SQL图结构投影与文档知识映射更新，旧节点、版本和学习记录保留；任何历史published引用的资源不能原位改写/删除。I2全链路不生成学生分数、MasteryEvidence或KnowledgeState，不调用主机编译器，不擅自改掌握度、教师认证要求或路线。引文校验失败与模型故障应如实记录，不能伪装成功。
 
 ## 6. ZCode/Qoder 文件边界与集成约束
@@ -258,9 +258,9 @@ knowledge_ids 全量替换，不是增量追加；遗漏默认为空可能触发
 
 | 负责人 | 允许修改的文件范围 | 边界 |
 |---|---|---|
-| ZCode | `backend/app/services/course_extraction.py`、`backend/app/services/document_parser.py`、`backend/app/api/course_extraction.py`；`backend/tests/test_course_extraction.py`；新建仅服务I2的`backend/tests/test_i2_*.py`或解析适配模块须在任务中列出具体路径 | 仅补所分配缺口；保持本契约路径/字段/同步语义。不得自行改Schema、原发布服务、RAG公共合同或新增任务API；修改现有解析器需回归原PDF/PPTX/TXT/MD行为 |
-| Qoder | `frontend/src/pages/teacher/CourseExtraction.tsx`、`CandidateReview.tsx`、`CourseMaterials.tsx`；新建`frontend/src/test/course-extraction.test.tsx`、`candidate-review.test.tsx`；现有`frontend/src/test/course-rag.test.tsx`仅用于资料入口交互回归 | 使用现有api/post、CourseEdition与组件；UI派生可信提示不写入后端payload。样式先使用既有类/局部组件，越出此范围需Codex协调 |
-| Codex统一协调/指定单一编辑者 | `backend/app/course_contract.py`、`extraction_contract.py`、`models.py`、`main.py`、`security.py`、`db.py`、`api/materials.py`、`api/curriculum.py`、`services/curriculum.py`、`course_scope.py`、`materials.py`、LLM/Embedding共享适配、教学/证据/评测/路线核心；前端`CurriculumManager.tsx`、`Teacher.tsx`、`App.tsx`、`api.ts`、`types.ts`、`curriculumTypes.ts`、`styles.css`和共享组件；依赖清单/锁文件、Alembic、conftest、主文档 | 白名单外不顺手修改；尤其整批处置与课程发布串联由统一集成处理，不能两工具各改共享类型/入口 |
+| ZCode | `backend/app/services/course_extraction.py`、`backend/app/services/document_parser.py`、`backend/app/api/course_extraction.py`；`backend/app/api/materials.py`仅限第9.5节课程成员校验与撤回兼容；`backend/tests/test_course_extraction.py`、新建`backend/tests/test_i2_contract_decisions.py` | 复用同步调用、event_key和课程锁；补来源/纯目录拒绝/并发收敛测试及资料跨课校验。保持路径、Schema和发布器；不新增可信字段、重开API或队列表。解析器只在所分配真实材料缺口需要时修改 |
+| Qoder | `frontend/src/pages/teacher/CourseExtraction.tsx`、`CandidateReview.tsx`、`CourseMaterials.tsx`；`CurriculumManager.tsx`仅限第9.3/9.5节新草稿指引与发布步骤呈现，由Qoder单独编辑；新建`frontend/src/test/course-extraction.test.tsx`、`candidate-review.test.tsx`、`i2-decisions.test.tsx`，现有`course-rag.test.tsx`仅用于资料入口回归 | 实现派生来源提示、outline限制、整批处置、请求pending/结果不确定/冲突恢复、重新编排入口与资料公开指引。使用既有API/类型，不实现自动复制/合并算法或自动多次发布 |
+| Codex统一协调/指定单一编辑者 | `backend/app/course_contract.py`、`extraction_contract.py`、`models.py`、`main.py`、`security.py`、`db.py`、`api/curriculum.py`、`services/curriculum.py`、`course_scope.py`、`services/materials.py`、LLM/Embedding共享适配、教学/证据/评测/路线核心；前端`Teacher.tsx`、`App.tsx`、`api.ts`、`types.ts`、`curriculumTypes.ts`、`styles.css`和共享组件；依赖清单/锁文件、Alembic、conftest、主文档 | 不与ZCode同时编辑api/materials.py，不与Qoder同时编辑CurriculumManager.tsx。两个文件上述限域以外的需求先由Codex排定唯一编辑者；不借本次决策扩展公共合同 |
 
 测试中需要增加I1/RAG场景时优先用新I2测试文件；对`test_curriculum.py`、既有公共fixtures的改动交Codex集成。需新增库/OCR运行时、后台任务、迁移或改变错误码/返回结构时先提交变更建议和兼容样例，由Codex更新契约并指定唯一编辑者。授权修改业务代码后也不能自行迁移开发库；本轮不进行任何分支/worktree创建或实际任务分发。
 
@@ -271,8 +271,8 @@ knowledge_ids 全量替换，不是增量追加；遗漏默认为空可能触发
 | 模块 | 已有依据 | 后续I2需补充/核验 |
 |---|---|---|
 | 文档解析/索引/RAG | `backend/tests/test_course_rag.py` 的真实行号、PPTX表格、PDF页码/扫描失败、上传索引/故障与权限、真实来源格式回读测试 | 试点材料的代码符号/顺序/原件定位人工核对；跨课知识ID、legacy可见性窗口、来源过期场景；mock不算真实Embedding验证 |
-| 抽取/整批处置 | `backend/tests/test_course_extraction.py` 覆盖抽取→合并→发布→学生RAG、不写证据；重复抽取不再调用、非法JSON/引用/名称/归属/端点/多余字段、超时/权限/过期基线、决策缺失/trace伪改 | 并发重复调用、父级drop、合并自环/关系去重、重复处置、纯outline、源版本变化、同词多处引文，以及真实教师否定先修审核 |
-| 审核发布/隔离 | `backend/tests/test_curriculum.py` 覆盖独立送审审核发布、跨课、历史、真实资源映射、私有RAG、审核后变更和revision冲突 | 以I2输出串联，不重复写发布器；验证rejected恢复限制和复制trace行为。迁移保留测试已有，本轮不执行其Alembic迁移用例 |
+| 抽取/整批处置 | `backend/tests/test_course_extraction.py` 覆盖抽取→合并→发布→学生RAG、不写证据；重复抽取不再调用、非法JSON/引用/名称/归属/端点/多余字段、超时/权限/过期基线、决策缺失/trace伪改 | 并发结果收敛、父级drop、合并自环/关系去重、重复处置、纯outline输出拒绝、源版本变化、同词多处引文，以及真实教师否定先修审核 |
+| 审核发布/隔离 | `backend/tests/test_curriculum.py` 覆盖独立送审审核发布、跨课、历史、真实资源映射、私有RAG、审核后变更和revision冲突 | 以I2输出串联，不重复写发布器；验证rejected只读、新草稿重编排不复用旧审批和被驳回trace。迁移保留测试已有，本轮不执行其Alembic迁移用例 |
 | 前端已有回归 | `frontend/src/test/curriculum.test.tsx`、`course-rag.test.tsx` 覆盖编排发布、版本冲突、学生刷新、资料上传索引及来源显示 | 当前未见独立候选交互测试；Qoder补选块/8000字符、三intent、整批完整性、merge/drop、双重提交/切课迟到响应、409输入保留、私有提示和无资料状态 |
 | 集成/证据保护 | 既有课程发布与Judge0/学伴/路线隔离测试 | 集成后回归原有学习/评测功能，确认I2不触发成绩、掌握度或路径变更；隐私测试不读取/输出隐藏用例 |
 
@@ -297,28 +297,84 @@ git diff --check
 1. **解析与来源**：上传大纲及至少一种实际教材PDF/PPTX，回读实际页/幻灯片/行；人工核对代码关键符号、知识名称与引文位置。扫描或损坏页如实失败/警告，不填假文本。重复原件复用文档；解析与索引分开操作。
 2. **真实DeepSeek抽取**：主动选择≤8块/8000字符，实际模型输出章、可选节、至少一个知识点及有原文依据的关系；无充分关系允许空数组。保存教师草稿且不污染正式图/证据；模型失败或语义不确定项不人为改造成“模型成功”。
 3. **教师处置与发布**：核对每条出处，至少验证保留、既有同类型节点合并和舍弃的适用样本；语义不足的必要先修由教师驳回。所有候选整批提交后复用保存/送审/审核/发布，确认未处理项禁止送审、未通过禁止publish；旧发布版不重新激活。
-4. **资源与真实RAG**：仅公开授权原件；真实Embedding建立索引，核对文档published、课程student绑定和当前模型空间。学生读取新结构、原件和真实检索引用；通过现有学伴流程核对引文回读。无足够资料/召回时必须insufficient，不能用伪造教材来源凑PASS。
+4. **资源与真实RAG**：仅公开授权原件；按第9.5节先建立非legacy课程发布范围，核验teacher绑定下学生不能读原件或检索，再真实Embedding索引/设置资料published，核验仍不可读，最后新草稿审核发布student绑定。已有满足条件的发布基线可复用，不必重复首次建立步骤。学生最终读取结构、原件和真实引用；撤回后不可下载/检索。无足够资料/召回时必须insufficient，不能用伪造教材来源凑PASS。
 5. **隔离/失效**：学生不能调用教师候选API，外课教师不可管理；私有原件/答案不进入学生结构/RAG/下载；草稿关系不影响正式先修。模拟或在隔离环境改变版本/权限，过期revision/基线/引文被拒，UI不误报成功；所有可写变更保留审计。
 6. **OJ与原业务保护**：发布版绑定至少一道已有正式测试的真实题，学生能到原OJ工作台；如要将“真实题可执行”列为PASS，须在独立试点实际Judge0运行并保存结果，不能用test_mock或仅页面跳转代替。I2本身不触发该提交，也不修改原有评分、证据或路径算法；试点评测按原规则正常产生证据，验收前后分别解释I2写入和评测写入。
 7. **前端与记录**：真实浏览器完成资料→候选→教师处置/发布→学生结构/RAG/OJ入口，刷新保持版本，桌面/390px及键盘交互可用；记录已测、失败、阻塞和未测，特别区分DeepSeek、Embedding、Judge0各自结果。未来执行记录追加到IMPLEMENTATION_STATUS，不覆盖历史记录。
 
 只有上述适用闭环完成才能称I2单章真实试点通过；缺少关系材料、合法合并对象、正式练习或公开原件时记录资源阻塞，先补真实样本，不能生成假数据强行通过。完整教学效果、整课覆盖、多worker压力、Neo4j同步、C1/L1/R1/D1新功能均不是此次I2验收的替代品或隐含交付。
 
-## 9. 尚未确定的接口问题与开工门槛
+## 9. 五项已确定决策与实施边界
 
-以下为源码检查发现的真实缺口；白名单任务可按现有合同做验证/UI改善，涉及公共合同的实现须由Codex先定范围，不由两个工具分别猜测。
+本节决定后续I2实现采用的最小范围，均尚未在本轮修改业务代码。没有新增HTTP路径、请求字段、状态枚举或数据表；第4节继续描述基线实际行为，第9.5节新增成员校验是待实施的服务端收紧，不代表当前已拦截所有跨课ID。
 
-| 问题 | 当前实际行为 | 待确定事项 |
+### 9.1 来源可信状态：派生展示，不新增持久化字段
+
+- **决定/理由**：沿用SourceRef、ExtractionTrace.resolution、CourseEdition.status/current/reviews，以及来源校验成功/失败结果。已有数据足以表示“文档定位/人工说明、待处置/已处置、待审/已发布”；独立trusted布尔值会和来源过期、旧版本审核状态产生双份事实。
+- **实施边界**：后端保留citation/source_valid及发布前重验，前端仅在组件中组合显示第2.4节状态；置信度、模型说明与逐字引文分开。读取旧草稿不能仅凭曾成功抽取宣称当前仍有效，合并/舍弃trace只显示历史核对依据。
+- **兼容约束**：不向v1请求增加source_status/verified/reviewer字段；manual/existing不冒充教材原文，restricted仍是只读投影。抽取hash与RAG更新时间语义保持不变。
+- **延期**：原件/OCR人工核对专门记录、跨版本来源认证、多证据可信模型。现有数据不能推导这些事实，UI不能先行宣称已核验。
+
+### 9.2 纯目录抽取：I2仍须包含知识点
+
+- **决定/理由**：保留extract至少一个KnowledgePoint、合法章/节归属，以及publish至少一章/一知识点的规则。I2退出条件是可审核并供学习/RAG使用的真实单章，不为仅目录导入放宽统一课程合同。
+- **实施边界**：outline表示“优先抽取目录结构并附有原文依据的知识点”，不表示允许空知识目录。前端在选择时说明该限制；没有知识内容时提示补选教材片段，或在普通课程草稿中人工编排后再补真实知识点。后端对纯章/节输出继续返回502，不保存候选；人工草稿可暂存不完整目录，但不能通过发布校验。
+- **兼容约束**：保留outline/concepts/prerequisites及现有状态码，不让模型为过校验编造知识点，不添加allow_empty或新模式字段。
+- **延期**：独立纯目录导入/暂存产品及其分步发布规则；需要时另定交付，不阻塞本次I2。
+
+### 9.3 驳回后恢复：新草稿重新编排，旧版保持只读
+
+- **决定/理由**：不实现原位reopen或reset。复用GET旧版/当前版本、POST现有editions和后续编辑审核。被驳回payload绑定旧基线/trace，直接改回draft或整份覆盖当前版本会混淆历史和审核依据。
+- **最小流程**：教师查看被驳回版和reason→按当前published_id新建普通草稿（无发布版则legacy基线）→人工迁入仍需保留的节点/关系/资源并修订→重新送审、审核、发布。节点稳定ID和真实SourceRef可保留，但要满足当前课程及来源校验；有冲突时教师处理，不能直接覆盖新的当前目录。
+- **复制边界**：I2只做“重新编排”指引/新草稿入口，不做自动差异合并或一键整版克隆。若人工组装完整curriculum后通过现有POST传入，必须基于当前目录，不把被驳回版的reviews、status、reviewed_fingerprint或旧extraction处置当作新草稿审批。普通重编排使用origin=teacher；被驳回trace留在原版本，不迁入新草稿；当前发布基线自动继承的trace仍按既有只读规则保存，不将其重置pending或视为新增内容已审。定制POST中无当前基线trace时extraction为null，不能为保留引文把document来源改成manual。
+- **兼容约束**：base_id仍由服务器指向当前发布版，不是被驳回ID；新revision=0、新审批必需。不能用PUT清掉既有草稿的trace，也不通过伪造pending重新调用resolve。相同抽取请求返回旧rejected结果时转此流程，不能把“重试”标为重新抽取成功。当前create允许传curriculum并不代表已实现安全克隆服务。
+- **延期**：一键克隆、自动重放决策、专用reopen/clone API和旧版关联字段。I2不新增审阅生命周期。
+
+### 9.4 长请求、重复提交和并发：同步有界调用＋结果复用
+
+- **决定/理由**：保留≤8块/8000字符、现有模型HTTP timeout_seconds=60、同步201响应、event_key、调用前/课程加锁后两次previous查询及状态复核。单章试点不新建SQL任务表或worker通道；60秒是HTTP超时配置，不承诺总响应时间的严格上限，排队/数据库等待还会增加耗时。
+- **后端必做核验**：重复同key请求若查到既有edition（无论其draft/in_review/approved/rejected/published），保留真实status且不重开。复用前仍须通过当前权限、文档版本和expected_edition_id校验；发布已改变基线时原请求返回409，不因缓存跳过校验。补并发隔离测试：通过现有锁/二次查询使成功结果收敛到同一版本；发生版本变化则明确409。异常分支不提交半批或绕过校验。多进程/SQLite争锁与崩溃恢复不在此单章承诺内，测试未通过不得声称强幂等完成。
+- **前端必做**：pending时禁止重复点击及同表单参数变更，关闭该mutation自动重试；网络断开/网关超时显示“结果待确认”，保留文档/hash/选块/intent/基线。先读取现有版本列表和详情查验，只有与本次上下文一致且无歧义时提示打开已有结果；没找到不等于从未提交成功。用户主动决定重试，不自动选最新一版、改变intent或改选块绕过event_key；不轮询不存在的任务API。
+- **兼容约束**：不新增job_id/202、Idempotency-Key头或请求nonce；event_key仍不含model/prompt版本，重排选块不触发强制重算。返回旧版按其状态显示；409不自动套新revision重发写操作。课程版本保存、处置、送审仍用CAS，publish重复调用仍只返回历史结果。
+- **承诺边界/延期**：并发请求可能重复调用收费模型，即使最终复用一个草稿；不保证模型exactly-once、断线取消或零重复费用。持久任务、跨进程调用去重、费用幂等和强制重新生成机制延期；不加仅进程内锁来冒充跨worker保证。
+
+### 9.5 资料公开与跨课程映射：沿用两层发布，补服务端成员校验
+
+**决定A：不合并资料published与课程publish，不新增原子联合发布接口。** `curriculum.validate`要求student文档先indexed/published，legacy又允许直接读取已公开资料，因而不能仅靠延后按钮或前端隐藏承诺“审核前不会公开”。使用现有接口按以下顺序完成I2：
+
+1. 原件保持published=false；解析、抽取、处置及索引均可在私有状态进行。当前已公开的原件不因抽取或草稿自动撤回；涉及需保密的新内容时使用新私有文档，不覆盖旧原件。
+2. **首次课程发布/范围不明时**，先以document.visibility=teacher完成原课程送审/审核/publish，建立当前发布指针，课程publish写入真实knowledge_ids，资料仍保持私有。无需先让新知识成为资料API的全局正式ID才能抽取；映射由该发布事务落地。
+3. 当前课程已有发布版且文档不在student绑定中后，确认原件全部允许学生访问；完成索引并显式PUT资料published=true，提交服务器回读的完整knowledge_ids。此时当前课程仍是teacher绑定（或未绑定该文档），学生原件下载/RAG应仍不可访问；此阶段需测试实际后端隔离，不能只测按钮隐藏。
+4. 基于当前发布版另建草稿，将该文档visibility改为student，再按原流程送审/审核/publish。发布后学生可读且来源restricted按实际可见性解除；若已有满足第3步隔离条件的发布基线，跳过首次teacher发布即可。新版本不能只带一个文档而误删其余当前目录/资源。
+5. 中途失败停在最近真实状态；不自动补发多个写请求，不静默撤回已被其他人公开的旧资源。教师撤回资料仍用published=false，保留历史版本；不得因映射校验修复而阻止紧急撤回。
+
+上述是**教师显式操作的既有发布流程组合**，不是后台两次自动发布功能；Qoder只呈现步骤/状态和入口。私有答案/隐藏用例原件始终不公开；同一文件混有私有内容时需教师另备可公开版本，不能靠学生绑定过滤替代原件隔离。
+
+**决定B：跨课成员校验纳入I2后端最小必做，不延期给前端。** 现有`validate_knowledge_ids`只验证GraphNode存在/type，管理员/多课教师可见的知识全集不代表所选课程。ZCode在`api/materials.py`内复用`course_scope.knowledge_ids(db,user,[course_id])`检查提交ID集合，不修改共享scope算法：
+
+- 上传或修改知识映射：非空ID必须为有效KnowledgePoint且属于所选文档/上传课程；不能用“用户有权访问另一课”放行。空数组保持合法，未知/外课ID统一业务422，不透露外课信息。重复上传沿用同课hash复用语义，不借重复请求暗改旧文档映射。
+- 已有发布版时以其成员范围为准；legacy时沿用现有课程范围兼容查询。新抽取候选尚非正式GraphNode，上传先传`[]`，在课程草稿ResourceBinding关联，通过课程publish更新文档映射；不让资料API接收任意未审候选ID。
+- `PUT published=true`时也检查完整提交映射，防止沿用旧的外课污染；映射更改仍受历史资源protect_resource保护，不覆盖旧版引用。`published=false`且映射与服务器当前值相同的撤回保持可用，即使历史映射不规范；修改映射的请求不借撤回绕过成员校验。
+- 不回填/删除历史映射、不自动迁移已发布资源；发现历史不规范数据显示需通过新课程版本修订。既有引用只读和409保护继续生效，用户不应被要求为修复新校验清库或重建课程。
+
+**前端约束**：默认上传knowledge_ids为空并通过课程草稿关联；若展示既有知识选择器，只用所选课程已发布structure中的知识节点，而不是全局`/knowledge`集合。legacy无完整目录时不推断全局成员，保留空关联并说明在编排中绑定；读取当前文档映射后原样提交可见性变更，不从旧表单重建映射。服务端校验仍是最后边界。
+
+**延期/兼容约束**：不改变legacy学生读取的全局兼容规则，不开放跨课共享知识，不新建原件脱敏/答案切分服务，不将两个发布改为一事务。路径、字段、HTTP状态与错误信封不变；只收紧本来不属于所选课程的映射，不扩大资料可见范围。无法用既有范围准确归属的历史样本阻塞该样本验收，交Codex处理，不悄悄放行跨课ID。
+
+### 9.6 确定后的任务与验收边界
+
+| 交付方 | 本轮I2开发准备后可分配的范围 | 必须验证 |
 |---|---|---|
-| 来源可信状态持久化 | 仅SourceRef＋resolution＋edition状态，缺独立原件/OCR核对标签 | 组合显示已可实现；是否新增审核人/核对时间/可信类型及迁移尚未决定，不得提交额外v1字段 |
-| 仅目录抽取 | intent=outline存在，但extract仍要求至少一个KnowledgePoint | I2是否支持纯章/节输出，还是明确提示需知识点；在决定前不能承诺纯目录成功 |
-| 驳回与重开候选 | rejected不可edit，resolve一次性，复制payload会带旧trace；create默认不是复制被驳回版 | 是否需要复制/重审显式流程、trace如何继承，尚无API；不得虚构reopen/reset |
-| 提供给前端的候选Schema | `/teacher/curriculum/schema` 返回Curriculum/DraftInput，未单独暴露ExtractRequest/ResolveRequest Schema | 当前以本文＋源码对接；是否补Schema端点字段由Codex协调，现有路径不新增 |
-| 并发幂等/长请求可靠性 | 同步60秒模型调用，event_key无独立唯一约束/任务表；旧同key结果可能不是draft | 是否扩SQL任务/调用幂等与重试历史、如何对待同key已审/驳回结果；不承诺已有job轮询 |
-| 课程知识映射与资料公开时序 | upload/publication知识ID验证偏存在性；无发布课程时仍有legacy读取，资料可见独立于课程发布 | 服务端课程成员校验、首次课程发布与原件开放是否需统一事务；在决定前只能用授权公开资料试点 |
-| 资源/内容候选范围 | AI只抽节点/关系，资源仅真实对象绑定；无video或小节内容块 | 保持I2边界；扩展资源抽取或C1内容生成时另定合同，不能给ExtractOutput添resources/content |
-| 多来源/版面精度与版本语义 | 一条SourceRef、局部首个span；抽取hash与RAG updated_at并存 | 是否统一版本命名、多证据结构/解析器版本入key，按真实材料需求另定；现有客户端必须保持两种版本语义 |
+| 后端ZCode | 资料接口同课成员校验/撤回例外；既有抽取来源、纯目录拒绝、整批处置与重复/并发收敛边界；只在分配材料需要时补解析缺口 | 两课/多课教师/管理员不能跨课标记，空映射/新候选映射/旧引用保护兼容；相同key复用原状态；并发无半批；teacher→资料可见→student发布各步隔离；I2不写学生证据 |
+| 前端Qoder | 来源派生说明、outline限制、整批决策；pending禁重入、超时结果待确认/409恢复；驳回后新建草稿指引；按所选课程映射和显式资料开放步骤 | 不新增payload字段/自动重试；不整版恢复旧trace；切课/切版本迟到响应不覆盖输入；资料未公开/未student绑定时不宣称学生可读；空目录或失败有可执行提示 |
+| Codex | 公共合同/核心文件保持单一编辑权、审查上述两个限域文件、集成及独立真实单章验收 | 对照当前API串联真实DeepSeek/Embedding/必要Judge0；失败和未测单列；不在此文档修订时派工或迁移 |
 
-本轮检查（2026-10-25）：文档22条API方法/路径与源码AST逐条匹配；4个JSON样例可解析，SourceRef/ExtractRequest/ResolveRequest样例通过现有Pydantic校验，示例引文span正确；UTF-8/LF、文件链接和围栏通过。后端相关隔离回归50项通过，明确排除1项迁移测试；Ruff通过，前端19文件/71项测试及TypeScript/Vite构建通过。保留原有Starlette/httpx弃用和大包提示。未调用真实DeepSeek/Embedding/Judge0/Neo4j，未进行浏览器真实端到端或部署验收；只新增本文件，不修改历次实施记录。
+补充隔离验收：outline返回仅Chapter/Section→502且不建草稿；rejected保留历史，重新编排仍需新审批；并发同key结果不被标成新模型调用成功；teacher绑定下资料设published=true仍禁止学生读，最终student版才可读；资料撤回和外课/历史异常映射分别测试。新要求未实施前，本轮已有回归通过不能视为这些场景已验收。
 
-本轮交付到此为止：仅新增本文件并提交，不分配ZCode/Qoder任务、不修改业务实现、不执行任何数据库迁移。合同样例不是真实验收记录。
+保留后续事项：前端独立ExtractRequest/ResolveRequest Schema端点、OCR原件核验记录、纯目录产品、一键克隆/重开、持久队列和跨进程费用去重、跨课共享授权/联合原子发布、多来源精确版面定位；资源内容生成和小节页面继续归C1/L1。它们均不阻塞按上述已冻结合同开展I2单章开发；真实材料或运行环境暴露阻塞时记录事实再调整，不先扩大合同。
+
+初稿验证记录（`d64b37c`，保留）：文档22条API方法/路径与源码AST逐条匹配；4个JSON样例可解析，SourceRef/ExtractRequest/ResolveRequest样例通过Pydantic校验；UTF-8/LF、文件链接和围栏通过。后端相关隔离回归50项、前端19文件/71项、Ruff及TypeScript/Vite构建通过，排除1项迁移测试；保留原有弃用和大包提示，未作真实外部服务或浏览器端到端验收。
+
+本次决策修订验证（2026-10-25）：再次核对五项涉及的源码、资料可见性及文件责任边界；22条API和4个JSON样例未改变，实际路由/Schema、引文span、链接、围栏及UTF-8/LF检查通过。重新执行上述隔离回归：后端50项通过、排除1项迁移测试；前端19文件/71项通过；Ruff与TypeScript/Vite构建通过，保留原有弃用及大包提示。仅契约发生受控修改；未调用真实DeepSeek/Embedding/Judge0/Neo4j，未执行数据库迁移、浏览器真实端到端或部署验收。本记录不替代后续新要求的实现验收，不改写历次实施记录。
+
+本次停止点：仅提交本契约的五项决策及必要联动修订，不分配ZCode/Qoder任务、不修改业务代码、不执行数据库迁移。等待后续并行开发；合同样例不是真实验收记录。
