@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { post } from "../../api";
+import { isUncertainWrite as uncertain } from "../../writeOutcome";
 import { ErrorBox, Panel } from "../../components";
 import type { CourseEdition } from "../../curriculumTypes";
 
 const errStatus = (error: unknown) => (error as { status?: number } | null)?.status;
-const uncertain = (error: unknown) => errStatus(error) === 0 || errStatus(error) === 504;
 
 // 按契约 §2.4 派生展示：SourceRef＋trace.resolution＋edition.status 组合，不新增持久化可信状态。
 function derivedState(resolution: string, edition: CourseEdition) {

@@ -2,6 +2,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public outcomeUnknown = false,
   ) {
     super(message);
   }
@@ -22,6 +23,7 @@ export async function api<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  const writing = !!options.method && !["GET", "HEAD"].includes(options.method.toUpperCase());
   let response: Response;
   try {
     response = await fetch("/api/v1" + path, {
@@ -35,7 +37,7 @@ export async function api<T>(
       },
     });
   } catch {
-    throw new ApiError("无法连接服务，请检查后端是否已启动。", 0);
+    throw new ApiError("无法连接服务，请检查后端是否已启动。", 0, true);
   }
   let body: {
     data?: T;
@@ -48,20 +50,22 @@ export async function api<T>(
   }
   if (!response.ok) {
     handleAuthFailure(path, response.status);
-    const fields = body?.error?.fields
-      ?.map(
+    const fields = (Array.isArray(body?.error?.fields) ? body.error.fields : [])
+      .filter(f => f && typeof f.field === "string" && typeof f.message === "string")
+      .map(
         (f: { field: string; message: string }) => `${f.field}：${f.message}`,
       )
       .join("；");
     throw new ApiError(
       fields ||
-        body?.error?.message ||
+        (typeof body?.error?.message === "string" ? body.error.message : "") ||
         `请求失败（HTTP ${response.status}）`,
       response.status,
+      response.status >= 500 && (response.status === 500 || typeof body?.error?.message !== "string"),
     );
   }
   if (!body || typeof body !== "object" || !("data" in body))
-    throw new ApiError("服务返回了无法解析的数据。", response.status);
+    throw new ApiError(writing ? "服务返回了无法解析的数据；写入结果待确认，请先核对服务器状态。" : "服务返回了无法解析的数据。", response.status, writing);
   return body.data as T;
 }
 

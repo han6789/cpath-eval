@@ -10,6 +10,7 @@ from app.config import get_settings
 from app.models import CourseDocument, DocumentChunk, Problem, ProblemKnowledge
 from .course_scope import course_ids  # shared/re-exported for existing callers
 from . import course_scope as curriculum_scope
+from .source_versions import timestamp_matches
 
 
 class Source(BaseModel):
@@ -168,7 +169,7 @@ def sources_current(db, user, retrieval):
         if (not chunk or not doc or chunk.document_id != doc.id or doc.course_id not in courses
                 or doc.id not in curriculum_scope.resource_ids(db, user, "document")):
             return False
-        if not doc.published or doc.status != "indexed" or doc.updated_at.isoformat() != source.document_revision:
+        if not doc.published or doc.status != "indexed" or not timestamp_matches(source.document_revision, doc.updated_at):
             return False
         if chunk.content != source.excerpt or doc.embedding_space != space(get_settings()):
             return False

@@ -68,7 +68,10 @@ def _chat(db, user, payload):
         current.status if current else "unknown", current.pass_ratio if current else None, [], payload.hint_level
     )
     if not current:
-        fallback = "尚无评测可用于当前代码，无法推断你的薄弱知识。请先选择题目并描述思路。" + fallback
+        fallback = (
+            "尚无评测可用于当前代码，无法判断测试是否通过或推断薄弱知识。"
+            "可以先核对课程来源并描述你的思路；需要代码诊断时再选择题目并提供代码。"
+        )
     if context.self_test:
         fallback = (
             f"本次自测状态：{context.self_test.status}。只对应自定义输入，不代表题目通过。"

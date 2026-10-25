@@ -192,6 +192,55 @@ it("shows version conflicts without claiming publication", async () => {
   ).toBe(false);
 });
 
+it("keeps local edits on an unknown save and reads server state without replaying submit", async () => {
+  teacherApi();
+  mount(<CurriculumManager />);
+  await userEvent.click(await screen.findByRole("button", { name: "基于当前课程新建草稿" }));
+  await screen.findByText("第 1 版 · 草稿", { selector: "span" });
+  await userEvent.selectOptions(screen.getByLabelText("选择课程节点"), "k");
+  await userEvent.clear(screen.getByLabelText("课程节点名称"));
+  await userEvent.type(screen.getByLabelText("课程节点名称"), "本地未确认内容");
+  await userEvent.click(screen.getByRole("button", { name: "更新草稿节点" }));
+  vi.mocked(put).mockRejectedValueOnce(Object.assign(new Error("test_mock lost response"), { status: 0 }));
+  await userEvent.click(screen.getByRole("button", { name: "保存并送审" }));
+  expect(await screen.findByText(/结果待确认/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "保存并送审" })).toBeDisabled();
+  expect(screen.getByRole("option", { name: "知识点 · 本地未确认内容" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "核对服务器版本" }));
+  expect(await screen.findByText(/服务器第 1 版 · 草稿 · 修订号 0/)).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "知识点 · 本地未确认内容" })).toBeInTheDocument();
+  expect(vi.mocked(post).mock.calls.some(([path]) => path.endsWith("/submit"))).toBe(false);
+  expect(put).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole("button", { name: "保留本地输入，结束核对" }));
+  expect(screen.getByRole("button", { name: "保存并送审" })).toBeEnabled();
+  expect(screen.getByRole("option", { name: "知识点 · 本地未确认内容" })).toBeInTheDocument();
+});
+
+it("reconciles an unknown publish only after an explicit read and adoption", async () => {
+  teacherApi();
+  const row = { ...structuredClone(original), status: "approved" as const, revision: 3 };
+  const read = vi.mocked(api).getMockImplementation()!;
+  let published = false;
+  vi.mocked(api).mockImplementation(async (path, options) => path === "/teacher/course-editions/edition-1"
+    ? { ...row, status: published ? "published" : "approved", revision: published ? 4 : 3, current: published } as never
+    : read(path, options));
+  mount(<CurriculumManager initialEditionId="edition-1" initialCourseId="c" />);
+  await screen.findByRole("button", { name: "发布审核通过的版本" });
+  vi.mocked(post).mockImplementationOnce(async () => {
+    published = true;
+    throw Object.assign(new Error("test_mock gateway timeout"), { status: 504 });
+  });
+  await userEvent.click(screen.getByRole("button", { name: "发布审核通过的版本" }));
+  expect(await screen.findByText(/结果待确认/)).toBeVisible();
+  expect(screen.queryByText(/已写入当前发布指针/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "核对服务器版本" }));
+  expect(await screen.findByText(/服务器第 1 版 · 已发布 · 修订号 4/)).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole("button", { name: "采用服务器版本（替换本地草稿）" }));
+  expect(await screen.findByText(/已写入当前发布指针/)).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
 it("reads the published hierarchy and real resources again after refresh", async () => {
   let number = 1;
   vi.mocked(api).mockImplementation(async (path) => {

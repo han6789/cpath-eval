@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
+import { isUncertainWrite as uncertain } from "../../writeOutcome";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
 import type { CourseDocument } from "../../types";
 import CourseExtraction from "./CourseExtraction";
@@ -10,8 +11,6 @@ type Structure = {
   nodes: { id: string; kind: string; name: string }[];
 };
 
-const errStatus = (error: unknown) => (error as { status?: number } | null)?.status;
-const uncertain = (error: unknown) => errStatus(error) === 0 || errStatus(error) === 504;
 
 export default function CourseMaterials({ onOpenEdition }: { onOpenEdition?: (id: string, course: string) => void }) {
   const cache = useQueryClient();

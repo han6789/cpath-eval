@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
+import { isUncertainWrite } from "../../writeOutcome";
 import { Badge, ErrorBox, Loading, Panel } from "../../components";
 import CandidateReview from "./CandidateReview";
 import type {
@@ -16,6 +17,10 @@ type CatalogItem = {
   id: string;
   title: string;
   knowledge_ids: string[];
+};
+type Recovery = {
+  scope: string; course: string; id?: string; stage: string; revision?: number;
+  baseline?: string | null; beforeIds?: string[]; conflict?: boolean;
 };
 const labels: Record<string, string> = {
   draft: "草稿",
@@ -62,6 +67,14 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
       ),
   });
   const course = selectedCourse || courses.data?.[0]?.id || "";
+  const scope = `${course}:${initialEditionId || ""}`;
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const activeCourse = useRef(course);
+  activeCourse.current = course;
+  const activeEdition = useRef(edition?.id);
+  activeEdition.current = edition?.id;
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
   const editions = useQuery({
     queryKey: ["course-editions", course],
     queryFn: () =>
@@ -77,6 +90,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
     enabled: !!course,
   });
   const remember = (row: CourseEdition) => {
+    if (row.course_id !== activeCourse.current) return;
     setEdition(row);
     setContent(structuredClone(row.curriculum));
     client.invalidateQueries({ queryKey: ["course-editions", course] });
@@ -85,38 +99,61 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
     client.invalidateQueries({ queryKey: ["knowledge"] });
     client.invalidateQueries({ queryKey: ["graph"] });
   };
+  const write = async (context: Recovery, run: () => Promise<CourseEdition>) => {
+    try {
+      return { row: await run(), scope: context.scope };
+    } catch (error) {
+      const conflict = (error as { status?: number })?.status === 409;
+      if (activeScope.current === context.scope && (isUncertainWrite(error) || conflict)) {
+        verify.reset();
+        setRecovery({ ...context, conflict });
+      }
+      throw error;
+    }
+  };
+  const written = ({ row, scope: requestScope }: { row: CourseEdition; scope: string }) => {
+    if (requestScope === activeScope.current) remember(row);
+  };
   const create = useMutation({
-    mutationFn: () =>
-      post<CourseEdition>(`/teacher/courses/${course}/editions`, {
-        expected_edition_id:
-          courses.data?.find((c) => c.id === course)?.published_id ?? null,
-      }),
-    onSuccess: remember,
+    retry: false,
+    mutationFn: () => {
+      const baseline = courses.data?.find(c => c.id === course)?.published_id ?? null;
+      return write({ scope, course, stage: "新建草稿", baseline, beforeIds: editions.data?.map(e => e.id) }, () =>
+        post<CourseEdition>(`/teacher/courses/${course}/editions`, { expected_edition_id: baseline }));
+    },
+    onSuccess: written,
   });
   const load = useMutation({
-    mutationFn: (id: string) =>
-      api<CourseEdition>(`/teacher/course-editions/${id}`),
-    onSuccess: remember,
+    retry: false,
+    mutationFn: async (id: string) => ({ row: await api<CourseEdition>(`/teacher/course-editions/${id}`), scope }),
+    onSuccess: written,
   });
   useEffect(() => { if (initialEditionId) load.mutate(initialEditionId); }, [initialEditionId]);
   const action = useMutation({
+    retry: false,
     mutationFn: async (
       command: "save" | "submit" | "approve" | "reject" | "publish",
     ) => {
       let row = edition!;
+      const context: Recovery = { scope, course, id: row.id, stage: command, revision: row.revision };
+      return write(context, async () => {
       if (
         (command === "save" || command === "submit") &&
         row.status === "draft"
       ) {
+        context.stage = "save";
         row = await put<CourseEdition>(`/teacher/course-editions/${row.id}`, {
           revision: row.revision,
           curriculum: content,
         });
+        if (activeScope.current !== scope) return row;
         remember(row);
       }
       if (command === "save") return row;
       const endpoint =
         command === "approve" || command === "reject" ? "review" : command;
+      context.stage = endpoint;
+      context.revision = row.revision;
       return post<CourseEdition>(
         `/teacher/course-editions/${row.id}/${endpoint}`,
         {
@@ -126,10 +163,25 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
             : {}),
         },
       );
+      });
     },
-    onSuccess: remember,
+    onSuccess: written,
   });
-  const editable = edition?.status === "draft" && !action.isPending;
+  const currentRecovery = recovery?.scope === scope ? recovery : null;
+  const verify = useMutation({
+    retry: false,
+    mutationFn: async () => {
+      const context = currentRecovery!;
+      if (context.id) return [await api<CourseEdition>(`/teacher/course-editions/${context.id}`)];
+      const rows = await api<{ id: string; origin: string }[]>(`/teacher/courses/${context.course}/editions`);
+      if (!context.beforeIds) return [];
+      const details = await Promise.all(rows.filter(r => r.origin === "teacher" && !context.beforeIds!.includes(r.id))
+        .map(r => api<CourseEdition & { base_id: string | null }>(`/teacher/course-editions/${r.id}`)));
+      return details.filter(r => r.course_id === context.course && r.base_id === context.baseline);
+    },
+  });
+  const busy = action.isPending || create.isPending || load.isPending || !!currentRecovery;
+  const editable = edition?.status === "draft" && !busy;
   const provenance = () => ({ kind: "manual" as const, locator: note.trim() });
   const editNode = (n?: CurriculumNode) => {
     setNodeId(n?.id || "");
@@ -170,7 +222,6 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
     });
     editNode();
   };
-  const busy = action.isPending || create.isPending || load.isPending;
   return (
     <>
       <Panel title="课程编排 · 草稿、审核与版本化发布">
@@ -190,6 +241,10 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
               setEdition(null);
               setContent(null);
               editNode();
+              setRecovery(null);
+              verify.reset();
+              create.reset();
+              action.reset();
             }}
           >
             {courses.data?.map((c) => (
@@ -234,6 +289,29 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
           .map((error, i) => (
             <ErrorBox key={i} error={error} />
           ))}
+        {currentRecovery && <div className="notice" role="status">
+          <p><strong>{currentRecovery.conflict ? "版本冲突" : "结果待确认"}：</strong>
+            {currentRecovery.stage}请求未得到可确认结果；课程、版本、本地草稿和审核意见已保留。页面不会自动重发或套用新修订号。</p>
+          <button className="secondary" disabled={verify.isPending} onClick={() => { verify.reset(); verify.mutate(); }}>
+            核对服务器版本
+          </button>
+          {verify.error && <ErrorBox error={verify.error} />}
+          {verify.data && <>
+            <p className="fine">只读取服务器当前状态，不代表上次请求一定成功；不会自动覆盖本地输入。
+              {!verify.data.length && " 未找到可核对版本不代表未保存，请稍后再查。"}
+              {verify.data.length > 1 && " 存在多个可能版本，无法唯一确认，请逐一人工核对。"}</p>
+            {verify.data.map(row => <div key={row.id}>
+              <p>服务器第 {row.number} 版 · {labels[row.status]} · 修订号 {row.revision} · {row.current ? "当前有效" : "非当前指针"}</p>
+              <details><summary>查看服务器课程内容</summary><pre>{JSON.stringify(row.curriculum, null, 2)}</pre></details>
+              <button className="secondary" disabled={verify.data.length !== 1} onClick={() => {
+                remember(row); setRecovery(null); verify.reset(); action.reset(); create.reset();
+              }}>采用服务器版本（替换本地草稿）</button>
+            </div>)}
+          </>}
+          <button className="secondary" disabled={verify.isPending} onClick={() => {
+            setRecovery(null); verify.reset(); action.reset(); create.reset();
+          }}>保留本地输入，结束核对</button>
+        </div>}
         {edition && (
           <>
             <Badge>
@@ -272,6 +350,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                   <textarea
                     aria-label="课程审核意见"
                     value={reviewReason}
+                    disabled={busy}
                     onChange={(e) => setReviewReason(e.target.value)}
                   />
                 </label>
@@ -325,8 +404,8 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
             )}
             {edition.status === "published" && (
               <p className="fine">
-                已写入当前发布指针：学生与 AI
-                学伴读取本版结构；旧版本与学习记录保留。若要把新原件开放给学生，请按资料工作台的两层发布步骤操作。
+                {edition.current ? "已写入当前发布指针：学生与 AI 学伴读取本版结构。" : "历史发布版，当前指针未指向本版；学生与 AI 学伴读取当前有效版。"}
+                旧版本与学习记录保留。若要把新原件开放给学生，请按资料工作台的两层发布步骤操作。
               </p>
             )}
             {edition.reviews.map((r, i) => (
@@ -337,7 +416,9 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
           </>
         )}
       </Panel>
-      {edition?.curriculum.extraction && <CandidateReview key={edition.id + ":" + edition.revision} edition={edition} onResolved={remember} />}
+      {edition?.curriculum.extraction && <CandidateReview key={edition.id + ":" + edition.revision} edition={edition} onResolved={row => {
+        if (row.id === activeEdition.current) remember(row);
+      }} />}
       {content && (
         <>
           <div className="two-columns">

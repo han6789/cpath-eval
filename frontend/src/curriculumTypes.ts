@@ -59,6 +59,7 @@ export type CourseEdition = {
   revision: number;
   status: "draft" | "in_review" | "approved" | "rejected" | "published";
   origin: string;
+  base_id?: string | null;
   current: boolean;
   curriculum: Curriculum;
   reviews: { reviewer_id: string; reason: string; approved: boolean }[];

@@ -38,6 +38,7 @@ function editionRow(status: CourseEdition["status"], number: number, id = `ed-${
     revision: 0,
     status,
     origin: "extraction_candidate",
+    base_id: null,
     current: false,
     reviews: [],
     curriculum: { version: "course-ontology.v1", nodes: [], relations: [], resources: [], extraction: null },
@@ -112,7 +113,7 @@ it("shows the reused edition's real status instead of claiming a fresh draft", a
   expect(screen.getByText(/重复抽取会复用该版本，不产生新草稿/)).toBeInTheDocument();
 });
 
-it("reports uncertain network results and looks up matching editions by context", async () => {
+it.each([null, "another-baseline"])("looks up uncertain results only under the original baseline (%s)", async baseline => {
   vi.mocked(api).mockImplementation(async (path: string) => {
     if (path === "/teacher/curriculum/courses")
       return [{ id: "c", title: "C 课程", published_id: null }] as never;
@@ -122,6 +123,7 @@ it("reports uncertain network results and looks up matching editions by context"
     if (path === "/teacher/course-editions/ed-9")
       return {
         ...editionRow("draft", 9, "ed-9"),
+        base_id: baseline,
         curriculum: {
           version: "course-ontology.v1" as const,
           nodes: [],
@@ -156,6 +158,12 @@ it("reports uncertain network results and looks up matching editions by context"
   // 重试始终是教师主动决定：按钮保持可用，页面不自动重发。
   expect(screen.getByRole("button", { name: "生成课程候选草稿" })).toBeEnabled();
   await userEvent.click(screen.getByRole("button", { name: "核对课程已有版本" }));
+  if (baseline !== null) {
+    expect(await screen.findByText(/未找到与本次选块完全一致的已有版本/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "打开该版本" })).not.toBeInTheDocument();
+    expect(onOpen).not.toHaveBeenCalled();
+    return;
+  }
   expect(
     await screen.findByText(/发现 1 个与本次选块一致的已有版本：第 9 版 · 草稿/),
   ).toBeInTheDocument();

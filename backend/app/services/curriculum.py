@@ -24,6 +24,7 @@ from app.models import (
     now,
 )
 from . import course_scope as scope
+from .source_versions import timestamp_key, timestamp_matches
 from app.adapters.embedding import space
 from app.config import get_settings
 
@@ -146,7 +147,9 @@ def source_valid(db, course_id, source, existing_ids):
             raise HTTPException(422, "人工来源请填写说明，不得冒用文档 ID")
     elif source.kind == "document":
         doc = db.get(CourseDocument, source.reference_id)
-        if not doc or doc.course_id != course_id or source.revision not in {doc.content_hash, doc.updated_at.isoformat()}:
+        if not doc or doc.course_id != course_id or (
+            source.revision != doc.content_hash and not timestamp_matches(source.revision, doc.updated_at)
+        ):
             raise HTTPException(409, "来源文档不存在、越界或版本已变化")
         chunks = list(db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == doc.id)))
         if not source.quote or not any(source.quote in c.content and c.locator == source.locator for c in chunks):
@@ -291,7 +294,7 @@ def validate(db, row):
             raise HTTPException(422, "课程资料缺少当前模型的有效分块索引")
         cases = (
             [
-                (c.id, c.updated_at.isoformat())
+                (c.id, timestamp_key(c.updated_at))
                 for c in db.scalars(select(TestCase).where(TestCase.problem_id == obj.id))
             ]
             if binding.kind == "problem"
@@ -299,7 +302,7 @@ def validate(db, row):
         )
         if binding.kind == "problem" and not cases:
             raise HTTPException(422, "正式练习缺少测试用例")
-        facts.append(dict(kind=binding.kind, id=obj.id, revision=obj.updated_at.isoformat(), cases=cases))
+        facts.append(dict(kind=binding.kind, id=obj.id, revision=timestamp_key(obj.updated_at), cases=cases))
     return data, fingerprint(dict(payload=row.payload, resources=facts))
 
 
