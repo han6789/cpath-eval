@@ -66,7 +66,10 @@ function mount(child: React.ReactNode) {
   );
 }
 
-it("imports multipart course material, indexes it and publishes only by explicit teacher action", async () => {
+it.each([
+  ["lecture.txt", "text/plain"],
+  ["test_mock.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+])("imports multipart %s, indexes it and publishes only by explicit teacher action", async (filename, contentType) => {
   let uploaded = false;
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (path === "/materials/courses")
@@ -78,6 +81,7 @@ it("imports multipart course material, indexes it and publishes only by explicit
       const form = options?.body as FormData;
       expect(form.get("course_id")).toBe("course");
       expect(form.get("file")).toBeInstanceOf(File);
+      expect((form.get("file") as File).name).toBe(filename);
       uploaded = true;
       return { ...doc, status: "parsed" } as never;
     }
@@ -90,7 +94,7 @@ it("imports multipart course material, indexes it and publishes only by explicit
   const user = userEvent.setup();
   await user.upload(
     screen.getByLabelText("课程文件"),
-    new File(["scanf"], "lecture.txt", { type: "text/plain" }),
+    new File(["test_mock upload bytes"], filename, { type: contentType }),
   );
   expect(
     (screen.getByLabelText("课程文件") as HTMLInputElement).files,

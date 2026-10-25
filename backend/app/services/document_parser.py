@@ -1,4 +1,4 @@
-"""Bounded extraction. Page/slide numbers are real; TXT uses line ranges, never fake pages."""
+"""Bounded extraction with real page/slide, line or DOCX body positions."""
 
 from io import BytesIO
 from pathlib import Path
@@ -85,17 +85,24 @@ def parse_document(filename, raw):
                         parts.extend(" | ".join(cell.text for cell in row.cells) for row in shape.table.rows)
                 title = slide.shapes.title.text[:200] if slide.shapes.title else ""
                 sections.append((i, title, f"幻灯片 {i}", "\n".join(parts)))
+        elif suffix == ".docx":
+            from app.services.docx_parser import DocxInvalid, sections as docx_sections
+
+            try:
+                sections, warnings = docx_sections(raw)
+            except DocxInvalid as exc:
+                raise DocumentInvalid(str(exc)) from None
         elif suffix == ".ppt":
             raise DocumentInvalid("旧版 .ppt 请先另存为 .pptx；本环境未配置安全的旧格式转换器。")
         else:
-            raise DocumentInvalid("支持 PDF、PPTX、TXT、MD；旧 PPT 请先另存为 PPTX。")
+            raise DocumentInvalid("支持 PDF、PPTX、DOCX、TXT、MD；旧 PPT 请先另存为 PPTX。")
     except DocumentInvalid:
         raise
     except Exception:
         raise DocumentInvalid("资料解析失败：请检查文件是否损坏、加密或格式与扩展名不符。") from None
     chunks = []
     for page, chapter, locator, text in sections:
-        text = text.strip()
+        text = text.strip("\r\n") if suffix == ".docx" else text.strip()
         # Stay within individual pages/slides; overlap preserves local context.
         for offset in range(0, max(0, len(text) - 100), 800) if len(text) > 900 else ([0] if text else []):
             chunks.append(

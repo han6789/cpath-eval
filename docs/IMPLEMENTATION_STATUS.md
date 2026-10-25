@@ -287,3 +287,13 @@ Judge0共45次结果GET、41次观察到排队、0次采样到Processing（不�
 - I2 直接复用 `GET /api/v1/teacher/curriculum/schema`、`GET /teacher/courses/{course_id}/resource-catalog`、`POST /teacher/courses/{course_id}/editions`（origin=extraction_candidate）及同一套 edit/submit/review/publish。候选仅存 SQL 草稿；文档来源要求 revision、真实 locator 和逐字 quote。接口及边界见 [产品路线图](PRODUCT_ROADMAP.md#i1-操作入口与-i2-可复用合同)。未安装 Docling/LangExtract/openpyxl，未实现自动抽取或批量发布。
 - **未部署**：现有开发库仍为 0006；未升级、重建、seed/bootstrap 或写入测试成绩，`.env` 未修改。启用新代码前必须先备份并取得迁移授权，再在 Miniconda cpatheval 环境、backend 目录执行 `python -m alembic upgrade head`（目标 0008）；本轮未执行该开发库命令。新版本在旧库返回 503 是保护性检查，不能标记已可在旧库运行。
 - **NOT RUN**：本轮真实 Judge0/DeepSeek/Embedding/Neo4j、真实 PostgreSQL 并发、完整浏览器端到端及真实教师课堂试点；已有服务通过本轮隔离回归保护，但不继承为本轮真实 API 通过。I1 后续仍需共享知识授权、资源版本升级工具及规模化差异审核；Neo4j 投影、I2 导入和 I3 以后能力均未提前实施。
+
+## I2 准备：DOCX 解析与用户原件归档（2026-10-25）
+
+- 起点 `master / 78f12cf`，工作区干净。仅扩展文档解析、上传入口的格式选择、相关测试和文档；未改数据模型、API字段、审核发布、来源校验或知识图谱抽取算法，无新增依赖。未创建worktree或启动其他模块开发。
+- `document_parser` 增加DOCX分支，专用OOXML读取器按主正文顺序提取标题、段落和表格行，保留单元格内段落、代码换行/缩进、制表符与符号。`page=null`，来源使用正文段落/表格行位置，沿用chunk_id及块内字符区间；不编造排版页码。标题识别支持标题样式、继承的大纲级别及有限文字模式。DOCX包限80MB声明解压量/2000文件项，拒绝DTD、重复包项、加密/损坏或无文字材料；原10MB/300块限制保持。
+- 两份用户提供的真实文件按字节复制到 [test_materials/i2](../test_materials/i2/README.md)，SHA-256与Downloads原件一致。大纲 **78块**、循环教材 **158块**，均正常解析。样本正文自述为教学样例，不冒充正式学校文件；其中五道练习仅为题目草案。原文中的教学/抽取提示仅作为材料数据。本轮没有预编候选知识点、关系或正式题。
+- **PASS（真实文件＋隔离API）**：两份原件分别完成解析、上传后原字节保存、重复上传复用、课程片段回读、教师原件下载与学生私有原件拒绝；段落/表格位置可用于现有SourceRef校验，错误字符区间拒绝。核对循环教材代码中的`#include`、换行、缩进、`%lld`和`\\n`，以及星号输出的多行结构；API用独立临时SQLite，未连接开发库、调用模型或建立向量索引。
+- **PASS（隔离回归）**：Miniconda `cpatheval`，backend执行 `python -m pytest tests/test_docx_parser.py tests/test_course_rag.py tests/test_course_extraction.py tests/test_curriculum.py -k "not schema_0006_0007_head_preserves_rows_and_readiness" -o addopts="" -q`，**66 passed / 1 deselected**（新增16项DOCX/文本兼容检查，明确排除迁移用例）。原PDF真实页码/扫描失败、PPTX表格/标题、TXT及Markdown行号、GB18030/BOM兼容，以及现有抽取/审核发布回归通过；新增包限制、非法XML/DTD、长段覆盖、正文/嵌套表格顺序、修订和代码空白检查。既有模型相关回归使用`test_mock`，不计为真实AI验收。
+- **PASS**：Ruff `check app seed tests`；前端`npm test` **19文件/72项**（补充DOCX选择与multipart文件名保留）；`npm run build` TypeScript/Vite成功。保留既有Starlette/httpx弃用及大chunk提示。原件hash、UTF-8/LF及Git差异在提交前复核。
+- **边界/NOT RUN**：DOCX不提供渲染页码、字体/合并单元格版式或自动列表编号，不解析图片、公式、文本框、页眉页脚、批注或外部链接目标；修订取插入文字并跳过删除文字且提示核对。未进行Word页面渲染/视觉验收、真实浏览器端到端、真实AI知识图谱抽取/跨文档合并、DeepSeek/Embedding/Judge0/Neo4j调用或部署。未执行数据库迁移/bootstrap/seed到开发库，未改`.env`、成绩/掌握度/路线。后续真实I2抽取仍须另行执行契约验收，不能以本轮解析通过代替。

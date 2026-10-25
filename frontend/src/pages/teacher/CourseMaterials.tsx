@@ -57,8 +57,8 @@ export default function CourseMaterials({ onOpenEdition }: { onOpenEdition?: (id
   return (
     <><Panel title="课程资料 · 导入、索引与发布">
       <p>
-        支持有文字层的 PDF、PPTX、TXT/MD，最大 10MB、300 分块。旧 PPT 请先另存为
-        PPTX，扫描 PDF 请先 OCR。
+        支持有文字层的 PDF、PPTX、DOCX、TXT/MD，最大 10MB、300 分块。旧 PPT 请先另存为
+        PPTX，扫描 PDF 请先 OCR；DOCX 按正文段落和表格行定位，不提供排版页码。
       </p>
       <p className="fine">
         导入后调用已配置的 Embedding
@@ -113,7 +113,7 @@ export default function CourseMaterials({ onOpenEdition }: { onOpenEdition?: (id
           <input
             aria-label="课程文件"
             type="file"
-            accept=".pdf,.pptx,.txt,.md"
+            accept=".pdf,.pptx,.docx,.txt,.md"
             required
             onChange={(e) => setFile(e.target.files?.[0] || null)}
           />
