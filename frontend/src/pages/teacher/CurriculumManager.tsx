@@ -4,6 +4,7 @@ import { api, post, put } from "../../api";
 import { isUncertainWrite } from "../../writeOutcome";
 import { Badge, ErrorBox, Loading, Panel } from "../../components";
 import CandidateReview from "./CandidateReview";
+import LessonContentEditor from "./LessonContentEditor";
 import type {
   CourseEdition,
   Curriculum,
@@ -11,6 +12,7 @@ import type {
   CurriculumRelation,
   CurriculumResource,
 } from "../../curriculumTypes";
+import type { LessonCatalogItem } from "../../lessonTypes";
 
 type CatalogItem = {
   kind: CurriculumResource["kind"];
@@ -59,6 +61,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
   const [visibility, setVisibility] = useState<"student" | "teacher">(
     "student",
   );
+  const [lessonSectionId, setLessonSectionId] = useState("");
   const courses = useQuery({
     queryKey: ["curriculum-courses"],
     queryFn: () =>
@@ -180,7 +183,28 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
       return details.filter(r => r.course_id === context.course && r.base_id === context.baseline);
     },
   });
-  const busy = action.isPending || create.isPending || load.isPending || !!currentRecovery;
+  // 小节内容写入与结构写入共用同一恢复通道：未知结果/冲突只回读核对，不自动重放。
+  const lessonWrite = useMutation({
+    retry: false,
+    mutationFn: async ({
+      stage,
+      run,
+    }: {
+      stage: string;
+      run: () => Promise<CourseEdition>;
+    }) =>
+      write(
+        { scope, course, id: edition?.id, stage, revision: edition?.revision },
+        run,
+      ),
+    onSuccess: written,
+  });
+  const busy =
+    action.isPending ||
+    create.isPending ||
+    load.isPending ||
+    lessonWrite.isPending ||
+    !!currentRecovery;
   const editable = edition?.status === "draft" && !busy;
   const provenance = () => ({ kind: "manual" as const, locator: note.trim() });
   const editNode = (n?: CurriculumNode) => {
@@ -222,6 +246,10 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
     });
     editNode();
   };
+  const lessonSections =
+    content?.nodes.filter((n) => n.kind === "Section") ?? [];
+  const lessonSection =
+    lessonSections.find((s) => s.id === lessonSectionId) ?? null;
   return (
     <>
       <Panel title="课程编排 · 草稿、审核与版本化发布">
@@ -241,10 +269,12 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
               setEdition(null);
               setContent(null);
               editNode();
+              setLessonSectionId("");
               setRecovery(null);
               verify.reset();
               create.reset();
               action.reset();
+              lessonWrite.reset();
             }}
           >
             {courses.data?.map((c) => (
@@ -766,6 +796,52 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                 </li>
               ))}
             </ul>
+          </Panel>
+          <Panel title="小节教学内容 · 生成、编辑与学生视图预览">
+            <p className="fine">
+              为单个 Section 生成 AI 教学提案（依据真实教材选块），教师采纳并编辑后，
+              随整版课程走既有送审/审核/发布流程；本面板不单独发布小节，生成结果不会直接覆盖已发布版本。
+            </p>
+            {!lessonSections.length ? (
+              <p className="fine">
+                当前草稿还没有小节（Section）：请先在“章、节与知识点”中创建小节，
+                再选择小节编排教学内容。
+              </p>
+            ) : (
+              <>
+                <label>
+                  选择小节
+                  <select
+                    aria-label="选择小节"
+                    value={lessonSection?.id ?? ""}
+                    disabled={busy}
+                    onChange={(e) => setLessonSectionId(e.target.value)}
+                  >
+                    <option value="">请选择小节</option>
+                    {lessonSections.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {lessonSection && (
+                  <LessonContentEditor
+                    key={`${edition!.id}:${lessonSection.id}`}
+                    edition={edition!}
+                    curriculum={content}
+                    section={lessonSection}
+                    catalog={catalog.data ?? []}
+                    editable={editable}
+                    busy={busy}
+                    onEdition={remember}
+                    onWrite={async (stage, run) =>
+                      (await lessonWrite.mutateAsync({ stage, run })).row
+                    }
+                  />
+                )}
+              </>
+            )}
           </Panel>
         </>
       )}
