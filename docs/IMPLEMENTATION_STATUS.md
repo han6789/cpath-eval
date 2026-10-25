@@ -297,3 +297,12 @@ Judge0共45次结果GET、41次观察到排队、0次采样到Processing（不�
 - **PASS（隔离回归）**：Miniconda `cpatheval`，backend执行 `python -m pytest tests/test_docx_parser.py tests/test_course_rag.py tests/test_course_extraction.py tests/test_curriculum.py -k "not schema_0006_0007_head_preserves_rows_and_readiness" -o addopts="" -q`，**66 passed / 1 deselected**（新增16项DOCX/文本兼容检查，明确排除迁移用例）。原PDF真实页码/扫描失败、PPTX表格/标题、TXT及Markdown行号、GB18030/BOM兼容，以及现有抽取/审核发布回归通过；新增包限制、非法XML/DTD、长段覆盖、正文/嵌套表格顺序、修订和代码空白检查。既有模型相关回归使用`test_mock`，不计为真实AI验收。
 - **PASS**：Ruff `check app seed tests`；前端`npm test` **19文件/72项**（补充DOCX选择与multipart文件名保留）；`npm run build` TypeScript/Vite成功。保留既有Starlette/httpx弃用及大chunk提示。原件hash、UTF-8/LF及Git差异在提交前复核。
 - **边界/NOT RUN**：DOCX不提供渲染页码、字体/合并单元格版式或自动列表编号，不解析图片、公式、文本框、页眉页脚、批注或外部链接目标；修订取插入文字并跳过删除文字且提示核对。未进行Word页面渲染/视觉验收、真实浏览器端到端、真实AI知识图谱抽取/跨文档合并、DeepSeek/Embedding/Judge0/Neo4j调用或部署。未执行数据库迁移/bootstrap/seed到开发库，未改`.env`、成绩/掌握度/路线。后续真实I2抽取仍须另行执行契约验收，不能以本轮解析通过代替。
+
+## I2 后端契约补强：同课映射、撤回兼容与来源/目录/并发测试（2026-10-25）
+
+- 基线 `feature/i2-backend / cef974e`（未合并 master）。仅修改 `backend/app/api/materials.py`，新增 `backend/tests/test_i2_contract_decisions.py` 与本节记录；未改数据模型、Alembic、发布器、前端或审核系统，未新增依赖或迁移开发库。
+- 上传与资料 PUT 的知识映射改用 `course_scope.knowledge_ids(db,user,[course_id])` 做同课程成员校验：空数组合法，未知/外课ID统一 422“关联知识点不存在或不属于本课程”且不回显该ID；多课教师与管理员同样不能跨课标记。已有发布版以发布节点为成员基线，legacy 沿用原课程范围兼容查询；同课同hash重复上传仍返回原文档，不改写既有映射。
+- 撤回兼容：`published=false` 且提交映射与服务器当前值相同时跳过成员校验，即使历史映射不规范也可紧急撤回；`published=true` 或映射变更时始终校验。变更已被发布版引用的映射仍由 `protect_resource` 返回 409。
+- 新增 14 项隔离测试（`test_mock` 模型/Embedding，临时 SQLite）：跨课上传/PUT 与发布版成员基线；重复上传复用（同课同hash异名、异课）及并发唯一冲突 409；发布版引用文档的撤回/改映射/再发布；纯目录(outline)输出 502 且不建草稿、含知识点的 outline 通过；同词多处引文取首个精确 span 并可送审，locator/chunk/span/修订不匹配分别 422/409（含 DB `updated_at` ISO 兼容路径）；同 `event_key` 重排选块复用且保留 `in_review` 状态、发布后基线变化 409；模型等待期间另一请求先落库时经课程锁与二次查询收敛为同一草稿（模型可被调用两次）、资料 hash/块内容/课程基线变化返回 409 且不落半批。
+- **PASS（隔离）**：Miniconda `cpatheval`，backend 全量 `python -m pytest -k "not schema_0006_0007_head_preserves_rows_and_readiness" -o addopts="" -q` → **311 passed / 1 deselected**；契约指定四文件回归 80 passed / 1 deselected；Ruff `check app seed tests` PASS。保留既有 Starlette/httpx 弃用提示。
+- **NOT RUN / 未解决**：未运行迁移保留用例、未连接开发库、未执行 bootstrap/seed/迁移；未调用真实 DeepSeek/Embedding/Judge0/Neo4j，未做浏览器或真实单章端到端。并发用例是进程内服务层模拟，不承诺多进程/SQLite 争锁或模型 exactly-once。SQLite 下 `SourceRef.revision` 使用 API 返回的带时区 `updated_at` 与 `curriculum.source_valid` 的 naive `isoformat()` 不一致（PostgreSQL 应一致）；`services/curriculum.py` 属 Codex 单一编辑范围，本轮未改。
