@@ -13,7 +13,6 @@ from app.adapters.embedding import EmbeddingUnavailable, embed, space
 from app.config import get_settings
 from app.db import get_db
 from app.models import Course, CourseDocument, DocumentChunk, Problem, Submission, User
-from app.repositories.catalog import validate_knowledge_ids
 from app.schemas import ChatInput
 from app.security import current_user, teacher
 from app.services.document_parser import DocumentInvalid, MAX_BYTES, parse_document
@@ -36,6 +35,13 @@ def managed(db, user, id):
     doc = require(db, CourseDocument, id)
     course_access(db, user, doc.course_id)
     return doc
+
+
+def require_course_knowledge(db, user, course_id, ids):
+    # Global access to another course must not admit foreign IDs; keep the
+    # message neutral so an unrelated course's existence is not disclosed.
+    if ids and not set(ids) <= course_scope.knowledge_ids(db, user, [course_id]):
+        raise HTTPException(422, "关联知识点不存在或不属于本课程")
 
 
 @router.get("/materials/courses")
@@ -76,8 +82,8 @@ def upload(
             raise ValueError()
     except ValueError:
         raise HTTPException(422, "knowledge_ids 必须为知识点 ID 数组，最多40项") from None
-    if ids and not validate_knowledge_ids(db, ids):
-        raise HTTPException(422, "关联知识点不存在")
+    if ids:
+        require_course_knowledge(db, user, course_id, ids)
     filename = Path((file.filename or "").replace("\\", "/")).name[:255]
     raw = file.file.read(MAX_BYTES + 1)
     try:
@@ -140,10 +146,13 @@ def index(id: str, user: User = Depends(teacher), db: Session = Depends(get_db))
 @router.put("/teacher/materials/{id}")
 def publication(id: str, payload: Publication, user: User = Depends(teacher), db: Session = Depends(get_db)):
     doc = managed(db, user, id)
-    if set(payload.knowledge_ids) != set(doc.knowledge_ids):
+    changed = set(payload.knowledge_ids) != set(doc.knowledge_ids)
+    if changed:
         course_scope.protect_resource(db, "document", id)
-    if payload.knowledge_ids and not validate_knowledge_ids(db, payload.knowledge_ids):
-        raise HTTPException(422, "关联知识点不存在")
+    # A withdrawal that leaves the stored mapping untouched stays possible even
+    # for irregular historical data; publishing or remapping is always checked.
+    if payload.knowledge_ids and (payload.published or changed):
+        require_course_knowledge(db, user, doc.course_id, payload.knowledge_ids)
     if payload.published and doc.status != "indexed":
         raise HTTPException(422, "请先成功建立索引再发布。")
     doc.published, doc.knowledge_ids = payload.published, payload.knowledge_ids
