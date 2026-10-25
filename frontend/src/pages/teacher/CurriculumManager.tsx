@@ -292,13 +292,42 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
               </>
             )}
             {edition.status === "approved" && (
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => action.mutate("publish")}
-              >
-                发布审核通过的版本
-              </button>
+              <>
+                <p className="fine">
+                  发布是显式动作：确认当前目录、来源与资源指纹一致后才会写入当前指针；审核通过不会自动发布，旧发布版与学习记录保留。涉及原件对学生可见时，请先在资料工作台完成索引并“发布资料”，再以新草稿把资源访问范围改为“课程学生”并重新送审发布（两层发布）。
+                </p>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => action.mutate("publish")}
+                >
+                  发布审核通过的版本
+                </button>
+              </>
+            )}
+            {edition.status === "rejected" && (
+              <div className="notice">
+                <p>
+                  此版本已驳回并保持只读：没有原位重开或撤销送审，驳回意见与抽取处置记录只保留在本版本。
+                </p>
+                <p className="fine">
+                  请基于当前发布目录新建普通草稿（尚无发布版时基于旧目录），人工迁入仍需保留的节点、关系与资源并修订，再重新送审、审核、发布。新草稿需要全新审批，不会继承本版的审核记录；节点稳定
+                  ID 与真实来源可沿用，但须通过当前来源校验。
+                </p>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => create.mutate()}
+                >
+                  基于当前课程新建草稿重新编排
+                </button>
+              </div>
+            )}
+            {edition.status === "published" && (
+              <p className="fine">
+                已写入当前发布指针：学生与 AI
+                学伴读取本版结构；旧版本与学习记录保留。若要把新原件开放给学生，请按资料工作台的两层发布步骤操作。
+              </p>
             )}
             {edition.reviews.map((r, i) => (
               <p className="fine" key={i}>
