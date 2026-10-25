@@ -7,7 +7,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy import delete, func, select, update
 
-from app.course_contract import Curriculum, EDGE_TYPES
+from app.course_contract import Curriculum, EDGE_TYPES, parse_curriculum
 from app.models import (
     Course,
     CourseDocument,
@@ -165,8 +165,8 @@ def source_valid(db, course_id, source, existing_ids):
             raise HTTPException(422, "既有来源引用不存在或不属于课程")
 
 
-def validate(db, row):
-    data = Curriculum.model_validate(row.payload)
+def validate(db, row, *, publishing=True):
+    data = parse_curriculum(row.payload)
     if data.extraction:
         if any(n.resolution == "pending" for n in data.extraction.nodes) or any(e.resolution == "pending" for e in data.extraction.relations):
             raise HTTPException(422, "请先核对并处理全部 AI 候选，再送审")
@@ -303,6 +303,14 @@ def validate(db, row):
         if binding.kind == "problem" and not cases:
             raise HTTPException(422, "正式练习缺少测试用例")
         facts.append(dict(kind=binding.kind, id=obj.id, revision=timestamp_key(obj.updated_at), cases=cases))
+    from app.lesson_contract import CurriculumV2
+    from . import lesson_content
+
+    if isinstance(data, CurriculumV2):
+        if publishing:
+            facts.extend(lesson_content.validate_lesson_publication(db, row, data))
+        else:
+            lesson_content.validate_lesson_references(db, row, data)
     return data, fingerprint(dict(payload=row.payload, resources=facts))
 
 
@@ -312,14 +320,24 @@ def create(db, user, course_id, request):
     head = scope.published(db, course_id)
     if request.expected_edition_id != (head.id if head else None):
         raise HTTPException(409, "已发布课程版本已变化，请刷新")
+    from app.lesson_contract import CurriculumV2
+
+    if request.curriculum is not None:
+        current = parse_curriculum(head.payload) if head else None
+        if isinstance(request.curriculum, CurriculumV2):
+            if not isinstance(current, CurriculumV2):
+                raise HTTPException(409, "小节内容只能通过内容提案采纳生成，不能直接新建为 v2")
+            if request.curriculum.lessons != current.lessons:
+                raise HTTPException(409, "小节正文必须使用专用保存接口，不能随新草稿改写")
+            from . import lesson_content
+
+            lesson_content.validate_removed_dependencies(current, request.curriculum)
+        elif isinstance(current, CurriculumV2):
+            raise HTTPException(409, "当前发布版包含小节内容，不能降级为 v1 草稿")
+        payload = request.curriculum.model_dump()
+    else:
+        payload = deepcopy(head.payload) if head else legacy_snapshot(db, course_id)
     number = (db.scalar(select(func.max(CourseEdition.number)).where(CourseEdition.course_id == course_id)) or 0) + 1
-    payload = (
-        request.curriculum.model_dump()
-        if request.curriculum
-        else deepcopy(head.payload)
-        if head
-        else legacy_snapshot(db, course_id)
-    )
     row = CourseEdition(
         course_id=course_id,
         number=number,
@@ -331,6 +349,11 @@ def create(db, user, course_id, request):
         revision=0,
     )
     db.add(row)
+    db.flush()
+    if isinstance(payload.get("version"), str) and payload["version"] == "course-ontology.v2":
+        from . import lesson_content
+
+        lesson_content.validate_lesson_references(db, row, parse_curriculum(payload))
     db.commit()
     return public(db, row)
 
@@ -345,10 +368,27 @@ def change(db, user, row, request, action):
     if action == "edit":
         if row.status != "draft":
             raise HTTPException(409, "仅草稿可以编辑；审核/历史版本请另建草稿")
+        from app.lesson_contract import CurriculumV2
+
+        current = parse_curriculum(row.payload)
+        if isinstance(current, CurriculumV2):
+            if not isinstance(request.curriculum, CurriculumV2):
+                raise HTTPException(409, "含小节内容的草稿不能降级为 v1，请刷新客户端")
+            if request.curriculum.lessons != current.lessons:
+                raise HTTPException(409, "小节正文必须使用专用保存接口，不能在课程结构保存中改写")
+            from . import lesson_content
+
+            lesson_content.validate_removed_dependencies(current, request.curriculum)
+        elif isinstance(request.curriculum, CurriculumV2):
+            raise HTTPException(409, "小节内容只能通过内容提案采纳生成，不能手工升级为 v2")
         incoming = request.curriculum.model_dump()
         if row.payload.get("extraction") and incoming.get("extraction") != row.payload["extraction"]:
             raise HTTPException(409, "抽取审阅记录不能直接改写，请使用候选处理接口")
         row.payload = incoming
+        if isinstance(request.curriculum, CurriculumV2):
+            from . import lesson_content
+
+            lesson_content.validate_lesson_references(db, row, request.curriculum)
     elif action == "submit":
         if row.status != "draft":
             raise HTTPException(409, "仅草稿可以送审")

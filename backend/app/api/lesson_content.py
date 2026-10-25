@@ -1,0 +1,60 @@
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.lesson_contract import GenerateLessonRequest, ResolveLessonRequest, SaveLessonRequest
+from app.models import User
+from app.security import current_user, teacher
+from app.services import lesson_content
+from .routes import ok
+
+router = APIRouter(prefix="/api/v1")
+
+
+@router.post("/teacher/course-editions/{edition_id}/sections/{section_id}/generate-lesson")
+def generate(
+    edition_id: str,
+    section_id: str,
+    payload: GenerateLessonRequest,
+    user: User = Depends(teacher),
+    db: Session = Depends(get_db),
+):
+    return ok(lesson_content.generate(db, user, edition_id, section_id, payload))
+
+
+@router.post(
+    "/teacher/course-editions/{edition_id}/sections/{section_id}/lesson-generations/{generation_id}/resolve"
+)
+def resolve(
+    edition_id: str,
+    section_id: str,
+    generation_id: str,
+    payload: ResolveLessonRequest,
+    user: User = Depends(teacher),
+    db: Session = Depends(get_db),
+):
+    return ok(lesson_content.resolve(db, user, edition_id, section_id, generation_id, payload))
+
+
+@router.put("/teacher/course-editions/{edition_id}/sections/{section_id}/lesson")
+def save(
+    edition_id: str,
+    section_id: str,
+    payload: SaveLessonRequest,
+    user: User = Depends(teacher),
+    db: Session = Depends(get_db),
+):
+    return ok(lesson_content.save(db, user, edition_id, section_id, payload))
+
+
+@router.get("/courses/{course_id}/sections/{section_id}/lesson")
+def read(
+    course_id: str,
+    section_id: str,
+    response: Response,
+    expected_edition_id: str | None = Query(default=None),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(lesson_content.student_read(db, user, course_id, section_id, expected_edition_id))
