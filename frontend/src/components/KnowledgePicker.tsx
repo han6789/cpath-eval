@@ -39,6 +39,7 @@ export type KnowledgePickerProps = {
   compact?: boolean;
   disabled?: boolean;
   maxSelection?: number;
+  requirePersisted?: boolean;
 };
 
 function selectionPath(item: {
@@ -61,6 +62,8 @@ export default function KnowledgePicker({
   compact = false,
   disabled = false,
   maxSelection,
+  // 题目/资料等 SQL 外键只允许本课已发布/legacy 范围内且 persisted 的知识点（契约 §3.2）。
+  requirePersisted = false,
 }: KnowledgePickerProps) {
   const actor = useQueryClient().getQueryData<{id: string}>(["me"])?.id ?? "anonymous";
   const [courseId, setCourseId] = useState(
@@ -308,6 +311,8 @@ export default function KnowledgePicker({
         <ul className="picker-results">
           {items.map((item) => {
             const isSelected = selectedIds.has(item.id);
+            const blocked =
+              requirePersisted && role === "teacher" && !item.persisted;
             return (
               <li key={item.id} className="picker-result">
                 <div className="picker-result-main">
@@ -331,7 +336,15 @@ export default function KnowledgePicker({
                   className={isSelected ? "secondary" : "primary"}
                   aria-pressed={isSelected}
                   aria-label={`${isSelected ? "移除" : "选择"}知识点 ${item.name}`}
-                  disabled={!isSelected && maxSelection !== undefined && selection.length >= maxSelection}
+                  disabled={
+                    (!isSelected && maxSelection !== undefined && selection.length >= maxSelection) ||
+                    (blocked && !isSelected)
+                  }
+                  title={
+                    blocked && !isSelected
+                      ? "题目知识点须为本课程已发布的真实知识点，草稿节点不可关联"
+                      : undefined
+                  }
                   onClick={() => toggle(item)}
                 >
                   {isSelected ? "移除" : "选择"}
