@@ -537,16 +537,24 @@ def test_resource_changed_after_review_and_revision_conflict(client, headers, fa
     assert course_id_from_api(client, headers()) is None
 
 
-def test_new_teacher_problem_can_join_next_publication_without_duplicate_mapping(client, headers, factory):
+def test_new_teacher_problem_can_join_next_publication_without_duplicate_mapping(client, headers, factory, monkeypatch):
     from .test_management import problem_payload
 
     teacher, student = headers("teacher"), headers()
     data = pilot(factory)
     current = publish(client, teacher, draft(client, teacher, data))
     payload = problem_payload()
-    created = client.post("/api/v1/teacher/problems", headers=teacher, json=payload)
-    assert created.status_code == 201, created.text
-    pid = created.json()["data"]["id"]
+    from .problem_authoring_support import create_draft, install_judge, FakeJudge, validate_draft, read_validation, publish_draft
+    install_judge(monkeypatch, FakeJudge())
+    content = {k: v for k, v in payload.items() if k != "course_id"}
+    content["reference_code"] = "/* test_mock reference implementation */"
+    content["tests"] = [{**t, "id": f"case-{i}"} for i, t in enumerate(content["tests"])]
+    authored = create_draft(client, teacher, content=content)
+    validation = validate_draft(client, teacher, authored)
+    assert read_validation(client, teacher, authored, validation["id"])["status"] == "passed"
+    created = publish_draft(client, teacher, authored, validation["id"])
+    assert created.status_code == 200, created.text
+    pid = created.json()["data"]["problem_id"]
     assert client.get(f"/api/v1/problems/{pid}", headers=student).status_code == 404
     data["resources"].append(dict(kind="problem", target_id=pid, knowledge_ids=payload["knowledge_ids"], source=source()))
     next_edition = publish(client, teacher, draft(client, teacher, data, current["id"]))

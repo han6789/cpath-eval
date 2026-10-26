@@ -18,7 +18,6 @@ import GraphManager from "./teacher/GraphManager";
 import ProjectReviews from "./teacher/ProjectReviews";
 import CourseMaterials from "./teacher/CourseMaterials";
 import CurriculumManager from "./teacher/CurriculumManager";
-import ProblemAuthoring from "./teacher/ProblemAuthoring";
 type Student = {
   id: string;
   display_name: string;
@@ -140,7 +139,6 @@ export default function Teacher() {
         {[
           ["overview", "班级分析"],
           ["problems", "题目管理"],
-          ["authoring", "题目编写"],
           ["projects", "项目管理"],
           ["graph", "图谱管理"],
           ["curriculum", "课程编排"],
@@ -282,8 +280,6 @@ export default function Teacher() {
         <CurriculumManager initialEditionId={draft?.id} initialCourseId={draft?.course} />
       ) : tab === "materials" ? (
         <CourseMaterials onOpenEdition={(id, course) => { setDraft({ id, course }); setTab("curriculum"); }} />
-      ) : tab === "authoring" ? (
-        <ProblemAuthoring />
       ) : tab === "graph" ? (
         <GraphManager />
       ) : tab === "reviews" ? (

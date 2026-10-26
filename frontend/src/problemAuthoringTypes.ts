@@ -1,4 +1,4 @@
-// 教师OJ契约 §5/§7 冻结的草稿/验证/发布 DTO（接口待开发，前端先行对齐）。
+// 教师OJ契约 §5/§7 的草稿/验证/发布 DTO，已对接后端。
 import type { CatalogPage } from "./catalogSearchTypes";
 
 export const WEIGHT_KEYS = ["correctness", "efficiency", "quality", "style"] as const;
@@ -74,6 +74,7 @@ export type ValidationCaseResult = {
   stderr?: string;
   compile_output?: string;
   truncated?: boolean;
+  not_run?: boolean;
 };
 
 export type ProblemValidation = {
@@ -119,6 +120,19 @@ export const DRAFT_STATUS_LABELS: Record<DraftStatus, string> = {
 };
 
 export const CASE_STATUS_LABELS: Record<string, string> = {
+  Queued: "排队中",
+  Processing: "运行中",
+  Accepted: "通过",
+  "Wrong Answer": "答案错误",
+  "Compilation Error": "编译失败",
+  "Time Limit Exceeded": "超时",
+  "Not Run": "未运行",
+  "Runtime Error (SIGSEGV)": "运行失败（SIGSEGV）",
+  "Runtime Error (SIGXFSZ)": "运行失败（SIGXFSZ）",
+  "Runtime Error (SIGFPE)": "运行失败（SIGFPE）",
+  "Runtime Error (SIGABRT)": "运行失败（SIGABRT）",
+  "Runtime Error (NZEC)": "运行失败（NZEC）",
+  "Runtime Error (Other)": "运行失败",
   passed: "通过",
   wrong_answer: "答案错误",
   compile_error: "编译失败",

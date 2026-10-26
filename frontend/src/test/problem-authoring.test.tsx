@@ -1,3 +1,4 @@
+/** test_mock API/DTO fixtures; real sandbox acceptance is recorded separately. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -191,6 +192,7 @@ function installMock() {
     }
     if (path === "/teacher/problem-drafts/d-1/validate") {
       validationState = makeValidation("failed", failedResults);
+      draftState = { ...draftState, status: "validation_failed", last_validation_id: "val-1" };
       return structuredClone(validationState) as never;
     }
     if (path === "/teacher/problem-drafts/d-1/publish") {
@@ -353,11 +355,11 @@ describe("草稿编辑器", () => {
     await user.type(screen.getByLabelText("题目标题"), "!");
     await user.click(screen.getByRole("button", { name: "保存草稿" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("草稿已被其他人修改");
-    expect(screen.getByText(/保存冲突/)).toBeInTheDocument();
+    expect(screen.getByText(/操作冲突/)).toBeInTheDocument();
     draftState = makeDraft({ revision: 1 });
     await user.click(screen.getByRole("button", { name: "重新读取服务器版本" }));
     expect(await screen.findByText(/修订 r1/)).toBeInTheDocument();
-    expect(screen.queryByText(/保存冲突/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/操作冲突/)).not.toBeInTheDocument();
   });
 
   it("写入结果未知显示“结果待确认”，核对后可重试保存", async () => {
@@ -451,7 +453,7 @@ describe("草稿编辑器", () => {
     const body = call!.body as { revision: number; request_id: string };
     expect(body.revision).toBe(0);
     expect(body.request_id.length).toBeGreaterThanOrEqual(8);
-    expect(await screen.findByText("验证未通过")).toBeInTheDocument();
+    expect((await screen.findAllByText("验证未通过")).length).toBeGreaterThan(0);
     expect(screen.getByText("答案错误")).toBeInTheDocument();
     expect(screen.getByText("编译失败")).toBeInTheDocument();
     expect(screen.getByText("超时")).toBeInTheDocument();
@@ -462,6 +464,7 @@ describe("草稿编辑器", () => {
   it("验证排队中显示进度提示", async () => {
     vi.mocked(post).mockImplementation(async (path) => {
       if (path === "/teacher/problem-drafts/d-1/validate") {
+        draftState = { ...draftState, status: "validating", last_validation_id: "val-1" };
         validationState = makeValidation("queued", []);
         return structuredClone(validationState) as never;
       }
@@ -481,6 +484,7 @@ describe("草稿编辑器", () => {
           judge_mode: "test_mock",
           error_code: "judge0_unavailable",
         };
+        draftState = { ...draftState, status: "draft", last_validation_id: "val-1" };
         validationState = v;
         return structuredClone(v) as never;
       }
@@ -495,6 +499,67 @@ describe("草稿编辑器", () => {
 });
 
 describe("发布流程", () => {
+  it("test_mock: an unknown publication cannot be resubmitted before server reconciliation", async () => {
+    draftState = makeDraft({ status: "validated", last_validation_id: "val-1" });
+    validationState = makeValidation("passed", passedResults);
+    vi.mocked(post).mockRejectedValueOnce(new ApiError("test_mock lost publish response", 504, true));
+    const user = await openEditor();
+    await user.click(await screen.findByRole("button", { name: "发布为正式题" }));
+    await screen.findByText(/结果待确认/);
+    expect(screen.getByRole("button", { name: "发布为正式题" })).toBeDisabled();
+    expect(post).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "核对服务器状态" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "发布为正式题" })).toBeEnabled());
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+  it("test_mock: interrupted queued cases are shown as unconfirmed, not as running jobs", async () => {
+    draftState = makeDraft({ last_validation_id: "val-1" });
+    validationState = { ...makeValidation("service_error", draftContent.tests.map(t => ({
+      case_id: t.id, status: "Queued", passed: false, time: null, memory: null,
+    }))), error_code: "judge_unavailable" };
+    await openEditor();
+    expect(await screen.findByText(/本次验证已终止/)).toBeVisible();
+    expect(screen.getAllByText("结果未确认")).toHaveLength(4);
+    expect(screen.queryByText("排队中")).not.toBeInTheDocument();
+  });
+  it("test_mock: queued validation locks edits, then polls real DTO statuses and refreshes draft before publication", async () => {
+    vi.mocked(post).mockImplementation(async path => {
+      if (path.endsWith("/validate")) {
+        draftState = { ...draftState, status: "validating", last_validation_id: "val-1" };
+        validationState = makeValidation("queued", []);
+        return structuredClone(validationState) as never;
+      }
+      throw new Error("Unexpected test_mock POST");
+    });
+    const user = await openEditor();
+    await user.click(screen.getByRole("button", { name: "发起验证" }));
+    await screen.findByText("验证排队中");
+    expect(screen.getByLabelText("题目标题")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "保存草稿" })).toBeDisabled();
+    validationState = makeValidation("passed", passedResults.map(r => ({ ...r, status: "Accepted", not_run: false })));
+    draftState = { ...draftState, status: "validated" };
+    await waitFor(() => expect(screen.getByRole("button", { name: "发布为正式题" })).toBeEnabled(), { timeout: 4500 });
+    expect(screen.getAllByText("通过")).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled();
+  });
+
+  it("test_mock: unknown creation locks duplicate creation and explicitly reuses the same request ID", async () => {
+    const original = vi.mocked(post).getMockImplementation()!;
+    let firstRequest: unknown;
+    vi.mocked(post).mockImplementationOnce(async (_path, body) => {
+      firstRequest = body;
+      throw new ApiError("test_mock lost response", 504, true);
+    }).mockImplementation(async (path, body) => {
+      expect(body).toEqual(firstRequest);
+      return original(path, body);
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "新建题目草稿" }));
+    expect(screen.getByRole("button", { name: "新建题目草稿" })).toBeDisabled();
+    await userEvent.click(await screen.findByRole("button", { name: "核对创建请求" }));
+    expect(await screen.findByLabelText("题目标题")).toHaveValue("");
+    expect(post).toHaveBeenCalledTimes(2);
+  });
   it("仅在后端返回 validated 时展示发布操作，发布成功显示正式题与可见性", async () => {
     draftState = makeDraft({
       status: "validated",
@@ -536,6 +601,20 @@ describe("发布流程", () => {
 });
 
 describe("正式题库页签", () => {
+  it("test_mock: switching the outer course resets the picker scope and selected problem", async () => {
+    const original = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async (path, options) => path === "/teacher/curriculum/courses"
+      ? [{ id: "c1", title: "第一课" }, { id: "c2", title: "第二课" }] as never
+      : path === "/courses/c2/structure" ? { nodes: [] } as never : original(path, options));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "正式题库" }));
+    await user.selectOptions(screen.getByLabelText("选择课程"), "c1");
+    await user.click(await screen.findByRole("button", { name: "选择题目 旧题：求和" }));
+    await user.selectOptions(screen.getByLabelText("选择课程"), "c2");
+    await waitFor(() => expect(vi.mocked(api).mock.calls.some(([path]) => path.startsWith("/problems?") && path.includes("course_id=c2"))).toBe(true));
+    expect(screen.queryByRole("button", { name: "复制为新草稿" })).not.toBeInTheDocument();
+  });
   it("搜索正式题并复制为新草稿（携带 base_problem_id）", async () => {
     const user = userEvent.setup();
     renderPage();

@@ -88,6 +88,15 @@ def update_draft(
     return ok(problem_authoring.draft_public(problem_authoring.update_draft(db, user, row, payload)))
 
 
+def validation_snapshot(
+    draft_id: str,
+    payload: ValidationRequest,
+    user: User = Depends(teacher),
+    db: Session = Depends(get_db),
+):
+    return problem_authoring.validation_snapshot(db, user, draft_id, payload)
+
+
 @router.post("/problem-drafts/{draft_id}/validate", status_code=202)
 def validate_draft(
     draft_id: str,
@@ -96,11 +105,14 @@ def validate_draft(
     response: Response,
     user: User = Depends(teacher),
     db: Session = Depends(get_db),
+    row=Depends(validation_snapshot),
     runtime=Depends(runtime_status),
 ):
-    require_runtime(runtime)
     no_store(response)
-    row = problem_authoring.own_draft(db, user, draft_id)
+    existing = problem_authoring.replay_validation(db, row, payload)
+    if existing:
+        return ok(problem_authoring.validation_public(existing))
+    require_runtime(runtime)
     validation, created = problem_authoring.enqueue_validation(db, user, row, payload, runtime)
     if created:
         background.add_task(
@@ -133,15 +145,17 @@ def publish_draft(
     db: Session = Depends(get_db),
     runtime=Depends(runtime_status),
 ):
-    require_runtime(runtime)
     no_store(response)
     row = problem_authoring.own_draft(db, user, draft_id)
+    # A repeated successful publication is a read of the existing materialization.
+    if row.status != "published":
+        require_runtime(runtime)
     row, problem_id = problem_authoring.publish(db, user, row, payload, runtime)
     return ok(
         {
             "draft": problem_authoring.draft_public(row),
             "problem_id": problem_id,
             "course_id": row.course_id,
-            "student_visible": False,
+            "student_visible": problem_authoring.student_visible(db, row.course_id, problem_id),
         }
     )

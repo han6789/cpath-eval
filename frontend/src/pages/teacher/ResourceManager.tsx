@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { Badge, ErrorBox, Loading, Panel } from "../../components";
 import type { Knowledge, Problem, Project } from "../../types";
+import ProblemAuthoring from "./ProblemAuthoring";
 type Case = {
   stdin: string;
   expected_output: string;
@@ -73,6 +74,11 @@ export default function ResourceManager({
 }: {
   kind: "problems" | "projects";
 }) {
+  if (kind === "problems") return <ProblemAuthoring />;
+  return <LegacyResourceManager kind={kind} />;
+}
+
+function LegacyResourceManager({ kind }: { kind: "problems" | "projects" }) {
   const client = useQueryClient(),
     [selected, setSelected] = useState(""),
     [draft, setDraft] = useState<Draft>(blank),

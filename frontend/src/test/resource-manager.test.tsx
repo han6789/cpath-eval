@@ -1,3 +1,4 @@
+/** test_mock: legacy project editor still protects late reads and writes; problem writes now use authoring. */
 import { beforeEach, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -40,15 +41,15 @@ it("keeps the selected resource in the editor when detail responses arrive out o
     output_description: string;
   }>();
   vi.mocked(api).mockImplementation(async (path) => {
-    if (path === "/problems")
+    if (path === "/problems" || path === "/projects")
       return [
         { id: "A", title: "题目 A", difficulty: 1 },
         { id: "B", title: "题目 B", difficulty: 1 },
       ] as never;
     if (path === "/knowledge")
       return [{ id: "k", name: "变量", chapter: "基础" }] as never;
-    if (path === "/teacher/problems/A") return a.promise as never;
-    if (path === "/teacher/problems/B") return b.promise as never;
+    if (path === "/projects/A") return a.promise as never;
+    if (path === "/projects/B") return b.promise as never;
     throw new Error(`Unexpected request: ${path}`);
   });
   vi.mocked(put).mockResolvedValue({} as never);
@@ -57,7 +58,7 @@ it("keeps the selected resource in the editor when detail responses arrive out o
   });
   render(
     <QueryClientProvider client={client}>
-      <ResourceManager kind="problems" />
+      <ResourceManager kind="projects" />
     </QueryClientProvider>,
   );
   await userEvent.click(await screen.findByRole("button", { name: /题目 A/ }));
@@ -87,7 +88,7 @@ it("keeps the selected resource in the editor when detail responses arrive out o
   await userEvent.click(screen.getByRole("button", { name: "保存资源" }));
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith(
-      "/teacher/problems/B",
+      "/teacher/projects/B",
       expect.objectContaining({ title: "B 的内容" }),
     ),
   );
@@ -96,14 +97,14 @@ it("keeps the selected resource in the editor when detail responses arrive out o
 it("does not show an earlier resource's save success after switching selection", async () => {
   const saveA = deferred<object>();
   vi.mocked(api).mockImplementation(async (path) => {
-    if (path === "/problems")
+    if (path === "/problems" || path === "/projects")
       return [
         { id: "A", title: "题目 A", difficulty: 1 },
         { id: "B", title: "题目 B", difficulty: 1 },
       ] as never;
     if (path === "/knowledge")
       return [{ id: "k", name: "变量", chapter: "基础" }] as never;
-    if (path === "/teacher/problems/A" || path === "/teacher/problems/B")
+    if (path === "/projects/A" || path === "/projects/B")
       return {
         title: path.endsWith("A") ? "A 的内容" : "B 的内容",
         description: "任务说明",
@@ -114,7 +115,7 @@ it("does not show an earlier resource's save success after switching selection",
     throw new Error(`Unexpected request: ${path}`);
   });
   vi.mocked(put).mockImplementation(async (path) => {
-    if (path === "/teacher/problems/A") return saveA.promise as never;
+    if (path === "/teacher/projects/A") return saveA.promise as never;
     return {} as never;
   });
   const client = new QueryClient({
@@ -122,7 +123,7 @@ it("does not show an earlier resource's save success after switching selection",
   });
   render(
     <QueryClientProvider client={client}>
-      <ResourceManager kind="problems" />
+      <ResourceManager kind="projects" />
     </QueryClientProvider>,
   );
   await userEvent.click(await screen.findByRole("button", { name: /题目 A/ }));
@@ -132,7 +133,7 @@ it("does not show an earlier resource's save success after switching selection",
   await userEvent.click(screen.getByRole("button", { name: "保存资源" }));
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith(
-      "/teacher/problems/A",
+      "/teacher/projects/A",
       expect.objectContaining({ title: "A 的内容" }),
     ),
   );
@@ -151,17 +152,17 @@ it("does not show an earlier resource's save success after switching selection",
   await userEvent.click(screen.getByRole("button", { name: "保存资源" }));
   expect(await screen.findByText(/保存成功/)).toBeInTheDocument();
   expect(put).toHaveBeenCalledWith(
-    "/teacher/problems/B",
+    "/teacher/projects/B",
     expect.objectContaining({ title: "B 的内容" }),
   );
 });
 
 it("shows a failed detail request only once", async () => {
   vi.mocked(api).mockImplementation(async (path) => {
-    if (path === "/problems")
+    if (path === "/problems" || path === "/projects")
       return [{ id: "A", title: "题目 A", difficulty: 1 }] as never;
     if (path === "/knowledge") return [] as never;
-    if (path === "/teacher/problems/A") throw new Error("详情加载失败");
+    if (path === "/projects/A") throw new Error("详情加载失败");
     throw new Error(`Unexpected request: ${path}`);
   });
   const client = new QueryClient({
@@ -169,7 +170,7 @@ it("shows a failed detail request only once", async () => {
   });
   render(
     <QueryClientProvider client={client}>
-      <ResourceManager kind="problems" />
+      <ResourceManager kind="projects" />
     </QueryClientProvider>,
   );
   await userEvent.click(await screen.findByRole("button", { name: /题目 A/ }));

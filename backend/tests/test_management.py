@@ -23,20 +23,16 @@ def test_seed_repeatable_and_does_not_reset_password(factory):
         assert db.get(User, "student").password_hash == before
 
 
-def test_teacher_problem_create_edit_and_validation(client, headers):
+def test_legacy_problem_writes_are_blocked_and_private_reads_remain(client, headers):
     teacher = headers("teacher")
     payload = problem_payload()
-    response = client.post("/api/v1/teacher/problems", headers=teacher, json=payload)
-    assert response.status_code == 201, response.text
-    id = response.json()["data"]["id"]
-    assert not response.json()["data"]["is_demo"]
-    payload["title"] = "更改的题目"
-    assert client.put(f"/api/v1/teacher/problems/{id}", headers=teacher, json=payload).status_code == 200
-    detail = client.get(f"/api/v1/teacher/problems/{id}", headers=teacher).json()["data"]
-    assert len(detail["tests"]) == 4
-    assert client.get(f"/api/v1/teacher/problems/{id}", headers=headers()).status_code == 403
+    assert client.post("/api/v1/teacher/problems", headers=teacher, json=payload).status_code == 409
+    assert client.put("/api/v1/teacher/problems/problem-001", headers=teacher, json=payload).status_code == 409
+    detail = client.get("/api/v1/teacher/problems/problem-001", headers=teacher).json()["data"]
+    assert len(detail["tests"]) == len(payload["tests"])
+    assert client.get("/api/v1/teacher/problems/problem-001", headers=headers()).status_code == 403
     payload["knowledge_ids"] = ["invalid"]
-    assert client.post("/api/v1/teacher/problems", headers=teacher, json=payload).status_code == 422
+    assert client.post("/api/v1/teacher/problems", headers=teacher, json=payload).status_code == 409
 
 
 def test_problem_evidence_immutable(client, headers):

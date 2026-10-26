@@ -117,6 +117,7 @@ export default function ProblemDraftEditor({
     baseRevision.current = d.revision;
     setDirty(false);
     validateRequestId.current = "";
+    setValidationId(d.last_validation_id);
     queryClient.setQueryData(["problem-draft", draftId], d);
   };
 
@@ -171,12 +172,12 @@ export default function ProblemDraftEditor({
     if (
       validation &&
       !["queued", "running"].includes(validation.status) &&
-      draft?.status === "validating"
+      validation.draft_id === draftId
     ) {
       queryClient.invalidateQueries({ queryKey: ["problem-draft", draftId] });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [validation?.status]);
+  }, [validation?.id, validation?.status]);
 
   const resultsById = useMemo(() => {
     const map = new Map<string, ValidationCaseResult>();
@@ -265,6 +266,7 @@ export default function ProblemDraftEditor({
       );
       setValidationId(v.id);
       queryClient.setQueryData(["problem-validation", draftId, v.id], v);
+      await queryClient.invalidateQueries({ queryKey: ["problem-draft", draftId] });
     } catch (e) {
       handleWriteError(e);
     } finally {
@@ -363,7 +365,9 @@ export default function ProblemDraftEditor({
   if (!draft || !form) return null;
 
   const courseTitle = courses.find((c) => c.id === draft.course_id)?.title;
-  const locked = draft.status === "validating" || draft.status === "published";
+  const locked = draft.status === "validating" || draft.status === "published" ||
+    saving || validating || publishing || pending || conflict || draftQuery.isFetching ||
+    (!!validation && ["queued", "running"].includes(validation.status));
   const canValidate =
     !locked && !dirty && draft.status !== "validating" && draft.status !== "published";
 
@@ -377,7 +381,9 @@ export default function ProblemDraftEditor({
           <small className="muted">{t.id}</small>
           {result && (
             <Badge tone={result.passed ? "mint" : "amber"}>
-              {CASE_STATUS_LABELS[result.status] ?? result.status}
+              {validation && ["service_error", "stale"].includes(validation.status) &&
+                ["Queued", "Processing"].includes(result.status)
+                ? "结果未确认" : CASE_STATUS_LABELS[result.status] ?? result.status}
             </Badge>
           )}
           <div className="tags">
@@ -568,7 +574,7 @@ export default function ProblemDraftEditor({
       )}
       {conflict && (
         <div className="notice" role="status">
-          保存冲突：草稿已被其他人或其它窗口修改。
+          操作冲突：请核对草稿版本、状态和运行配置，再决定是否重新验证。
           <button type="button" className="secondary" onClick={reread}>
             重新读取服务器版本
           </button>
@@ -731,6 +737,7 @@ export default function ProblemDraftEditor({
         compact
         role="teacher"
         requirePersisted
+        maxSelection={30}
         courses={[{ id: draft.course_id, title: courseTitle ?? draft.course_id }]}
         initialCourseId={draft.course_id}
         allowCourseChange={false}
@@ -747,10 +754,10 @@ export default function ProblemDraftEditor({
           测试用例（{form.tests.length}；验证/发布要求 3..30 且至少 1 公开 + 1 隐藏）
         </h3>
         <div className="tags">
-          <button type="button" className="secondary" disabled={locked} onClick={() => addTest(false)}>
+          <button type="button" className="secondary" disabled={locked || form.tests.length >= 30} onClick={() => addTest(false)}>
             添加公开样例
           </button>
-          <button type="button" className="secondary" disabled={locked} onClick={() => addTest(true)}>
+          <button type="button" className="secondary" disabled={locked || form.tests.length >= 30} onClick={() => addTest(true)}>
             添加隐藏用例
           </button>
         </div>
@@ -809,6 +816,9 @@ export default function ProblemDraftEditor({
           {validation.error_code && (
             <p className="fine">{`错误码：${validation.error_code}`}</p>
           )}
+          {["service_error", "stale"].includes(validation.status) && (
+            <p className="notice">本次验证已终止。未完成用例的执行结果未确认，不表示仍在排队；不会自动重发验证。</p>
+          )}
         </div>
       ) : (
         <p className="fine muted">
@@ -822,7 +832,7 @@ export default function ProblemDraftEditor({
           <button
             type="button"
             className="primary"
-            disabled={publishing || dirty}
+            disabled={locked || dirty}
             title={dirty ? "存在未保存修改；保存会使当前验证失效，需重新验证后再发布" : undefined}
             onClick={publish}
           >

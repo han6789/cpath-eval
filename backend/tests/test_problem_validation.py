@@ -467,3 +467,47 @@ def test_publish_requires_current_runtime_and_matching_validation(client, header
     with factory() as db:
         assert db.scalar(select(Problem.id).where(Problem.title == "教师验证题：区间求和")) == problem_id
         assert db.get(ProblemDraft, draft["id"]).published_problem_id == problem_id
+
+
+def test_idempotent_reports_and_publish_remain_readable_during_outage(client, headers, monkeypatch):
+    teacher = headers("teacher")
+    judge = install_judge(monkeypatch, FakeJudge())
+    draft = create_draft(client, teacher, content=valid_content())
+    report = validate_draft(client, teacher, draft)
+    result = publish_draft(client, teacher, draft, report["id"])
+    assert result.status_code == 200
+    pid = result.json()["data"]["problem_id"]
+    calls = len(judge.calls)
+    override_runtime(status="unavailable")
+    assert validate_draft(client, teacher, draft)["id"] == report["id"]
+    assert publish_draft(client, teacher, draft, report["id"]).json()["data"]["problem_id"] == pid
+    assert len(judge.calls) == calls
+    assert client.get("/api/v1/graph", headers=headers(), params={"center": pid}).status_code == 404
+    override_runtime()
+    bind_problem_to_course(client, teacher, pid)
+    assert publish_draft(client, teacher, draft, report["id"]).json()["data"]["student_visible"] is True
+
+
+def test_validation_policy_change_requires_revalidation(client, headers, monkeypatch):
+    from app.config import get_settings
+    teacher = headers("teacher")
+    install_judge(monkeypatch, FakeJudge())
+    draft = create_draft(client, teacher, content=valid_content())
+    report = validate_draft(client, teacher, draft)
+    monkeypatch.setattr(get_settings(), "judge0_poll_limit", 1)
+    assert publish_draft(client, teacher, draft, report["id"]).status_code == 409
+
+
+def test_invalid_draft_is_rejected_before_runtime_probe(client, headers):
+    from app.main import app
+    from app.services.execution import runtime_status
+    teacher = headers("teacher")
+    draft = create_draft(client, teacher)
+
+    def unexpected_probe():
+        pytest.fail("test_mock: incomplete drafts must not probe the remote runtime")
+
+    app.dependency_overrides[runtime_status] = unexpected_probe
+    response = client.post(f"/api/v1/teacher/problem-drafts/{draft['id']}/validate", headers=teacher,
+                           json={"revision": 0, "request_id": "incomplete-validation"})
+    assert response.status_code == 422

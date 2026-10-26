@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
 import { ApiError, api } from "../../api";
@@ -46,6 +46,7 @@ function DraftListSection({
   const [creating, setCreating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const createRequest = useRef<Parameters<typeof createProblemDraft>[0] | null>(null);
 
   const listQuery = useQuery({
     queryKey: ["problem-drafts-list", courseId, status, keyword, page],
@@ -61,7 +62,6 @@ function DraftListSection({
         { signal },
       ),
     enabled: !!courseId,
-    placeholderData: (prev) => prev,
     retry: false,
   });
 
@@ -71,15 +71,15 @@ function DraftListSection({
     setActionError(null);
     setPending(false);
     try {
-      const draft = await createProblemDraft({
-        course_id: courseId,
-        request_id: newRequestId(),
-      });
+      createRequest.current ??= { course_id: courseId, request_id: newRequestId() };
+      const draft = await createProblemDraft(createRequest.current);
+      createRequest.current = null;
       queryClient.invalidateQueries({ queryKey: ["problem-drafts-list"] });
       onOpen(draft.id);
     } catch (e) {
       const state = writeErrorState(e);
       setPending(state.pending);
+      if (!state.pending) createRequest.current = null;
       if (state.message) setActionError(state.message);
     } finally {
       setCreating(false);
@@ -92,7 +92,7 @@ function DraftListSection({
         新题流程：草稿 → 补齐测试与标准解 → 真实 Judge0 验证 → 显式发布为正式题。
         保存草稿不等于已验证，更不等于学生可见。
       </p>
-      <div className="picker-toolbar">
+      <fieldset className="picker-toolbar authoring-controls" disabled={creating || pending}>
         <CourseSelect
           courses={courses}
           value={courseId}
@@ -140,20 +140,18 @@ function DraftListSection({
         >
           {creating ? "创建中…" : "新建题目草稿"}
         </button>
-      </div>
+      </fieldset>
       {actionError && <ErrorBox error={actionError} />}
       {pending && (
         <div className="notice" role="status">
-          创建结果待确认：服务器处理结果未知，请核对草稿列表后再操作。
+          创建结果待确认：服务器处理结果未知，请沿用原请求ID核对结果后再操作。
           <button
             type="button"
             className="secondary"
-            onClick={() => {
-              setPending(false);
-              queryClient.invalidateQueries({ queryKey: ["problem-drafts-list"] });
-            }}
+            disabled={creating}
+            onClick={createDraft}
           >
-            核对草稿列表
+            核对创建请求
           </button>
         </div>
       )}
@@ -240,6 +238,7 @@ function CatalogSection({
   const [creating, setCreating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const createRequest = useRef<Parameters<typeof createProblemDraft>[0] | null>(null);
   const selected = selection[0] ?? null;
 
   const copyToDraft = async () => {
@@ -248,15 +247,14 @@ function CatalogSection({
     setActionError(null);
     setPending(false);
     try {
-      const draft = await createProblemDraft({
-        course_id: courseId,
-        request_id: newRequestId(),
-        base_problem_id: selected.id,
-      });
+      createRequest.current ??= { course_id: courseId, request_id: newRequestId(), base_problem_id: selected.id };
+      const draft = await createProblemDraft(createRequest.current);
+      createRequest.current = null;
       onCreated(draft.id);
     } catch (e) {
       const state = writeErrorState(e);
       setPending(state.pending);
+      if (!state.pending) createRequest.current = null;
       if (state.message) setActionError(state.message);
     } finally {
       setCreating(false);
@@ -268,6 +266,7 @@ function CatalogSection({
       <p className="fine muted">
         搜索可管理课程中的正式题并复制为新草稿；正式题本身不可原位覆盖，已有提交与发布引用受保护。
       </p>
+      <fieldset className="authoring-controls" disabled={creating || pending}>
       <CourseSelect
         courses={courses}
         value={courseId}
@@ -277,6 +276,8 @@ function CatalogSection({
         }}
       />
       <ProblemPicker
+        key={courseId || "choose-course"}
+        disabled={!courseId || creating || pending}
         role="teacher"
         courses={courses}
         initialCourseId={courseId}
@@ -300,13 +301,15 @@ function CatalogSection({
           </button>
         </div>
       )}
+      </fieldset>
       {actionError && <ErrorBox error={actionError} />}
       {pending && (
         <div className="notice" role="status">
           创建结果待确认：服务器处理结果未知，请到「编写草稿」列表核对是否已生成新草稿。
-          <button type="button" className="secondary" onClick={onCheckDrafts}>
-            前往草稿列表核对
+          <button type="button" className="secondary" disabled={creating} onClick={copyToDraft}>
+            核对复制请求
           </button>
+          <button type="button" className="text-link" onClick={onCheckDrafts}>查看草稿列表</button>
         </div>
       )}
     </Panel>
@@ -352,6 +355,7 @@ export default function ProblemAuthoring() {
       </div>
       {openDraftId ? (
         <ProblemDraftEditor
+          key={openDraftId}
           draftId={openDraftId}
           courses={courses}
           onClose={() => setOpenDraftId(null)}

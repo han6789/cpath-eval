@@ -41,6 +41,7 @@ from app.problem_authoring_contract import (
 from app.schemas import ProblemInput, TestInput
 from app.services import course_scope
 from app.services.curriculum import access, lock
+from app.services.source_versions import timestamp_key
 
 log = logging.getLogger(__name__)
 STABLE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")
@@ -60,6 +61,9 @@ def runtime_fingerprint(runtime):
     return _fingerprint(
         {
             "instance": settings.judge0_url,
+            "poll_limit": settings.judge0_poll_limit,
+            "poll_interval": settings.judge0_poll_interval,
+            "deadline_seconds": settings.judge0_deadline_seconds,
             **{key: runtime.get(key) for key in ("language", "language_id", "compiler")},
         }
     )
@@ -225,7 +229,7 @@ def _draft_summary(row, content):
         "base_problem_id": row.base_problem_id,
         "published_problem_id": row.published_problem_id,
         "last_validation_id": row.last_validation_id,
-        "updated_at": row.updated_at,
+        "updated_at": timestamp_key(row.updated_at) + "Z",
     }
 
 
@@ -256,8 +260,8 @@ def validation_public(row):
         "progress": {"completed": completed, "total": len(results)},
         "results": results,
         "error_code": row.error_code,
-        "created_at": row.created_at,
-        "updated_at": row.updated_at,
+        "created_at": timestamp_key(row.created_at) + "Z",
+        "updated_at": timestamp_key(row.updated_at) + "Z",
     }
 
 
@@ -407,9 +411,7 @@ def _queued_results(content):
     ]
 
 
-def enqueue_validation(db, user, row, payload: ValidationRequest, runtime):
-    if row.status == "published":
-        raise HTTPException(409, "已发布的草稿不能重新验证")
+def replay_validation(db, row, payload: ValidationRequest):
     content = _content(row)
     fingerprint = content_fingerprint(content)
     request_hash = _validation_request_hash(row.id, payload.revision, fingerprint)
@@ -421,7 +423,19 @@ def enqueue_validation(db, user, row, payload: ValidationRequest, runtime):
     if existing:
         if existing.request_hash != request_hash or existing.input_revision != row.revision:
             raise HTTPException(409, "同一验证请求 ID 已用于其他草稿版本")
+        return existing
+    return None
+
+
+def enqueue_validation(db, user, row, payload: ValidationRequest, runtime):
+    existing = replay_validation(db, row, payload)
+    if existing:
         return existing, False
+    if row.status == "published":
+        raise HTTPException(409, "已发布的草稿不能重新验证")
+    content = _content(row)
+    fingerprint = content_fingerprint(content)
+    request_hash = _validation_request_hash(row.id, payload.revision, fingerprint)
     if row.revision != payload.revision:
         raise HTTPException(409, "草稿版本已变化，请刷新")
     if row.status == "validating":
@@ -473,6 +487,18 @@ def enqueue_validation(db, user, row, payload: ValidationRequest, runtime):
     db.refresh(validation)
     db.refresh(row)
     return validation, True
+
+
+def validation_snapshot(db, user, draft_id, payload):
+    """Reject invalid input before the endpoint's remote runtime dependency."""
+    row = own_draft(db, user, draft_id)
+    if not replay_validation(db, row, payload):
+        if row.status in {"published", "validating"} or row.revision != payload.revision:
+            raise HTTPException(409, "草稿版本或状态已变化，请刷新")
+        content = _content(row)
+        _materialize(content, row.course_id)
+        _check_knowledge(db, user, row.course_id, content.knowledge_ids)
+    return row
 
 
 def _result_entry(case_id, outcome):
@@ -671,6 +697,14 @@ def get_validation(db, user, draft, validation_id):
     return row
 
 
+def student_visible(db, course_id, problem_id):
+    edition = course_scope.published(db, course_id)
+    return bool(edition and any(
+        resource["kind"] == "problem" and resource["target_id"] == problem_id
+        and resource["visibility"] == "student" for resource in edition.payload["resources"]
+    ))
+
+
 def publish(db, user, row, payload: PublishRequest, runtime):
     validation = db.get(ProblemValidation, payload.validation_id)
     if not validation or validation.draft_id != row.id:
@@ -833,7 +867,7 @@ def list_drafts(
                 for kid in content.knowledge_ids
             )
         ]
-    parsed.sort(key=lambda item: (item[0].updated_at, item[0].id), reverse=True)
+    parsed.sort(key=lambda item: (timestamp_key(item[0].updated_at), item[0].id), reverse=True)
     total = len(parsed)
     start = (page - 1) * page_size
     items = [_draft_summary(row, content) for row, content in parsed[start : start + page_size]]
@@ -852,6 +886,6 @@ def clean_knowledge_filter(knowledge_ids):
     unique = list(dict.fromkeys(knowledge_ids))
     if len(unique) > 30:
         raise HTTPException(422, "knowledge_ids 去重后最多 30 个")
-    if any(not STABLE_ID.match(value) for value in unique):
+    if any(not STABLE_ID.fullmatch(value) for value in unique):
         raise HTTPException(422, "knowledge_ids 包含无效 ID")
     return unique

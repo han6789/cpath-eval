@@ -210,12 +210,12 @@ def save_problem(db, user, payload, id=None):
 
 @router.post("/problems", status_code=201)
 def create_problem(payload: ProblemInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
-    return save_problem(db, user, payload)
+    raise HTTPException(409, "请通过题目草稿、标准解验证与发布流程创建正式题")
 
 
 @router.put("/problems/{id}")
 def edit_problem(id: str, payload: ProblemInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
-    return save_problem(db, user, payload, id)
+    raise HTTPException(409, "正式题不可原位改写，请复制为草稿、重新验证后发布新题")
 
 
 def save_project(db, user, payload, id=None):

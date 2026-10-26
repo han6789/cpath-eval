@@ -1,4 +1,4 @@
-// 教师题目编写唯一 API 封装：草稿 CRUD、Judge0 验证、发布（契约 §7，接口待开发）。
+// 教师题目编写 API 封装：草稿 CRUD、Judge0 验证、发布（契约 §7）。
 import { api, post, put } from "./api";
 import type {
   DraftListPage,
