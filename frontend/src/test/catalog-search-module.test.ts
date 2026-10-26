@@ -92,6 +92,17 @@ describe("searchKnowledge 请求编码", () => {
 });
 
 describe("loadCourseOutline", () => {
+  it("保留发布指针并在查询和回读时传回，拒绝孤立 revision", async () => {
+    vi.mocked(api).mockResolvedValue({ edition_id: "published-7", nodes: [] } as never);
+    expect((await loadCourseOutline("c1")).edition_id).toBe("published-7");
+    await searchKnowledge({ page: 1, course_id: "c1", expected_edition_id: "published-7", ids: ["k1"] });
+    await searchProblems({ page: 1, course_id: "c1", expected_edition_id: "published-7", ids: ["p1"] });
+    for (const [path] of vi.mocked(api).mock.calls.slice(1)) {
+      expect(path).toContain("expected_edition_id=published-7");
+      expect(path).toContain("course_id=c1");
+    }
+    await expect(searchKnowledge({ page: 1, expected_revision: 0 })).rejects.toThrow("edition_id");
+  });
   it("从课程结构中提取章节与小节并按位置排序", async () => {
     vi.mocked(api).mockResolvedValue({
       nodes: [

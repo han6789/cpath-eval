@@ -737,3 +737,28 @@ def test_exact_id_sort_precedes_partial_title_match(client, headers, factory):
     assert [row["id"] for row in problems["items"]][:2] == ["problem-001", "problem-002"]
     knowledge = paged(client, student, "/api/v1/knowledge", page=1, q="kp-02-07")
     assert [row["id"] for row in knowledge["items"]][:2] == ["kp-02-07", "kp-02-08"]
+
+
+def test_search_hides_stale_cross_course_and_unpublished_tags(client, headers, factory):
+    student = headers()
+    add_foreign_course(factory)
+    publish_v2(factory)
+    with factory() as db:
+        db.add(ProblemKnowledge(problem_id="problem-001", knowledge_id="kp-x"))
+        db.commit()
+    for params in ({"q": "kp-x"}, {"knowledge_ids": "kp-x"}):
+        assert paged(client, student, "/api/v1/problems", page=1, **params)["total"] == 0
+    row = paged(client, student, "/api/v1/problems", page=1, ids="problem-001")["items"][0]
+    assert "kp-x" not in row["knowledge_ids"]
+    with factory() as db:
+        db.add(ProblemKnowledge(problem_id="problem-001", knowledge_id="kp-02-07"))
+        db.commit()
+    assert paged(client, student, "/api/v1/problems", page=1, q="kp-02-07")["total"] == 0
+    row = paged(client, student, "/api/v1/problems", page=1, ids="problem-001")["items"][0]
+    assert set(row["knowledge_ids"]) <= set(KNOWLEDGE)
+
+
+def test_search_ids_reject_trailing_newlines(client, headers):
+    for path in ("/api/v1/knowledge", "/api/v1/problems"):
+        for params in ({"ids": "problem-001\n"}, {"course_id": COURSE + "\n"}):
+            assert error_status(client, headers(), path, page=1, **params) == 422

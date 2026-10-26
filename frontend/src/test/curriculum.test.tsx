@@ -1,3 +1,4 @@
+import { testMockCatalog } from "./catalogFixture";
 /** test_mock API; SQL publication/permissions are exercised by test_curriculum.py. */
 import { beforeEach, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -93,6 +94,8 @@ function mount(component: React.ReactNode) {
 function teacherApi() {
   let row = structuredClone(original);
   vi.mocked(api).mockImplementation(async (path) => {
+    const catalogPage = testMockCatalog(path, original.curriculum.nodes);
+    if (catalogPage) return catalogPage as never;
     if (path === "/teacher/curriculum/courses")
       return [
         { id: "c", title: "C 课程", published_id: row.current ? row.id : null },
@@ -147,7 +150,7 @@ it("requires separate teacher save, review and publish actions and retains node 
     await screen.findByRole("button", { name: "基于当前课程新建草稿" }),
   );
   await screen.findByText("第 1 版 · 草稿", { selector: "span" });
-  await userEvent.selectOptions(screen.getByLabelText("选择课程节点"), "k");
+  await userEvent.click(await screen.findByRole("button", { name: /^选择知识点/ }));
   await userEvent.clear(screen.getByLabelText("课程节点名称"));
   await userEvent.type(
     screen.getByLabelText("课程节点名称"),
@@ -177,6 +180,18 @@ it("requires separate teacher save, review and publish actions and retains node 
   expect(current().current).toBe(true);
 });
 
+it("test_mock: published knowledge remains searchable for inspection while its fields are read-only", async () => {
+  teacherApi();
+  const originalRead = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => path === "/teacher/course-editions/edition-1"
+    ? { ...structuredClone(original), status: "published", current: true } as never
+    : originalRead(path, options));
+  mount(<CurriculumManager initialEditionId="edition-1" initialCourseId="c" />);
+  await userEvent.click(await screen.findByRole("button", { name: /^选择知识点/ }));
+  expect(screen.getByLabelText("课程节点名称")).toHaveValue(original.curriculum.nodes.find(n => n.id === "k")!.name);
+  expect(screen.getByLabelText("课程节点名称")).toBeDisabled();
+});
+
 it("shows version conflicts without claiming publication", async () => {
   teacherApi();
   mount(<CurriculumManager />);
@@ -197,23 +212,24 @@ it("keeps local edits on an unknown save and reads server state without replayin
   mount(<CurriculumManager />);
   await userEvent.click(await screen.findByRole("button", { name: "基于当前课程新建草稿" }));
   await screen.findByText("第 1 版 · 草稿", { selector: "span" });
-  await userEvent.selectOptions(screen.getByLabelText("选择课程节点"), "k");
+  await userEvent.click(await screen.findByRole("button", { name: /^选择知识点/ }));
   await userEvent.clear(screen.getByLabelText("课程节点名称"));
   await userEvent.type(screen.getByLabelText("课程节点名称"), "本地未确认内容");
   await userEvent.click(screen.getByRole("button", { name: "更新草稿节点" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^选择知识点/ }));
   vi.mocked(put).mockRejectedValueOnce(Object.assign(new Error("test_mock lost response"), { status: 0 }));
   await userEvent.click(screen.getByRole("button", { name: "保存并送审" }));
   expect(await screen.findByText(/结果待确认/)).toBeVisible();
   expect(screen.getByRole("button", { name: "保存并送审" })).toBeDisabled();
-  expect(screen.getByRole("option", { name: "知识点 · 本地未确认内容" })).toBeInTheDocument();
+  expect(screen.getByLabelText("课程节点名称")).toHaveValue("本地未确认内容");
   await userEvent.click(screen.getByRole("button", { name: "核对服务器版本" }));
   expect(await screen.findByText(/服务器第 1 版 · 草稿 · 修订号 0/)).toBeInTheDocument();
-  expect(screen.getByRole("option", { name: "知识点 · 本地未确认内容" })).toBeInTheDocument();
+  expect(screen.getByLabelText("课程节点名称")).toHaveValue("本地未确认内容");
   expect(vi.mocked(post).mock.calls.some(([path]) => path.endsWith("/submit"))).toBe(false);
   expect(put).toHaveBeenCalledTimes(1);
   await userEvent.click(screen.getByRole("button", { name: "保留本地输入，结束核对" }));
   expect(screen.getByRole("button", { name: "保存并送审" })).toBeEnabled();
-  expect(screen.getByRole("option", { name: "知识点 · 本地未确认内容" })).toBeInTheDocument();
+  expect(screen.getByLabelText("课程节点名称")).toHaveValue("本地未确认内容");
 });
 
 it("reconciles an unknown publish only after an explicit read and adoption", async () => {
@@ -244,6 +260,8 @@ it("reconciles an unknown publish only after an explicit read and adoption", asy
 it("reads the published hierarchy and real resources again after refresh", async () => {
   let number = 1;
   vi.mocked(api).mockImplementation(async (path) => {
+    const catalogPage = testMockCatalog(path, original.curriculum.nodes);
+    if (catalogPage) return catalogPage as never;
     if (path === "/courses") return [{ id: "c", title: "C 课程" }] as never;
     if (path === "/courses/c/structure")
       return {

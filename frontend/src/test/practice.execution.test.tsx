@@ -129,13 +129,33 @@ function mount(url = "/practice/p") {
       <MemoryRouter initialEntries={[url]}>
         <Link to="/practice/p2">切换题目</Link>
         <Routes>
-          <Route path="/practice/:id" element={<Practice />} />
+          <Route path="/practice/:id?" element={<Practice />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
   return { client, invalidations, unmount: view.unmount };
 }
+
+it("test_mock: library uses paged search and opens the existing OJ without loading a legacy problem array", async () => {
+  const original = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (url, options) => {
+    if (url === "/courses") return [{ id: "c", title: "C" }] as never;
+    if (url === "/courses/c/structure") return { edition_id: "pub", nodes: [] } as never;
+    if (url.startsWith("/problems?")) return {
+      items: [{ ...problem, course_id: "c", is_demo: false, description_excerpt: "相加", knowledge_tags: [],
+        publication_scope: "published", authoring_verification: "legacy_unverified" }],
+      total: 1, page: 1, page_size: 20,
+      scope: { course_id: "c", edition_id: "pub", edition_revision: 2 },
+    } as never;
+    return original(url, options);
+  });
+  mount("/practice");
+  await userEvent.click(await screen.findByRole("button", { name: "开始练习题目 整数相加" }));
+  expect(await screen.findByRole("button", { name: "运行自测" })).toBeVisible();
+  expect(vi.mocked(api).mock.calls.some(([url]) => url === "/problems")).toBe(false);
+  expect(vi.mocked(api).mock.calls.some(([url]) => url.includes("expected_edition_id=pub"))).toBe(true);
+});
 
 it("runs caller input independently, preserves editable draft while waiting and never invalidates learning state", async () => {
   let finish!: (v: SelfTest) => void;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Empty, ErrorBox } from "../components";
 import { loadCourseOutline, searchKnowledge } from "../catalogSearch";
 import type {
@@ -37,6 +37,8 @@ export type KnowledgePickerProps = {
   onChange: (selection: KnowledgeSelection[]) => void;
   searchLabel?: string;
   compact?: boolean;
+  disabled?: boolean;
+  maxSelection?: number;
 };
 
 function selectionPath(item: {
@@ -57,7 +59,10 @@ export default function KnowledgePicker({
   onChange,
   searchLabel = "搜索知识点（名称、ID、描述）",
   compact = false,
+  disabled = false,
+  maxSelection,
 }: KnowledgePickerProps) {
+  const actor = useQueryClient().getQueryData<{id: string}>(["me"])?.id ?? "anonymous";
   const [courseId, setCourseId] = useState(
     initialCourseId || (courses.length === 1 ? courses[0].id : ""),
   );
@@ -76,9 +81,9 @@ export default function KnowledgePicker({
   }, [courseId, courses]);
 
   const outlineQuery = useQuery({
-    queryKey: ["catalog-outline", courseId],
+    queryKey: ["catalog-outline", actor, courseId],
     queryFn: ({ signal }) => loadCourseOutline(courseId, { signal }),
-    enabled: courseReady && !!courseId && outline === undefined,
+    enabled: !disabled && courseReady && !!courseId && outline === undefined,
     retry: false,
   });
   const activeOutline = outline !== undefined ? outline : (outlineQuery.data ?? null);
@@ -86,6 +91,7 @@ export default function KnowledgePicker({
   const listQuery = useQuery({
     queryKey: [
       "catalog-search",
+      actor,
       "knowledge",
       courseId,
       keyword,
@@ -94,6 +100,7 @@ export default function KnowledgePicker({
       page,
       draftScope?.edition_id ?? null,
       draftScope?.expected_revision ?? null,
+      activeOutline?.edition_id ?? null,
     ],
     queryFn: ({ signal }) =>
       searchKnowledge(
@@ -106,17 +113,17 @@ export default function KnowledgePicker({
           section_id: sectionId || undefined,
           edition_id: draftScope?.edition_id,
           expected_revision: draftScope?.expected_revision,
+          expected_edition_id: !draftScope ? activeOutline?.edition_id ?? undefined : undefined,
         },
         { signal },
       ),
-    enabled: courseReady,
-    placeholderData: keepPreviousData,
+    enabled: !disabled && courseReady,
     retry: false,
   });
 
   // 契约：分页翻页若 scope 版本变化回第 1 页提示更新。
-  const scopeRevision = listQuery.data?.scope.edition_revision ?? null;
-  const lastScopeRevision = useRef<number | null | undefined>(undefined);
+  const scopeRevision = listQuery.data ? JSON.stringify(listQuery.data.scope) : null;
+  const lastScopeRevision = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (scopeRevision === null) return;
     if (
@@ -160,14 +167,23 @@ export default function KnowledgePicker({
   // 已选项精确回读（ids）：父组件只给 ID 时补齐名称/归属；回读无结果显示已失效。
   const unresolvedIds = useMemo(
     () =>
-      Array.from(new Set(selection.filter((s) => !s.name).map((s) => s.id))).slice(0, 100),
+      Array.from(new Set(selection.map((s) => s.id))),
     [selection],
   );
   const resolveQuery = useQuery({
-    queryKey: ["catalog-search", "knowledge-resolve", unresolvedIds.join("|")],
-    queryFn: ({ signal }) =>
-      searchKnowledge({ page: 1, page_size: 100, ids: unresolvedIds }, { signal }),
-    enabled: unresolvedIds.length > 0,
+    queryKey: ["catalog-search", "knowledge-resolve", actor, courseId, draftScope?.edition_id, draftScope?.expected_revision, activeOutline?.edition_id, unresolvedIds.join("|")],
+    queryFn: async ({ signal }) => {
+      const pages = [];
+      for (let start = 0; start < unresolvedIds.length; start += 100) {
+        pages.push(await searchKnowledge({
+          page: 1, page_size: 100, ids: unresolvedIds.slice(start, start + 100), course_id: courseId || undefined,
+          edition_id: draftScope?.edition_id, expected_revision: draftScope?.expected_revision,
+          expected_edition_id: !draftScope ? activeOutline?.edition_id ?? undefined : undefined,
+        }, { signal }));
+      }
+      return { ...pages[0], items: pages.flatMap(page => page.items) };
+    },
+    enabled: !disabled && courseReady && unresolvedIds.length > 0,
     retry: false,
   });
   const resolvedById = useMemo(() => {
@@ -197,7 +213,7 @@ export default function KnowledgePicker({
 
   const items = listQuery.data?.items ?? [];
   return (
-    <div className={`picker${compact ? " picker-compact" : ""}`}>
+    <fieldset disabled={disabled} className={`picker${compact ? " picker-compact" : ""}`}>
       <div className="picker-toolbar">
         {allowCourseChange && (
           <CourseSelect courses={courses} value={courseId} onChange={changeCourse} />
@@ -238,14 +254,7 @@ export default function KnowledgePicker({
       {selection.length > 0 && (
         <ul className="picker-tags" aria-label="已选知识点">
           {selection.map((s) => {
-            const found = s.name
-              ? s
-              : (() => {
-                  const hit = resolvedById.get(s.id);
-                  return hit
-                    ? { ...s, name: hit.name, chapter_name: hit.chapter_name, section_name: hit.section_name }
-                    : null;
-                })();
+            const found = resolveQuery.isSuccess ? resolvedById.get(s.id) : disabled && s.name ? s : null;
             return (
               <li key={s.id} className={found ? "picker-tag" : "picker-tag missing"}>
                 {found ? (
@@ -257,7 +266,7 @@ export default function KnowledgePicker({
                   </>
                 ) : (
                   <>
-                    <span>已失效/无权限</span>
+                    <span>{resolveQuery.isSuccess ? "已失效/无权限" : "正在核对/尚未确认"}</span>
                     <small>{s.id}</small>
                   </>
                 )}
@@ -273,6 +282,8 @@ export default function KnowledgePicker({
           })}
         </ul>
       )}
+      {resolveQuery.error && <ErrorBox error={resolveQuery.error} />}
+      {outlineQuery.error && <ErrorBox error={outlineQuery.error} />}
       {scopeNotice && (
         <p className="notice" role="status">
           {scopeNotice}
@@ -320,6 +331,7 @@ export default function KnowledgePicker({
                   className={isSelected ? "secondary" : "primary"}
                   aria-pressed={isSelected}
                   aria-label={`${isSelected ? "移除" : "选择"}知识点 ${item.name}`}
+                  disabled={!isSelected && maxSelection !== undefined && selection.length >= maxSelection}
                   onClick={() => toggle(item)}
                 >
                   {isSelected ? "移除" : "选择"}
@@ -338,6 +350,6 @@ export default function KnowledgePicker({
           label="知识点 "
         />
       )}
-    </div>
+    </fieldset>
   );
 }

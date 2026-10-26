@@ -42,8 +42,8 @@ function draftScopeParams(
   editionId: string | undefined,
   expectedRevision: number | undefined,
 ) {
-  if (editionId === undefined) return;
-  if (expectedRevision === undefined)
+  if (editionId === undefined && expectedRevision === undefined) return;
+  if (editionId === undefined || expectedRevision === undefined)
     throw new Error("教师草稿范围必须同时提供 edition_id 与 expected_revision。");
   params.set("edition_id", editionId);
   params.set("expected_revision", String(expectedRevision));
@@ -58,6 +58,7 @@ export async function searchKnowledge(
   setIfDefined(query, "chapter_id", params.chapter_id);
   setIfDefined(query, "section_id", params.section_id);
   draftScopeParams(query, params.edition_id, params.expected_revision);
+  setIfDefined(query, "expected_edition_id", params.expected_edition_id);
   return api<CatalogPage<KnowledgeSearchItem>>(`/knowledge?${query.toString()}`, {
     signal: options.signal,
   });
@@ -74,6 +75,7 @@ export async function searchProblems(
   for (const id of dedupe(params.knowledge_ids ?? []).slice(0, MAX_KNOWLEDGE_IDS))
     query.append("knowledge_ids", id);
   draftScopeParams(query, params.edition_id, params.expected_revision);
+  setIfDefined(query, "expected_edition_id", params.expected_edition_id);
   return api<CatalogPage<ProblemSearchItem>>(`/problems?${query.toString()}`, {
     signal: options.signal,
   });
@@ -85,23 +87,32 @@ export async function loadCourseOutline(
   options: { signal?: AbortSignal } = {},
 ): Promise<CourseOutline> {
   const structure = await api<{
+    edition_id?: string | null;
     nodes: { id: string; kind: string; name: string; parent_id: string | null; position: number }[];
   }>(`/courses/${encodeURIComponent(courseId)}/structure`, { signal: options.signal });
+  return outlineFromNodes(structure.nodes, structure.edition_id);
+}
+
+export function outlineFromNodes(
+  nodes: { id: string; kind: string; name: string; parent_id: string | null; position: number }[],
+  editionId?: string | null,
+): CourseOutline {
   const byPosition = (
     a: { position: number; id: string },
     b: { position: number; id: string },
   ) => a.position - b.position || a.id.localeCompare(b.id);
   const chapterOrder = new Map<string, number>();
-  structure.nodes
+  nodes
     .filter((n) => n.kind === "Chapter")
     .sort(byPosition)
     .forEach((chapter, index) => chapterOrder.set(chapter.id, index));
   return {
-    chapters: structure.nodes
+    edition_id: editionId,
+    chapters: nodes
       .filter((n) => n.kind === "Chapter")
       .sort(byPosition)
       .map((n) => ({ id: n.id, name: n.name })),
-    sections: structure.nodes
+    sections: nodes
       .filter((n) => n.kind === "Section")
       .sort(
         (a, b) =>

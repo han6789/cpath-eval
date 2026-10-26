@@ -5,6 +5,9 @@ import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { isUncertainWrite } from "../../writeOutcome";
 import { Badge, Empty, ErrorBox, Loading } from "../../components";
+import KnowledgePicker from "../../components/KnowledgePicker";
+import ProblemPicker from "../../components/ProblemPicker";
+import { outlineFromNodes } from "../../catalogSearch";
 import LessonContentPreview, { AttributedView } from "./LessonContentPreview";
 import type { CourseDocument } from "../../types";
 import type {
@@ -698,36 +701,32 @@ export default function LessonContentEditor({
                 </div>
               );
             })}
-            <label>
-              本课知识点（1..10 个）
-              <select
-                aria-label="生成知识点"
-                multiple
-                value={genKpIds}
-                onChange={e =>
-                  setGenKpIds(Array.from(e.target.selectedOptions, o => o.value))
-                }
-              >
-                {knowledgePoints.map(k => (
-                  <option key={k.id} value={k.id}>
-                    {k.name}（{k.id}）
-                  </option>
-                ))}
-              </select>
-            </label>
+            <KnowledgePicker role="teacher" key={`${edition.id}:${section.id}:generate`}
+              courses={[{ id: edition.course_id, title: "当前课程" }]} initialCourseId={edition.course_id} allowCourseChange={false}
+              outline={outlineFromNodes(curriculum.nodes)} draftScope={{ edition_id: edition.id, expected_revision: edition.revision }}
+              disabled={!editable || writing || !!pending} maxSelection={10} searchLabel="生成知识点"
+              selection={genKpIds.map(id => ({ id, name: knowledgePoints.find(k => k.id === id)?.name }))}
+              onChange={items => setGenKpIds(items.map(item => item.id))} />
+            <ProblemPicker role="teacher" key={`${edition.id}:${section.id}:generate-problems`}
+              courses={[{ id: edition.course_id, title: "当前课程" }]} initialCourseId={edition.course_id} allowCourseChange={false}
+              outline={outlineFromNodes(curriculum.nodes)} draftScope={{ edition_id: edition.id, expected_revision: edition.revision }}
+              disabled={!editable || writing || !!pending} searchLabel="生成练习引用"
+              maxSelection={12 - genResourceKeys.filter(key => !key.startsWith("problem:")).length}
+              allowedIds={curriculum.resources.filter(r => r.kind === "problem" && r.visibility === "student").map(r => r.target_id)}
+              selection={genResourceKeys.filter(key => key.startsWith("problem:")).map(key => ({ id: key.slice(8) }))}
+              onChange={items => setGenResourceKeys(keys => [...keys.filter(key => !key.startsWith("problem:")), ...items.map(item => `problem:${item.id}`)])} />
             <label>
               关联资源引用（0..12 个，仅限本课真实资源）
               <select
                 aria-label="生成资源引用"
                 multiple
-                value={genResourceKeys}
-                onChange={e =>
-                  setGenResourceKeys(
-                    Array.from(e.target.selectedOptions, o => o.value),
-                  )
-                }
+                value={genResourceKeys.filter(key => !key.startsWith("problem:"))}
+                onChange={e => {
+                  const keys = Array.from(e.target.selectedOptions, o => o.value);
+                  setGenResourceKeys(previous => [...previous.filter(key => key.startsWith("problem:")), ...keys]);
+                }}
               >
-                {catalog.map(r => (
+                {catalog.filter(r => r.kind !== "problem").map(r => (
                   <option key={`${r.kind}:${r.id}`} value={`${r.kind}:${r.id}`}>
                     {r.kind} · {r.title}
                   </option>
@@ -1008,34 +1007,16 @@ export default function LessonContentEditor({
               onChange={e => setDraft({ ...draft, title: e.target.value })}
             />
           </label>
-          <label>
-            关联知识点（1..10 个）
-            <select
-              aria-label="正文关联知识点"
-              multiple
-              value={draft.knowledge_ids}
-              onChange={e => {
-                const ids = Array.from(e.target.selectedOptions, o => o.value);
-                setDraft(d =>
-                  d
-                    ? {
-                        ...d,
-                        knowledge_ids: ids,
-                        relation_refs: d.relation_refs.filter(
-                          r => ids.includes(r.source) && ids.includes(r.target),
-                        ),
-                      }
-                    : d,
-                );
-              }}
-            >
-              {knowledgePoints.map(k => (
-                <option key={k.id} value={k.id}>
-                  {k.name}（{k.id}）
-                </option>
-              ))}
-            </select>
-          </label>
+          <KnowledgePicker role="teacher" key={`${edition.id}:${section.id}:content`}
+            courses={[{ id: edition.course_id, title: "当前课程" }]} initialCourseId={edition.course_id} allowCourseChange={false}
+            outline={outlineFromNodes(curriculum.nodes)} draftScope={{ edition_id: edition.id, expected_revision: edition.revision }}
+            disabled={!editable || writing} maxSelection={10} searchLabel="正文关联知识点"
+            selection={draft.knowledge_ids.map(id => ({ id, name: knowledgePoints.find(k => k.id === id)?.name }))}
+            onChange={items => {
+              const ids = items.map(item => item.id);
+              setDraft(d => d ? { ...d, knowledge_ids: ids,
+                relation_refs: d.relation_refs.filter(r => ids.includes(r.source) && ids.includes(r.target)) } : d);
+            }} />
           <fieldset>
             <legend className="fine">
               本节知识关系（只能引用本版已有关系，端点须在所选知识点内）
@@ -1419,6 +1400,17 @@ export default function LessonContentEditor({
               ))}
               {!draft.resource_links.length && <li>暂无关联资源。</li>}
             </ul>
+            <ProblemPicker role="teacher" key={`${edition.id}:${section.id}:content-problems`}
+              courses={[{ id: edition.course_id, title: "当前课程" }]} initialCourseId={edition.course_id} allowCourseChange={false}
+              outline={outlineFromNodes(curriculum.nodes)} draftScope={{ edition_id: edition.id, expected_revision: edition.revision }}
+              disabled={!editable || writing} searchLabel="正文练习关联"
+              maxSelection={12 - draft.resource_links.filter(r => r.kind !== "problem").length}
+              allowedIds={curriculum.resources.filter(r => r.kind === "problem" && r.visibility === "student").map(r => r.target_id)}
+              selection={draft.resource_links.filter(r => r.kind === "problem").map(r => ({ id: r.target_id }))}
+              onChange={items => setDraft(d => d ? { ...d, resource_links: [
+                ...d.resource_links.filter(r => r.kind !== "problem"),
+                ...items.map(item => ({ kind: "problem" as const, target_id: item.id })),
+              ] } : d)} />
             <label>
               添加资源
               <select
@@ -1426,7 +1418,9 @@ export default function LessonContentEditor({
                 value=""
                 disabled={writing}
                 onChange={e => {
-                  const [kind, target_id] = e.target.value.split(":");
+                  const separator = e.target.value.indexOf(":");
+                  const kind = e.target.value.slice(0, separator);
+                  const target_id = e.target.value.slice(separator + 1);
                   if (!kind || !target_id) return;
                   setDraft(d =>
                     d &&
@@ -1448,7 +1442,7 @@ export default function LessonContentEditor({
                 {catalog
                   .filter(
                     r =>
-                      !draft.resource_links.some(
+                      r.kind !== "problem" && !draft.resource_links.some(
                         x => x.kind === r.kind && x.target_id === r.id,
                       ),
                   )

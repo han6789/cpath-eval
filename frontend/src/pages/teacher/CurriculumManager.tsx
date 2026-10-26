@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { isUncertainWrite } from "../../writeOutcome";
 import { Badge, ErrorBox, Loading, Panel } from "../../components";
+import KnowledgePicker from "../../components/KnowledgePicker";
+import ProblemPicker from "../../components/ProblemPicker";
+import { outlineFromNodes } from "../../catalogSearch";
 import CandidateReview from "./CandidateReview";
 import LessonContentEditor from "./LessonContentEditor";
 import type {
@@ -459,19 +462,26 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                 选择节点
                 <select
                   aria-label="选择课程节点"
-                  value={nodeId}
+                  value={kind === "KnowledgePoint" ? "" : nodeId}
                   onChange={(e) =>
                     editNode(content.nodes.find((n) => n.id === e.target.value))
                   }
                 >
                   <option value="">新建节点</option>
-                  {content.nodes.map((n) => (
+                  {content.nodes.filter(n => n.kind !== "KnowledgePoint").map((n) => (
                     <option key={n.id} value={n.id}>
                       {kinds[n.kind]} · {n.name}
                     </option>
                   ))}
                 </select>
               </label>
+              <KnowledgePicker key={`${edition!.id}:node`} role="teacher"
+                courses={[{ id: course, title: "当前课程" }]} initialCourseId={course} allowCourseChange={false}
+                outline={outlineFromNodes(content.nodes)} draftScope={{ edition_id: edition!.id, expected_revision: edition!.revision }}
+                disabled={busy} maxSelection={1} searchLabel="搜索课程知识点"
+                selection={nodeId && kind === "KnowledgePoint" ? [{ id: nodeId, name }] : []}
+                onChange={items => editNode(content.nodes.find(n => n.id === items[0]?.id))} />
+              <p className="fine">搜索读取服务器草稿；新增或修改本地节点后请先保存草稿。</p>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -708,6 +718,23 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
             <p className="fine">
               练习、项目、知识卡和资料必须真实存在，并与本版知识点对应。私有答案请选择仅教师；课程文档仍需先在资料工作台索引。此处不会生成题目或用例。
             </p>
+            <ProblemPicker key={`${edition!.id}:resources`} role="teacher"
+              courses={[{ id: course, title: "当前课程" }]} initialCourseId={course} allowCourseChange={false}
+              outline={outlineFromNodes(content.nodes)} draftScope={{ edition_id: edition!.id, expected_revision: edition!.revision }}
+              disabled={!editable} searchLabel="搜索课程练习"
+              selection={content.resources.filter(r => r.kind === "problem").map(r => ({ id: r.target_id,
+                title: catalog.data?.find(c => c.kind === "problem" && c.id === r.target_id)?.title }))}
+              onChange={items => setContent({ ...content, resources: [
+                ...content.resources.filter(r => r.kind !== "problem"),
+                ...items.flatMap(item => {
+                  const existing = content.resources.find(r => r.kind === "problem" && r.target_id === item.id);
+                  if (existing) return [existing];
+                  const resource = item.knowledge_ids ? { id: item.id, knowledge_ids: item.knowledge_ids }
+                    : catalog.data?.find(r => r.kind === "problem" && r.id === item.id);
+                  return resource ? [{ kind: "problem" as const, target_id: resource.id,
+                    knowledge_ids: resource.knowledge_ids, visibility, source: provenance() }] : [];
+                }),
+              ] })} />
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -743,7 +770,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                     {catalog.data
                       ?.filter(
                         (r) =>
-                          !content.resources.some(
+                          r.kind !== "problem" && !content.resources.some(
                             (b) => b.kind === r.kind && b.target_id === r.id,
                           ),
                       )

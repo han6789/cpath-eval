@@ -11,14 +11,11 @@ import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import "monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import {
-  ArrowRight,
   Check,
   Clock,
-  Code2,
   LockKeyhole,
   Play,
   RotateCcw,
-  Search,
   Terminal,
   Bot,
 } from "lucide-react";
@@ -42,6 +39,7 @@ import type {
 import SubmissionResult from "./SubmissionResult";
 import { SelfTestResult, Waiting } from "./ExecutionStatus";
 import WorkbenchTutor from "./WorkbenchTutor";
+import ProblemPicker from "../components/ProblemPicker";
 import type { TutorAnalysis } from "./WorkbenchTutor";
 import {
   pollAssessment,
@@ -58,9 +56,7 @@ export default function Practice() {
     navigate = useNavigate(),
     [params, setParams] = useSearchParams(),
     client = useQueryClient();
-  const [search, setSearch] = useState(""),
-    [difficulty, setDifficulty] = useState(""),
-    [code, setCode] = useState(""),
+  const [code, setCode] = useState(""),
     [stdin, setStdin] = useState(""),
     [activeTab, setActiveTab] = useState<"problem" | "result">("problem");
   const activeProblem = useRef(id);
@@ -85,15 +81,17 @@ export default function Practice() {
     };
   }, [id]);
   const me = client.getQueryData<User>(["me"]);
-  const list = useQuery({
-    queryKey: ["problems"],
-    queryFn: () => api<Problem[]>("/problems"),
+  const courses = useQuery({
+    queryKey: ["practice-courses", me?.id],
+    queryFn: () => api<{ id: string; title: string }[]>("/courses"),
+    enabled: !id,
   });
   // 知识点名称目录：题卡关联知识显示中文名称而不是内部 ID。
   const knowledge = useQuery({
     queryKey: ["knowledge"],
     queryFn: () => api<Knowledge[]>("/knowledge"),
     staleTime: 300000,
+    enabled: !!id,
   });
   const knowledgeName = (id: string) =>
     (Array.isArray(knowledge.data) ? knowledge.data : []).find(
@@ -170,68 +168,17 @@ export default function Practice() {
     if (result.data?.problem_id === id && result.data)
       recordAssessmentRender(result.data.id, result.data.status);
   }, [result.data, id]);
-  if (list.isLoading) return <Loading />;
-  if (list.error) return <ErrorBox error={list.error} />;
   if (!id) {
-    const filtered = list.data!.filter(
-      (p) =>
-        (!search || p.title.includes(search)) &&
-        (!difficulty || p.difficulty === Number(difficulty)),
-    );
-    return (
-      <>
-        <PageTitle
-          eyebrow="PRACTICE MAKES PROGRESS"
-          title="编程练习"
-          description="从小问题开始，在真实编译与执行中检验你的理解。"
-        />
-        <div className="filter-bar">
-          <div className="search-field">
-            <Search size={17} />
-            <input
-              aria-label="搜索题目"
-              placeholder="搜索题目…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <select
-            aria-label="难度筛选"
-            value={difficulty}
-            onChange={(e) => setDifficulty(e.target.value)}
-          >
-            <option value="">全部难度</option>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <option value={n} key={n}>
-                难度 {n}
-              </option>
-            ))}
-          </select>
-          <span className="muted">共 {filtered.length} 道题目</span>
-        </div>
-        <div className="problem-grid">
-          {filtered.map((p, i) => (
-            <Link className="problem-card" key={p.id} to={`/practice/${p.id}`}>
-              <header>
-                <Code2 size={22} />
-                <Badge tone="mint">难度 {p.difficulty}/5</Badge>
-              </header>
-              <small>EXERCISE {String(i + 1).padStart(2, "0")}</small>
-              <h2>{p.title}</h2>
-              <p>{p.description}</p>
-              <footer>
-                <span>
-                  {p.knowledge_ids.length} 个知识点 ·{" "}
-                  {p.is_demo ? "演示题目" : "教师题目"}
-                </span>
-                <ArrowRight size={18} />
-              </footer>
-            </Link>
-          ))}
-        </div>
-        {!filtered.length && <Empty>没有匹配题目，请调整筛选。</Empty>}
-      </>
-    );
+    if (courses.isLoading) return <Loading />;
+    if (courses.error) return <ErrorBox error={courses.error} />;
+    return <>
+      <PageTitle eyebrow="PRACTICE MAKES PROGRESS" title="编程练习"
+        description="搜索真实题目，依据知识标签、难度和自己的评测记录选择练习。" />
+      <ProblemPicker role={me?.role === "student" ? "student" : "teacher"}
+        courses={courses.data ?? []} showSectionFilter
+        selection={[]} onChange={() => undefined} searchLabel="搜索题目"
+        onOpen={p => navigate(`/practice/${encodeURIComponent(p.id)}`)} />
+    </>;
   }
   if (problem.isLoading) return <Loading />;
   if (problem.error) return <ErrorBox error={problem.error} />;

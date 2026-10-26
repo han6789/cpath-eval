@@ -42,7 +42,7 @@ class SearchContext:
 
 
 def _stable_id(value, label):
-    if value is not None and not STABLE_ID.match(value):
+    if value is not None and not STABLE_ID.fullmatch(value):
         raise HTTPException(422, f"{label} 格式无效")
     return value
 
@@ -52,7 +52,7 @@ def _optional_ids(values, label, limit):
         return None
     unique = []
     for value in values:
-        if not STABLE_ID.match(value):
+        if not STABLE_ID.fullmatch(value):
             raise HTTPException(422, f"{label} 包含无效 ID")
         if value not in unique:
             unique.append(value)
@@ -354,7 +354,19 @@ def _student_states(db, user_id, problem_ids):
     return latest, accepted
 
 
-def _problem_items(db, user, context, rows):
+def _problem_knowledge(db, context):
+    # Stale legacy mappings must not expose another course or unpublished nodes.
+    result = {}
+    for cid in context.courses:
+        edition = context.scoped_editions.get(cid)
+        if edition is not None:
+            result[cid] = {n.id: n.name for n in _edition_data(edition).nodes if n.kind == "KnowledgePoint"}
+        else:
+            result[cid] = {n["id"]: n["name"] for n in _legacy_knowledge_items(db, cid)}
+    return result
+
+
+def _problem_items(db, user, context, rows, knowledge):
     if not rows:
         return []
     problem_ids = [row.id for row in rows]
@@ -370,7 +382,9 @@ def _problem_items(db, user, context, rows):
     latest, accepted = ({}, set()) if user.role != "student" else _student_states(db, user.id, problem_ids)
     items = []
     for problem in rows:
-        knowledge_tags = tags.get(problem.id, [])
+        visible = knowledge.get(problem.course_id, {})
+        knowledge_tags = [{"id": tag["id"], "name": visible[tag["id"]]}
+                          for tag in tags.get(problem.id, []) if tag["id"] in visible]
         item = {
             "id": problem.id,
             "course_id": problem.course_id,
@@ -420,6 +434,9 @@ def problems(
     q = (q or "").strip()
     wanted_ids = _optional_ids(ids, "ids", MAX_IDS)
     wanted_knowledge = _optional_ids(knowledge_ids, "knowledge_ids", MAX_KNOWLEDGE_IDS)
+    knowledge = _problem_knowledge(db, context)
+    tag_scope = or_(*( (Problem.course_id == cid) & ProblemKnowledge.knowledge_id.in_(list(nodes))
+                     for cid, nodes in knowledge.items()), false())
     section_id = _stable_id(section_id, "section_id")
     section_ids = _section_problem_ids(db, context, section_id) if section_id is not None else None
     conditions = []
@@ -439,6 +456,7 @@ def problems(
                 select(ProblemKnowledge.id).where(
                     ProblemKnowledge.problem_id == Problem.id,
                     ProblemKnowledge.knowledge_id.in_(wanted_knowledge),
+                    tag_scope,
                 )
             )
         )
@@ -446,17 +464,14 @@ def problems(
         conditions.append(Problem.id.in_(section_ids) if section_ids else false())
     if q:
         needle = q.lower()
-        tag_match = exists(
-            select(ProblemKnowledge.id)
-            .join(GraphNode, GraphNode.id == ProblemKnowledge.knowledge_id)
-            .where(
-                ProblemKnowledge.problem_id == Problem.id,
-                or_(
-                    func.lower(GraphNode.name).contains(needle, autoescape=True),
-                    func.lower(GraphNode.id).contains(needle, autoescape=True),
-                ),
-            )
-        )
+        matching_tags = or_(*(
+            (Problem.course_id == cid) & ProblemKnowledge.knowledge_id.in_(
+                [kid for kid, name in nodes.items() if needle in kid.lower() or needle in name.lower()]
+            ) for cid, nodes in knowledge.items()
+        ), false())
+        tag_match = exists(select(ProblemKnowledge.id).where(
+            ProblemKnowledge.problem_id == Problem.id, matching_tags,
+        ))
         conditions.append(
             or_(
                 func.lower(Problem.title).contains(needle, autoescape=True),
@@ -480,7 +495,7 @@ def problems(
         )
     )
     return {
-        "items": _problem_items(db, user, context, rows),
+        "items": _problem_items(db, user, context, rows, knowledge),
         "total": total,
         "page": page,
         "page_size": page_size,

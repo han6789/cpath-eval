@@ -243,6 +243,50 @@ const twoCourses = [
   { id: "c2", title: "课程二" },
 ];
 
+it("test_mock：带名称的已选项也按课程草稿回读，内嵌知识筛选沿用同一 revision", async () => {
+  render(<QueryClientProvider client={makeClient()}>
+    <ProblemPicker courses={oneCourse} initialCourseId="c1"
+      outline={{ chapters: [], sections: [] }} draftScope={{ edition_id: "draft-2", expected_revision: 8 }}
+      selection={[{ id: "p-1", title: "旧名称" }]} onChange={() => undefined} />
+  </QueryClientProvider>);
+  await waitFor(() => expect(problemCalls.some(p => p.getAll("ids").includes("p-1") &&
+    p.get("course_id") === "c1" && p.get("edition_id") === "draft-2" && p.get("expected_revision") === "8")).toBe(true));
+  await userEvent.click(screen.getByText("按知识点筛选"));
+  await waitFor(() => expect(knowledgeCalls.some(p => p.get("edition_id") === "draft-2" && p.get("expected_revision") === "8")).toBe(true));
+});
+
+it("test_mock：历史课程超过100个已选项分批回读，不把末项误标失效", async () => {
+  const original = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    const params = new URL(path, "http://test_mock").searchParams;
+    if (path.startsWith("/knowledge?") && params.has("ids")) {
+      knowledgeCalls.push(params);
+      return paged(params.getAll("ids").map(id => ({ ...knowledgeAll[0], id, name: id })), params) as never;
+    }
+    return original(path, options);
+  });
+  render(<KnowledgeHarness courses={oneCourse}
+    initialSelection={Array.from({length: 101}, (_, i) => ({ id: `selected-${i}` }))} />);
+  const tags = screen.getByLabelText("已选知识点");
+  expect(await within(tags).findByText("selected-100", {selector: "span"})).toBeVisible();
+  expect(knowledgeCalls.filter(p => p.has("ids")).map(p => p.getAll("ids").length)).toEqual([100, 1]);
+  expect(within(tags).queryByText("已失效/无权限")).not.toBeInTheDocument();
+});
+
+it("test_mock：已选草稿知识回读携带版本，失败保持未确认并保留人工移除", async () => {
+  knowledgeError = new Error("课程草稿版本已变化，请刷新");
+  const changed = vi.fn();
+  render(<QueryClientProvider client={makeClient()}>
+    <KnowledgePicker courses={oneCourse} initialCourseId="c1" outline={{ chapters: [], sections: [] }}
+      draftScope={{ edition_id: "draft-2", expected_revision: 8 }}
+      selection={[{ id: "k-1", name: "曾经可见" }]} onChange={changed} />
+  </QueryClientProvider>);
+  await waitFor(() => expect(knowledgeCalls.some(p => p.getAll("ids").includes("k-1") && p.get("edition_id") === "draft-2")).toBe(true));
+  expect(screen.queryByText("已失效/无权限")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "移除知识点 k-1" }));
+  expect(changed).toHaveBeenCalledWith([]);
+});
+
 describe("KnowledgePicker", () => {
   it("未选择课程时不发请求并提示先选课程", () => {
     render(<KnowledgeHarness courses={twoCourses} />);

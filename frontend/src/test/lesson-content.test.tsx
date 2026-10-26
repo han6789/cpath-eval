@@ -1,3 +1,4 @@
+import { testMockCatalog } from "./catalogFixture";
 /** test_mock 数据与 API；两层 CAS、来源逐字校验与发布指纹由后端 lesson 服务测试覆盖（契约 §8）。 */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
@@ -296,6 +297,8 @@ const section = nodes.find(n => n.id === "sec-42")!;
 
 function mockBase() {
   vi.mocked(api).mockImplementation(async (path: string) => {
+    const catalogPage = testMockCatalog(path, nodes);
+    if (catalogPage) return catalogPage as never;
     if (path === "/teacher/materials?course_id=c") return [doc] as never;
     if (path === "/teacher/materials/doc/curriculum-chunks") return chunks as never;
     throw new Error(`Unexpected test_mock request: ${path}`);
@@ -337,6 +340,20 @@ beforeEach(() => {
 });
 
 describe("LessonContentEditor 生成与预算", () => {
+  it("test_mock: selecting another resource preserves the independently selected problem", async () => {
+    mockBase();
+    vi.mocked(post).mockResolvedValueOnce({ ...editionRow, revision: 1 } as never);
+    mountEditor(v2Curriculum([]));
+    await userEvent.click(await screen.findByLabelText("生成材料 讲义.docx"));
+    await userEvent.click(await screen.findByLabelText("生成片段 讲义.docx 第 4 段 ch1"));
+    await userEvent.click(await within(screen.getByLabelText("生成知识点").closest("fieldset")!).findByRole("button", { name: "选择知识点 while 循环" }));
+    await userEvent.click(await within(screen.getByLabelText("生成练习引用").closest("fieldset")!).findByRole("button", { name: "选择题目 循环练习题" }));
+    await userEvent.selectOptions(screen.getByLabelText("生成资源引用"), "card:card-1");
+    await userEvent.click(screen.getByRole("button", { name: "生成内容提案" }));
+    expect(post).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      resource_refs: [{ kind: "problem", target_id: "p" }, { kind: "card", target_id: "card-1" }],
+    }));
+  });
   it("enforces the material/chunk budget and posts the contract payload", async () => {
     mockBase();
     vi.mocked(post).mockResolvedValueOnce({ ...editionRow, revision: 1 } as never);
@@ -350,7 +367,7 @@ describe("LessonContentEditor 生成与预算", () => {
     const submit = screen.getByRole("button", { name: "生成内容提案" });
     expect(submit).toBeDisabled();
     await userEvent.click(await screen.findByLabelText("生成片段 讲义.docx 第 5 段 ch2"));
-    await userEvent.selectOptions(screen.getByLabelText("生成知识点"), ["kp-while"]);
+    await userEvent.click(await within(screen.getByLabelText("生成知识点").closest("fieldset")!).findByRole("button", { name: "选择知识点 while 循环" }));
     await userEvent.type(screen.getByLabelText("生成教学重点"), "讲清先判断再执行");
     expect(submit).toBeEnabled();
     await userEvent.click(submit);

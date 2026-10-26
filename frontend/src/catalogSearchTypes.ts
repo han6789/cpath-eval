@@ -1,4 +1,4 @@
-// 教师 OJ 契约 §3 冻结的共享搜索分页合同（待开发接口，前端先行对齐）。
+// 教师 OJ 契约 §3 冻结的共享搜索分页合同（已接入现有分页API）。
 // 传 page 启用分页合同；不传 page 时后端保留现有数组响应，本模块始终显式传 page=1。
 export type CatalogPageScope = {
   course_id: string | null;
@@ -54,6 +54,7 @@ export type KnowledgeSearchParams = {
   // 教师草稿范围：edition_id 与 expected_revision 必须同时提供，与 expected_edition_id 互斥。
   edition_id?: string;
   expected_revision?: number;
+  expected_edition_id?: string;
 };
 
 export type ProblemSearchParams = {
@@ -67,8 +68,9 @@ export type ProblemSearchParams = {
   ids?: string[];
   edition_id?: string;
   expected_revision?: number;
+  expected_edition_id?: string;
 };
 
 export type OutlineChapter = { id: string; name: string };
 export type OutlineSection = { id: string; name: string; chapter_id: string | null };
-export type CourseOutline = { chapters: OutlineChapter[]; sections: OutlineSection[] };
+export type CourseOutline = { chapters: OutlineChapter[]; sections: OutlineSection[]; edition_id?: string | null };

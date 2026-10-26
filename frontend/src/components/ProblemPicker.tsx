@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Empty, ErrorBox } from "../components";
 import { statusLabel } from "../api";
 import { loadCourseOutline, searchProblems } from "../catalogSearch";
@@ -18,7 +18,7 @@ import "./picker.css";
 
 const PAGE_SIZE = 20;
 
-export type ProblemSelection = { id: string; title?: string };
+export type ProblemSelection = { id: string; title?: string; knowledge_ids?: string[] };
 
 export type ProblemPickerProps = {
   role?: "teacher" | "student";
@@ -33,6 +33,10 @@ export type ProblemPickerProps = {
   onChange: (selection: ProblemSelection[]) => void;
   searchLabel?: string;
   compact?: boolean;
+  disabled?: boolean;
+  maxSelection?: number;
+  allowedIds?: readonly string[];
+  onOpen?: (item: ProblemSearchItem) => void;
 };
 
 const SCOPE_LABELS: Record<ProblemSearchItem["publication_scope"], string> = {
@@ -67,7 +71,12 @@ export default function ProblemPicker({
   onChange,
   searchLabel = "搜索题目（标题、ID、题面、知识点）",
   compact = false,
+  disabled = false,
+  maxSelection,
+  allowedIds,
+  onOpen,
 }: ProblemPickerProps) {
+  const actor = useQueryClient().getQueryData<{id: string}>(["me"])?.id ?? "anonymous";
   const [courseId, setCourseId] = useState(
     initialCourseId || (courses.length === 1 ? courses[0].id : ""),
   );
@@ -88,9 +97,9 @@ export default function ProblemPicker({
   }, [courseId, courses]);
 
   const outlineQuery = useQuery({
-    queryKey: ["catalog-outline", courseId],
+    queryKey: ["catalog-outline", actor, courseId],
     queryFn: ({ signal }) => loadCourseOutline(courseId, { signal }),
-    enabled: courseReady && !!courseId && outline === undefined,
+    enabled: !disabled && courseReady && !!courseId && outline === undefined,
     retry: false,
   });
   const activeOutline = outline !== undefined ? outline : (outlineQuery.data ?? null);
@@ -103,6 +112,7 @@ export default function ProblemPicker({
   const listQuery = useQuery({
     queryKey: [
       "catalog-search",
+      actor,
       "problems",
       courseId,
       keyword,
@@ -112,6 +122,7 @@ export default function ProblemPicker({
       page,
       draftScope?.edition_id ?? null,
       draftScope?.expected_revision ?? null,
+      activeOutline?.edition_id ?? null,
     ],
     queryFn: ({ signal }) =>
       searchProblems(
@@ -125,16 +136,16 @@ export default function ProblemPicker({
           knowledge_ids: knowledgeIds,
           edition_id: draftScope?.edition_id,
           expected_revision: draftScope?.expected_revision,
+          expected_edition_id: !draftScope ? activeOutline?.edition_id ?? undefined : undefined,
         },
         { signal },
       ),
-    enabled: courseReady,
-    placeholderData: keepPreviousData,
+    enabled: !disabled && courseReady,
     retry: false,
   });
 
-  const scopeRevision = listQuery.data?.scope.edition_revision ?? null;
-  const lastScopeRevision = useRef<number | null | undefined>(undefined);
+  const scopeRevision = listQuery.data ? JSON.stringify(listQuery.data.scope) : null;
+  const lastScopeRevision = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (scopeRevision === null) return;
     if (
@@ -165,14 +176,23 @@ export default function ProblemPicker({
 
   const unresolvedIds = useMemo(
     () =>
-      Array.from(new Set(selection.filter((s) => !s.title).map((s) => s.id))).slice(0, 100),
+      Array.from(new Set(selection.map((s) => s.id))),
     [selection],
   );
   const resolveQuery = useQuery({
-    queryKey: ["catalog-search", "problems-resolve", unresolvedIds.join("|")],
-    queryFn: ({ signal }) =>
-      searchProblems({ page: 1, page_size: 100, ids: unresolvedIds }, { signal }),
-    enabled: unresolvedIds.length > 0,
+    queryKey: ["catalog-search", "problems-resolve", actor, courseId, draftScope?.edition_id, draftScope?.expected_revision, activeOutline?.edition_id, unresolvedIds.join("|")],
+    queryFn: async ({ signal }) => {
+      const pages = [];
+      for (let start = 0; start < unresolvedIds.length; start += 100) {
+        pages.push(await searchProblems({
+          page: 1, page_size: 100, ids: unresolvedIds.slice(start, start + 100), course_id: courseId || undefined,
+          edition_id: draftScope?.edition_id, expected_revision: draftScope?.expected_revision,
+          expected_edition_id: !draftScope ? activeOutline?.edition_id ?? undefined : undefined,
+        }, { signal }));
+      }
+      return { ...pages[0], items: pages.flatMap(page => page.items) };
+    },
+    enabled: !disabled && courseReady && unresolvedIds.length > 0,
     retry: false,
   });
   const resolvedById = useMemo(() => {
@@ -186,13 +206,13 @@ export default function ProblemPicker({
       onChange(selection.filter((s) => s.id !== item.id));
       return;
     }
-    onChange([...selection, { id: item.id, title: item.title }]);
+    onChange([...selection, { id: item.id, title: item.title, knowledge_ids: item.knowledge_ids }]);
   };
   const remove = (id: string) => onChange(selection.filter((s) => s.id !== id));
 
   const items = listQuery.data?.items ?? [];
   return (
-    <div className={`picker${compact ? " picker-compact" : ""}`}>
+    <fieldset disabled={disabled} className={`picker${compact ? " picker-compact" : ""}`}>
       <div className="picker-toolbar">
         {allowCourseChange && (
           <CourseSelect courses={courses} value={courseId} onChange={changeCourse} />
@@ -235,6 +255,9 @@ export default function ProblemPicker({
             courses={courses}
             initialCourseId={courseId}
             allowCourseChange={false}
+            draftScope={draftScope}
+            disabled={disabled}
+            maxSelection={30}
             outline={activeOutline ?? undefined}
             selection={knowledgeFilter}
             onChange={(next) => resetToFirstPage(setKnowledgeFilter)(next)}
@@ -264,11 +287,10 @@ export default function ProblemPicker({
       {selection.length > 0 && (
         <ul className="picker-tags" aria-label="已选题目">
           {selection.map((s) => {
-            const title =
-              s.title ?? resolvedById.get(s.id)?.title ?? null;
+            const title = resolveQuery.isSuccess ? resolvedById.get(s.id)?.title : disabled ? s.title : null;
             return (
               <li key={s.id} className={title ? "picker-tag" : "picker-tag missing"}>
-                {title ? <span>{title}</span> : <span>已失效/无权限</span>}
+                {title ? <span>{title}</span> : <span>{resolveQuery.isSuccess ? "已失效/无权限" : "正在核对/尚未确认"}</span>}
                 {!title && <small>{s.id}</small>}
                 <button
                   type="button"
@@ -282,6 +304,8 @@ export default function ProblemPicker({
           })}
         </ul>
       )}
+      {resolveQuery.error && <ErrorBox error={resolveQuery.error} />}
+      {outlineQuery.error && <ErrorBox error={outlineQuery.error} />}
       {scopeNotice && (
         <p className="notice" role="status">
           {scopeNotice}
@@ -337,12 +361,14 @@ export default function ProblemPicker({
                 <button
                   type="button"
                   className={isSelected ? "secondary" : "primary"}
-                  aria-pressed={isSelected}
-                  aria-label={`${isSelected ? "取消关联" : "选择"}题目 ${item.title}`}
-                  onClick={() => toggle(item)}
+                  aria-pressed={onOpen ? undefined : isSelected}
+                  aria-label={`${onOpen ? "开始练习" : isSelected ? "取消关联" : "选择"}题目 ${item.title}`}
+                  disabled={!onOpen && !isSelected && ((maxSelection !== undefined && selection.length >= maxSelection) || (allowedIds !== undefined && !allowedIds.includes(item.id)))}
+                  onClick={() => onOpen ? onOpen(item) : toggle(item)}
                 >
-                  {isSelected ? "取消关联" : "选择"}
+                  {onOpen ? "开始练习" : isSelected ? "取消关联" : "选择"}
                 </button>
+                {!onOpen && allowedIds !== undefined && !allowedIds.includes(item.id) && <small>请先将题目以学生可见资源绑定加入当前课程草稿。</small>}
               </li>
             );
           })}
@@ -357,6 +383,6 @@ export default function ProblemPicker({
           label="题目 "
         />
       )}
-    </div>
+    </fieldset>
   );
 }

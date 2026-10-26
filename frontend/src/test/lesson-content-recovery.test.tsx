@@ -1,6 +1,7 @@
+import { testMockCatalog } from "./catalogFixture";
 /** test_mock API；结果待确认回读、409 冲突与切课保护（契约 §6.4）。 */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -247,6 +248,8 @@ beforeEach(() => {
 
 function mockMaterialApis() {
   vi.mocked(api).mockImplementation(async (path: string) => {
+    const catalogPage = testMockCatalog(path, nodes);
+    if (catalogPage) return catalogPage as never;
     if (path === "/teacher/materials?course_id=c") return [doc] as never;
     if (path === "/teacher/materials/doc/curriculum-chunks") return chunks as never;
     throw new Error(`Unexpected test_mock request: ${path}`);
@@ -256,7 +259,7 @@ function mockMaterialApis() {
 const selectGenerationInput = async () => {
   await userEvent.click(await screen.findByLabelText("生成材料 讲义.docx"));
   await userEvent.click(await screen.findByLabelText("生成片段 讲义.docx 第 4 段 ch1"));
-  await userEvent.selectOptions(screen.getByLabelText("生成知识点"), ["kp-while"]);
+  await userEvent.click(await within(screen.getByLabelText("生成知识点").closest("fieldset")!).findByRole("button", { name: /^选择知识点/ }));
 };
 
 describe("生成结果待确认", () => {
@@ -264,6 +267,8 @@ describe("生成结果待确认", () => {
     mockMaterialApis();
     let serverRow = editionRow(v2Curriculum([]));
     vi.mocked(api).mockImplementation(async (path: string) => {
+    const catalogPage = testMockCatalog(path, nodes);
+    if (catalogPage) return catalogPage as never;
       if (path === "/teacher/materials?course_id=c") return [doc] as never;
       if (path === "/teacher/materials/doc/curriculum-chunks") return chunks as never;
       if (path === "/teacher/course-editions/ed1") return serverRow as never;
@@ -339,6 +344,8 @@ describe("处置与保存的冲突恢复", () => {
   it("keeps local text until explicit server adoption and then leaves edit mode", async () => {
     const server = editionRow(v2Curriculum([adoptedLesson]), { revision: 2 });
     vi.mocked(api).mockImplementation(async path => {
+    const catalogPage = testMockCatalog(path, nodes);
+    if (catalogPage) return catalogPage as never;
       if (path === "/teacher/materials?course_id=c") return [doc] as never;
       if (path === "/teacher/course-editions/ed1") return server as never;
       throw new Error("Unexpected test_mock read: " + path);
@@ -365,6 +372,8 @@ describe("处置与保存的冲突恢复", () => {
     mockMaterialApis();
     let serverRow = editionRow(v2Curriculum([adoptedLesson]));
     vi.mocked(api).mockImplementation(async (path: string) => {
+    const catalogPage = testMockCatalog(path, nodes);
+    if (catalogPage) return catalogPage as never;
       if (path === "/teacher/materials?course_id=c") return [doc] as never;
       if (path === "/teacher/materials/doc/curriculum-chunks") return chunks as never;
       if (path === "/teacher/course-editions/ed1") return serverRow as never;
@@ -411,6 +420,8 @@ describe("处置与保存的冲突恢复", () => {
 describe("课程编排工作台集成", () => {
   it("selects a section, embeds the editor and recovers an uncertain generation through the unified channel", async () => {
     vi.mocked(api).mockImplementation(async (path: string) => {
+    const catalogPage = testMockCatalog(path, nodes);
+    if (catalogPage) return catalogPage as never;
       if (path === "/teacher/curriculum/courses")
         return [{ id: "c", title: "C 课程", published_id: null }] as never;
       if (path === "/teacher/courses/c/editions")
@@ -446,7 +457,7 @@ describe("课程编排工作台集成", () => {
 
     await userEvent.click(await screen.findByLabelText("生成材料 讲义.docx"));
     await userEvent.click(await screen.findByLabelText("生成片段 讲义.docx 第 4 段 ch1"));
-    await userEvent.selectOptions(screen.getByLabelText("生成知识点"), ["kp-while"]);
+    await userEvent.click(await within(screen.getByLabelText("生成知识点").closest("fieldset")!).findByRole("button", { name: /^选择知识点/ }));
     await userEvent.click(screen.getByRole("button", { name: "生成内容提案" }));
 
     // 工作台统一恢复通道与编辑器定向回读同时出现；页面不自动重发。
@@ -483,6 +494,8 @@ describe("课程编排工作台集成", () => {
       { revision: 1 },
     );
     vi.mocked(api).mockImplementation(async (path: string) => {
+    const catalogPage = testMockCatalog(path, nodes);
+    if (catalogPage) return catalogPage as never;
       if (path === "/teacher/course-editions/ed1") return pendingRow as never;
       if (path === "/teacher/curriculum/courses")
         return [{ id: "c", title: "C 课程", published_id: null }] as never;
