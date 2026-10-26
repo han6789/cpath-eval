@@ -1,0 +1,145 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.picker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+.picker-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+.picker-field select {
+  min-width: 120px;
+  max-width: 100%;
+}
+.picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.picker-search input {
+  flex: 1;
+  min-width: 0;
+}
+.picker-tags {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+.picker-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 6px 2px 12px;
+  background: #fff;
+  max-width: 100%;
+}
+.picker-tag small {
+  color: var(--muted);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-tag.missing {
+  border-style: dashed;
+  color: #9a3412;
+  background: #fff7ed;
+}
+.picker-tag button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.picker-tag button:hover {
+  background: var(--line);
+}
+.picker-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.picker-result {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: #fff;
+}
+.picker-result-main {
+  min-width: 0;
+}
+.picker-result-main p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.picker-state {
+  color: var(--muted);
+  margin: 0;
+}
+.picker-retry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: start;
+}
+.picker-pagination {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.picker-knowledge-filter {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: #fff;
+}
+.picker-knowledge-filter summary {
+  cursor: pointer;
+  color: var(--teal);
+}
+.picker-compact .picker-result {
+  padding: 6px 8px;
+}
+@media (max-width: 640px) {
+  .picker-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .picker-field select {
+    width: 100%;
+  }
+  .picker-result {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .picker-tag small {
+    max-width: 120px;
+  }
+}
