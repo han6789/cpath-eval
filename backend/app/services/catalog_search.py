@@ -18,6 +18,7 @@ from app.models import (
     GraphEdge,
     GraphNode,
     Problem,
+    ProblemDraft,
     ProblemKnowledge,
     Submission,
 )
@@ -327,17 +328,23 @@ def _section_problem_ids(db, context, section_id):
     return linked & student_resources
 
 
-def _publication_scope(context, problem, cache):
+def _publication_scope(context, problem, cache, verified_ids):
     edition = context.published_editions.get(problem.course_id)
-    if edition is None:
-        return "legacy_compatibility"
     if problem.course_id not in cache:
-        cache[problem.course_id] = {
-            row["target_id"]
-            for row in edition.payload["resources"]
-            if row["kind"] == "problem" and row["visibility"] == "student"
-        }
-    return "published" if problem.id in cache[problem.course_id] else "teacher_only"
+        cache[problem.course_id] = (
+            {
+                row["target_id"]
+                for row in edition.payload["resources"]
+                if row["kind"] == "problem" and row["visibility"] == "student"
+            }
+            if edition is not None
+            else set()
+        )
+    if problem.id in cache[problem.course_id]:
+        return "published"
+    if edition is None and problem.id not in verified_ids:
+        return "legacy_compatibility"
+    return "teacher_only"
 
 
 def _student_states(db, user_id, problem_ids):
@@ -379,6 +386,13 @@ def _problem_items(db, user, context, rows, knowledge):
     ):
         tags.setdefault(problem_id, []).append({"id": knowledge_id, "name": name})
     scope_cache = {}
+    verified_ids = set(
+        db.scalars(
+            select(ProblemDraft.published_problem_id).where(
+                ProblemDraft.published_problem_id.in_(problem_ids)
+            )
+        )
+    )
     latest, accepted = ({}, set()) if user.role != "student" else _student_states(db, user.id, problem_ids)
     items = []
     for problem in rows:
@@ -394,8 +408,8 @@ def _problem_items(db, user, context, rows, knowledge):
             "description_excerpt": problem.description[:EXCERPT_LENGTH],
             "knowledge_ids": [tag["id"] for tag in knowledge_tags],
             "knowledge_tags": knowledge_tags,
-            "publication_scope": _publication_scope(context, problem, scope_cache),
-            "authoring_verification": "legacy_unverified",
+            "publication_scope": _publication_scope(context, problem, scope_cache, verified_ids),
+            "authoring_verification": "passed_at_publish" if problem.id in verified_ids else "legacy_unverified",
         }
         if user.role == "student":
             state = latest.get(problem.id)

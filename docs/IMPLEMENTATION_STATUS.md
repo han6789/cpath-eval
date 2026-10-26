@@ -1,5 +1,15 @@
 # 实施进度
 
+## V1 第二阶段教师题目作者流程后端（2026-10-26）
+
+- 基线为 `feature/v1-backend / cdca538`；本轮后端实现与测试提交为 **05c0e9a**。未创建新分支/worktree，未修改前端、冻结契约、开发库或 `.env`。
+- 已实现教师私有题目草稿创建/读取/编辑、分页筛选、标准答案逐用例验证和原子发布；路径均在本轮实际源码中，不替代现有 `Problem/TestCase` 旧接口。草稿不进入正式题库，验证不创建 `Submission/TestResult/MasteryEvidence`。
+- 数据模型：新增 `ProblemDraft`、`ProblemValidation` 及 Alembic **0009**（仅两张新表，含请求唯一键、状态约束和发布题唯一指针）。**未执行任何数据库迁移**；本 worktree 未发现开发库或 `.env`，开发/部署库升级仍需另行授权备份与验收。测试使用临时 SQLite。
+- 已验证：草稿权限/跨教师隔离、CAS 并发编辑、创建与验证请求幂等、每教师/每草稿活动验证上限、租约过期恢复、验证期间内容变化的 stale 处理、Judge0 不可用 503、WA/TLE/Runtime Error 失败、编译失败停止后续用例、服务错误回退草稿、发布前 runtime 指纹/验证报告/版本校验、重复发布不重复物化、隐藏用例与标准解不进入学生搜索/题面/日志。
+- 学生可见性：验证发布的新题在课程当前版本显式绑定前不进入学生 OJ 列表/详情/提交；教师搜索返回 `authoring_verification=passed_at_publish` 与 `publication_scope=teacher_only`，课程发布绑定后学生可检索。旧题仍标 `legacy_unverified`。旧 `PUT /teacher/problems/{id}` 已拒绝覆盖验证发布题；旧 `POST /teacher/problems` 及课程资源目录切换仍待前端/ResourceManager 迁移后统一收敛。
+- **PASS（自动化，隔离 test_mock）**：后端全量 **375 passed / 1 warning**；新增 18 项作者流程测试及 0009 迁移测试；Ruff、`git diff --check` 通过。验证使用注入的 `test_mock` Judge0 适配器并在报告中保留 `judge_mode=test_mock`，**未调用真实 Judge0/DeepSeek/Embedding**，也不把该结果计作真实标准解验证。未运行前端测试/build（本轮无前端改动）和浏览器验收。
+- 未完成：真实 Judge0 标准解全部通过/失败样本验收；前端教师题库与草稿页面；旧直写题目的统一关闭；开发库 0009 迁移与部署验收。
+
 ## V1 第一阶段共享搜索集成（2026-10-26）
 
 - 从干净的 `master / fc5619b` 开始，fetch核对后端 `f234f13`、前端 `8a3848e` 的实际范围，依次以 `--no-ff` 合并为 **722c171、cc0a4cb**，无冲突；原特性分支和全部worktree保留。

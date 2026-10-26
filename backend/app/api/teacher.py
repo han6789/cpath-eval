@@ -16,6 +16,7 @@ from app.models import (
     GraphEdge,
     GraphNode,
     Problem,
+    ProblemDraft,
     ProblemKnowledge,
     Project,
     ProjectKnowledge,
@@ -174,6 +175,8 @@ def save_problem(db, user, payload, id=None):
 
     lock(db, payload.course_id)
     if id:
+        if db.scalar(select(ProblemDraft.id).where(ProblemDraft.published_problem_id == id)):
+            raise HTTPException(409, "该题由验证发布流程生成；修改请基于正式题新建草稿")
         course_scope.protect_resource(db, "problem", id)
     if not validate_knowledge_ids(db, payload.knowledge_ids):
         raise HTTPException(422, "题目关联知识点无效")
