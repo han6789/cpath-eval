@@ -17,6 +17,7 @@ from app.api.teaching import router as teaching_router
 from app.api.curriculum import router as curriculum_router
 from app.api.course_extraction import router as extraction_router
 from app.api.lesson_content import router as lesson_router
+from app.api.problem_authoring import router as problem_authoring_router
 from app.services.oj_timing import elapsed_ms, emit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -40,6 +41,7 @@ app.include_router(teaching_router)
 app.include_router(curriculum_router)
 app.include_router(extraction_router)
 app.include_router(lesson_router)
+app.include_router(problem_authoring_router)
 
 
 @app.middleware("http")

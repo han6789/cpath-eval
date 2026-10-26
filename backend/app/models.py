@@ -174,6 +174,53 @@ class Problem(Record, Base):
     )
 
 
+class ProblemDraft(Record, Base):
+    """Private teacher authoring state; never exposed through student Problem DTOs."""
+
+    __tablename__ = "problem_drafts"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    content: Mapped[dict] = mapped_column(JSON)
+    base_problem_id: Mapped[str | None] = mapped_column(ForeignKey("problems.id"), nullable=True)
+    published_problem_id: Mapped[str | None] = mapped_column(
+        ForeignKey("problems.id"), unique=True, nullable=True
+    )
+    published_case_map: Mapped[list] = mapped_column(JSON, default=list)
+    last_validation_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    create_request_id: Mapped[str] = mapped_column(String(80))
+    create_hash: Mapped[str] = mapped_column(String(64))
+    __table_args__ = (
+        UniqueConstraint("created_by", "create_request_id"),
+        CheckConstraint("status in ('draft','validating','validated','validation_failed','published')"),
+        CheckConstraint("revision >= 0"),
+    )
+
+
+class ProblemValidation(Record, Base):
+    """Judge0 verification report; never creates Submission or learner evidence."""
+
+    __tablename__ = "problem_validations"
+    draft_id: Mapped[str] = mapped_column(ForeignKey("problem_drafts.id"), index=True)
+    requested_by: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    request_id: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    input_revision: Mapped[int] = mapped_column(Integer)
+    input_fingerprint: Mapped[str] = mapped_column(String(64))
+    runtime_fingerprint: Mapped[str] = mapped_column(String(64))
+    judge_mode: Mapped[str] = mapped_column(String(20), default="judge0")
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    results: Mapped[list] = mapped_column(JSON, default=list)
+    error_code: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    __table_args__ = (
+        UniqueConstraint("draft_id", "request_id"),
+        CheckConstraint("status in ('queued','running','passed','failed','service_error','stale')"),
+        CheckConstraint("input_revision >= 0"),
+    )
+
+
 class TestCase(Record, Base):
     __tablename__ = "test_cases"
     problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"), index=True)

@@ -13,6 +13,7 @@ from app.models import (
     GraphEdge,
     GraphNode,
     Problem,
+    ProblemDraft,
     ProblemKnowledge,
     Project,
     ProjectKnowledge,
@@ -105,6 +106,20 @@ def resource_ids(db, user, kind, courses=None):
             )
         elif kind == "card":
             result.update(db.scalars(select(Resource.id).where(Resource.knowledge_id.in_(legacy_ids(db, [cid])))))
+        elif kind == "problem":
+            # Legacy compatibility must not make a newly verified problem visible
+            # before the current course publication explicitly binds it.
+            verified_only = set(
+                db.scalars(
+                    select(ProblemDraft.published_problem_id).where(
+                        ProblemDraft.course_id == cid, ProblemDraft.published_problem_id.is_not(None)
+                    )
+                )
+            )
+            query = select(Problem.id).where(Problem.course_id == cid)
+            if verified_only:
+                query = query.where(Problem.id.notin_(verified_only))
+            result.update(db.scalars(query))
         else:
             result.update(db.scalars(select(model.id).where(model.course_id == cid)))
     return result
