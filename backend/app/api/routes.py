@@ -2,7 +2,7 @@ import time
 from datetime import datetime, timezone
 from collections import defaultdict, deque
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,7 +27,7 @@ from app.models import (
 from app.repositories.catalog import node_public, problem_public, project_public, validate_knowledge_ids
 from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, PathInput, RunInput
 from app.security import current_user, dummy_verify, hash_password, issue_token, token_hash, verify_password
-from app.services import learning
+from app.services import catalog_search, learning
 from app.services.materials import course_ids
 from app.services.chat import chat
 from app.services.judging import enqueue, public_diagnostics, submission_public
@@ -122,19 +122,62 @@ def courses(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @router.get("/problems")
 def problems(
+    response: Response,
     q: str = Query(default="", max_length=100),
     difficulty: int | None = Query(default=None, ge=1, le=5),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=catalog_search.PAGE_SIZE_MAX),
+    course_id: str | None = Query(default=None, max_length=80),
+    section_id: str | None = Query(default=None, max_length=80),
+    knowledge_ids: list[str] | None = Query(default=None),
+    ids: list[str] | None = Query(default=None),
+    edition_id: str | None = Query(default=None, max_length=80),
+    expected_revision: int | None = Query(default=None, ge=0),
+    expected_edition_id: str | None = Query(default=None, max_length=80),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    from app.services import course_scope
+    if page is None:
+        if any(
+            value is not None
+            for value in (
+                page_size,
+                course_id,
+                section_id,
+                knowledge_ids,
+                ids,
+                edition_id,
+                expected_revision,
+                expected_edition_id,
+            )
+        ):
+            raise HTTPException(422, "分页搜索参数必须与 page 一起使用")
+        from app.services import course_scope
 
-    query = select(Problem).where(Problem.id.in_(course_scope.resource_ids(db, user, "problem"))).order_by(Problem.created_at, Problem.id)
-    if q:
-        query = query.where(Problem.title.contains(q, autoescape=True))
-    if difficulty:
-        query = query.where(Problem.difficulty == difficulty)
-    return ok([problem_public(db, p) for p in db.scalars(query.limit(200))])
+        query = select(Problem).where(Problem.id.in_(course_scope.resource_ids(db, user, "problem"))).order_by(Problem.created_at, Problem.id)
+        if q:
+            query = query.where(Problem.title.contains(q, autoescape=True))
+        if difficulty:
+            query = query.where(Problem.difficulty == difficulty)
+        return ok([problem_public(db, p) for p in db.scalars(query.limit(200))])
+    response.headers["Cache-Control"] = "no-store"
+    return ok(
+        catalog_search.problems(
+            db,
+            user,
+            page=page,
+            page_size=page_size,
+            q=q,
+            difficulty=difficulty,
+            course_id=course_id,
+            knowledge_ids=knowledge_ids,
+            section_id=section_id,
+            ids=ids,
+            edition_id=edition_id,
+            expected_revision=expected_revision,
+            expected_edition_id=expected_edition_id,
+        )
+    )
 
 
 @router.get("/problems/{id}")
@@ -237,14 +280,61 @@ def submission(id: str, request: Request, user: User = Depends(current_user), db
 
 
 @router.get("/knowledge")
-def knowledge(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from app.services import course_scope
+def knowledge(
+    response: Response,
+    q: str | None = Query(default=None, max_length=100),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int | None = Query(default=None, ge=1, le=catalog_search.PAGE_SIZE_MAX),
+    course_id: str | None = Query(default=None, max_length=80),
+    chapter_id: str | None = Query(default=None, max_length=80),
+    section_id: str | None = Query(default=None, max_length=80),
+    ids: list[str] | None = Query(default=None),
+    edition_id: str | None = Query(default=None, max_length=80),
+    expected_revision: int | None = Query(default=None, ge=0),
+    expected_edition_id: str | None = Query(default=None, max_length=80),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    if page is None:
+        if any(
+            value is not None
+            for value in (
+                q,
+                page_size,
+                course_id,
+                chapter_id,
+                section_id,
+                ids,
+                edition_id,
+                expected_revision,
+                expected_edition_id,
+            )
+        ):
+            raise HTTPException(422, "分页搜索参数必须与 page 一起使用")
+        from app.services import course_scope
 
+        return ok(
+            [
+                node_public(n)
+                for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(course_scope.knowledge_ids(db, user))).order_by(GraphNode.id))
+            ]
+        )
+    response.headers["Cache-Control"] = "no-store"
     return ok(
-        [
-            node_public(n)
-            for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(course_scope.knowledge_ids(db, user))).order_by(GraphNode.id))
-        ]
+        catalog_search.knowledge(
+            db,
+            user,
+            page=page,
+            page_size=page_size,
+            q=q,
+            course_id=course_id,
+            chapter_id=chapter_id,
+            section_id=section_id,
+            ids=ids,
+            edition_id=edition_id,
+            expected_revision=expected_revision,
+            expected_edition_id=expected_edition_id,
+        )
     )
 
 
