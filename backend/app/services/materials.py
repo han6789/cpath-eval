@@ -59,19 +59,24 @@ def document_public(db, document):
     }
 
 
-def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, course_scope=None):
+def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, course_scope=None, document_scope=None):
     settings = get_settings()
     courses = course_ids(db, user)
     if course_scope is not None:
         courses = [c for c in courses if c in course_scope]
     if problem:
         courses = [problem.course_id] if problem.course_id in courses else []
+    document_ids = set(curriculum_scope.resource_ids(db, user, "document", courses))
+    if document_scope is not None:
+        # Lesson tutoring must intersect the caller's normal permission with
+        # the current edition's student-visible document bindings.
+        document_ids &= set(document_scope)
     documents = list(
         db.scalars(
             select(CourseDocument)
             .where(
                 CourseDocument.course_id.in_(courses),
-                CourseDocument.id.in_(curriculum_scope.resource_ids(db, user, "document", courses)),
+                CourseDocument.id.in_(document_ids),
                 CourseDocument.published.is_(True),
             )
             .order_by(CourseDocument.id)
@@ -161,13 +166,16 @@ def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, co
     )
 
 
-def sources_current(db, user, retrieval):
+def sources_current(db, user, retrieval, document_scope=None):
     courses = set(course_ids(db, user))
+    document_ids = set(curriculum_scope.resource_ids(db, user, "document", list(courses)))
+    if document_scope is not None:
+        document_ids &= set(document_scope)
     for source in retrieval.sources:
         chunk = db.get(DocumentChunk, source.chunk_id)
         doc = db.get(CourseDocument, source.document_id)
         if (not chunk or not doc or chunk.document_id != doc.id or doc.course_id not in courses
-                or doc.id not in curriculum_scope.resource_ids(db, user, "document")):
+                or doc.id not in document_ids):
             return False
         if not doc.published or doc.status != "indexed" or not timestamp_matches(source.document_revision, doc.updated_at):
             return False
