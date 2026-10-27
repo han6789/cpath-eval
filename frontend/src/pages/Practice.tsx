@@ -28,6 +28,11 @@ import {
   PageTitle,
   Panel,
 } from "../components";
+import {
+  buildCourseSourceQuery,
+  courseSourceSectionHref,
+  parseCourseSourceParams,
+} from "../studentLearningTypes";
 import type {
   JudgeRuntime,
   Knowledge,
@@ -103,6 +108,8 @@ export default function Practice() {
     enabled: !!id,
   });
   const submissionId = params.get("submission");
+  // I4 §5：课程来源参数要么同时完整合法，要么视为无来源；不作为受信任数据使用。
+  const courseSource = parseCourseSourceParams(params);
   const runtime = useQuery({
     queryKey: ["judge-runtime"],
     queryFn: () => api<JudgeRuntime>("/judge/runtime"),
@@ -133,7 +140,13 @@ export default function Practice() {
     onSuccess: (s, request) => {
       if (activeProblem.current !== request.problem_id) return;
       client.setQueryData(["submission", s.id], s);
-      setParams({ submission: s.id });
+      // 保留经过验证的课程来源参数，只更新 submission（I4 §5）。
+      const next = new URLSearchParams();
+      if (courseSource)
+        for (const [key, value] of new URLSearchParams(buildCourseSourceQuery(courseSource)))
+          next.set(key, value);
+      next.set("submission", s.id);
+      setParams(next);
       setActiveTab("result");
       client.invalidateQueries({ queryKey: ["submissions"] });
     },
@@ -212,6 +225,15 @@ export default function Practice() {
         description="独立思考、运行测试、依据证据改进。"
         action={
           <div className="flex-row">
+            {courseSource && (
+              <Link
+                className="secondary"
+                to={courseSourceSectionHref(courseSource)}
+                aria-label="返回来源小节"
+              >
+                返回来源小节
+              </Link>
+            )}
             <button
               className="secondary"
               aria-expanded={tutorOpen}

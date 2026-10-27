@@ -35,9 +35,14 @@ const Chat = lazy(() => import("./pages/Chat"));
 const Teacher = lazy(() => import("./pages/Teacher"));
 const Projects = lazy(() => import("./pages/Projects"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Courses = lazy(() => import("./pages/courses/Courses"));
+const CourseHome = lazy(() => import("./pages/courses/CourseHome"));
+const CourseChapters = lazy(() => import("./pages/courses/CourseChapters"));
+const SectionPage = lazy(() => import("./pages/courses/SectionPage"));
 
 const links = [
   ["/", "学习概览", LayoutDashboard],
+  ["/courses", "课程学习", BookOpen],
   ["/practice", "编程练习", Code2],
   ["/graph", "知识图谱", Network],
   ["/path", "学习路径", RouteIcon],
@@ -205,6 +210,13 @@ export default function App() {
             <Suspense fallback={<Loading />}>
               <Routes>
                 <Route path="/" element={<Dashboard user={u} />} />
+                <Route path="/courses" element={<Courses />} />
+                <Route path="/courses/:courseId" element={<CourseHome />} />
+                <Route path="/courses/:courseId/chapters" element={<CourseChapters />} />
+                <Route
+                  path="/courses/:courseId/sections/:sectionId"
+                  element={<SectionPage />}
+                />
                 <Route path="/practice/:id?" element={<Practice />} />
                 <Route path="/graph" element={<Graph />} />
                 <Route path="/path" element={<Path />} />

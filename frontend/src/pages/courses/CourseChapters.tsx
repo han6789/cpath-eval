@@ -1,0 +1,192 @@
+import { useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
+import { getCourseStructure, getLearningSummary } from "../../studentLearning";
+import { sectionHref } from "../../studentLearningTypes";
+import type { CourseStructure } from "../../studentLearningTypes";
+import type { User } from "../../types";
+
+// 章节目录：真实发布结构；搜索只过滤显示，不改顺序/进度分母；命中小节显示祖先路径。
+export default function CourseChapters() {
+  const { courseId } = useParams();
+  const client = useQueryClient();
+  const me = client.getQueryData<User>(["me"]);
+  const [keyword, setKeyword] = useState("");
+  const [chapterId, setChapterId] = useState("");
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
+  const structureQuery = useQuery({
+    queryKey: ["course-structure", me?.id, courseId],
+    queryFn: ({ signal }) => getCourseStructure(courseId!, { signal }),
+    enabled: !!courseId,
+    retry: false,
+  });
+  const summaryQuery = useQuery({
+    queryKey: ["course-learning", me?.id, courseId, null],
+    queryFn: ({ signal }) => getLearningSummary(courseId!, null, { signal }),
+    enabled: !!courseId,
+    retry: false,
+    staleTime: 30000,
+  });
+
+  if (!courseId) return null;
+  if (structureQuery.isLoading) return <Loading />;
+  if (structureQuery.error)
+    return (
+      <Panel title="章节目录">
+        <ErrorBox error={structureQuery.error} />
+        <Link className="secondary" to="/courses">
+          返回我的课程
+        </Link>
+      </Panel>
+    );
+  const structure = structureQuery.data!;
+  if (structure.status === "legacy_compatibility")
+    return (
+      <Panel title={structure.title}>
+        <Empty>
+          {structure.message}
+          <br />
+          <Link to="/graph">前往原知识图谱</Link>
+        </Empty>
+      </Panel>
+    );
+
+  const chapters = structure.nodes
+    .filter((n) => n.kind === "Chapter")
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const sections = structure.nodes
+    .filter((n) => n.kind === "Section")
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const knowledgeById = new Map(structure.nodes.map((n) => [n.id, n]));
+  const summaryBySection = new Map(
+    (summaryQuery.data?.sections ?? []).map((s) => [s.section_id, s]),
+  );
+
+  const kw = keyword.trim();
+  const matches = (sectionId: string): boolean => {
+    if (!kw) return true;
+    const section = knowledgeById.get(sectionId);
+    if (!section) return false;
+    if (section.name.includes(kw)) return true;
+    return sections
+      .filter((s) => s.parent_id === sectionId)
+      .some((s) => matches(s.id));
+  };
+  const visibleSections = (chapter: string) =>
+    sections.filter(
+      (s) =>
+        s.parent_id === chapter &&
+        (!chapterId || chapter === chapterId) &&
+        matches(s.id),
+    );
+  const anyVisible = chapters.some((c) => visibleSections(c.id).length > 0);
+
+  const toggle = (chapter: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(chapter)) next.delete(chapter);
+      else next.add(chapter);
+      return next;
+    });
+
+  return (
+    <>
+      <nav className="lesson-breadcrumb" aria-label="课程位置">
+        <Link to={`/courses/${courseId}`}>{structure.title}</Link>
+        <span>/</span>
+        <strong>章节目录</strong>
+      </nav>
+      <Panel
+        title={`章节目录${structure.number !== null ? `（第 ${structure.number} 版）` : ""}`}
+      >
+        <div className="picker-toolbar">
+          <input
+            type="search"
+            aria-label="搜索小节名称或知识点"
+            placeholder="搜索小节或知识点名称"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+          <label className="picker-field">
+            章节
+            <select
+              aria-label="按章节筛选"
+              value={chapterId}
+              onChange={(e) => setChapterId(e.target.value)}
+            >
+              <option value="">全部章节</option>
+              {chapters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small className="muted">
+            共 {sections.length} 个小节
+            {summaryQuery.data
+              ? ` · 已阅 ${summaryQuery.data.totals.read_sections}/${summaryQuery.data.totals.sections}（当前可学习 ${summaryQuery.data.totals.available_sections}）`
+              : summaryQuery.error
+                ? " · 学习进度暂不可用（后端联调依赖）"
+                : ""}
+          </small>
+        </div>
+        {!anyVisible ? (
+          <Empty>没有匹配的小节，请调整搜索或章节筛选。</Empty>
+        ) : (
+          <div className="chapter-tree">
+            {chapters.map((chapter) => {
+              const list = visibleSections(chapter.id);
+              if (!list.length) return null;
+              const isCollapsed = collapsed.has(chapter.id) && !kw;
+              return (
+                <section key={chapter.id} className="chapter-node">
+                  <button
+                    type="button"
+                    className="chapter-toggle"
+                    aria-expanded={!isCollapsed}
+                    onClick={() => toggle(chapter.id)}
+                  >
+                    {isCollapsed ? "▸" : "▾"} {chapter.name}
+                  </button>
+                  {!isCollapsed && (
+                    <ul>
+                      {list.map((s) => {
+                        const summary = summaryBySection.get(s.id);
+                        const path = [chapter.name, s.name].join(" / ");
+                        return (
+                          <li key={s.id}>
+                            <Link
+                              to={sectionHref(courseId!, s.id, structure.edition_id)}
+                              className="chapter-section-link"
+                            >
+                              {s.name}
+                            </Link>
+                            {summary?.reading_state === "read" && <Badge tone="mint">已阅</Badge>}
+                            {summary?.reading_state === "in_progress" && <Badge>阅读中</Badge>}
+                            {summary?.availability === "not_authored" && (
+                              <Badge tone="amber">正文待补</Badge>
+                            )}
+                            {summary?.availability === "unavailable" && (
+                              <Badge tone="amber">暂不可用</Badge>
+                            )}
+                            {kw && s.name !== path && (
+                              <small className="muted"> · {path}</small>
+                            )}
+                            {s.description && <p className="fine">{s.description}</p>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+    </>
+  );
+}
