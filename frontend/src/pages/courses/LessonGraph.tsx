@@ -12,47 +12,50 @@ const KIND_LABELS: Record<string, string> = {
   INDICATES_GAP_IN: "困难关联候选",
 };
 
-function statusText(nodeId: string, states: Map<string, KnowledgeStatusInfo>): string {
-  const state = states.get(nodeId);
-  // 无观测显示“未观测”，不把 Beta 先验 0.5 显示成 50 分（契约 §4）。
-  if (!state || state.observations === 0) return "未观测";
-  const percent = Math.round((state.mastery ?? 0) * 100);
-  return `掌握度 ${percent}% · ${state.observations} 次观测`;
-}
-
-// 本节局部图：以当前 lesson.knowledge_ids 为中心，默认仅补 PREREQUISITE_OF 直接前驱，
-// “展开相关/后续”才加入同快照 SIMILAR_TO 邻居与直接后继；最多 60 节点并明确提示截断。
+// 本节局部图：以当前 lesson.knowledge_ids 为中心，依据当前 structure 完整关系取
+// 直接前驱；“展开相关/后续”才加入同快照 SIMILAR_TO 邻居与 PREREQUISITE_OF 直接后继。
+// 实际执行 60 节点上限并明确提示截断；完整先修以文字清单保留（契约 §4）。
 export default function LessonGraph({
   nodes,
   relations,
   centerIds,
   states,
+  passEvidence,
   parentLabel,
 }: {
   nodes: CurriculumNode[];
   relations: StudentRelation[];
   centerIds: string[];
   states: Map<string, KnowledgeStatusInfo>;
+  passEvidence: ReadonlyMap<string, boolean>;
   parentLabel: (nodeId: string) => string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const nodeById = useMemo(
-    () => new Map(nodes.map((n) => [n.id, n])),
-    [nodes],
-  );
+  const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+
+  const evidenceText = (id: string) => {
+    if (!passEvidence.size) return "";
+    return passEvidence.get(id) ? " · 已有通过证据" : " · 尚缺通过证据";
+  };
+
+  const statusText = (id: string) => {
+    const state = states.get(id);
+    // 无观测显示“未观测”，不把 Beta 先验 0.5 显示成 50 分（契约 §4）。
+    if (!state || state.observations === 0) return "未观测";
+    return `掌握度 ${Math.round((state.mastery ?? 0) * 100)}% · ${state.observations} 次观测${evidenceText(id)}`;
+  };
 
   const { center, prereqs, successors, similar, truncated } = useMemo(() => {
     const center = centerIds.filter((id) => nodeById.has(id));
-    const edgeOf = (kind: string) =>
-      relations.filter((r) => r.kind === kind);
-    const prereqs = edgeOf("PREREQUISITE_OF")
-      .filter((r) => center.includes(r.target) && nodeById.has(r.source))
+    const prereqs = relations
+      .filter((r) => r.kind === "PREREQUISITE_OF" && center.includes(r.target) && nodeById.has(r.source))
       .map((r) => r.source);
-    const successors = edgeOf("PREREQUISITE_OF")
-      .filter((r) => center.includes(r.source) && nodeById.has(r.target))
+    const successors = relations
+      .filter((r) => r.kind === "PREREQUISITE_OF" && center.includes(r.source) && nodeById.has(r.target))
       .map((r) => r.target);
-    const similar = edgeOf("SIMILAR_TO")
+    const similar = relations
+      .filter((r) => r.kind === "SIMILAR_TO")
       .flatMap((r) =>
         center.includes(r.source) && nodeById.has(r.target)
           ? [r.target]
@@ -60,28 +63,36 @@ export default function LessonGraph({
             ? [r.source]
             : [],
       )
-      .filter((id) => !center.includes(id));
-    const allowed = new Set<string>([
-      ...center,
-      ...prereqs,
-      ...(expanded ? [...successors, ...similar] : []),
-    ]);
-    const truncated =
-      center.length + prereqs.length + (expanded ? successors.length + similar.length : 0) >
-      MAX_NODES;
+      .filter((id) => !center.includes(id) && !prereqs.includes(id));
+    // 60 节点上限：优先本节，再按 ID 补直接前驱，展开的后续/相关仅在前两项未满时加入。
+    const ordered: string[] = [];
+    const push = (ids: string[]) => {
+      for (const id of Array.from(new Set(ids))) {
+        if (ordered.length >= MAX_NODES) return;
+        if (!ordered.includes(id)) ordered.push(id);
+      }
+    };
+    push(center);
+    push(prereqs.sort());
+    if (expanded) {
+      push(successors.sort());
+      push(similar.sort());
+    }
     return {
-      center,
-      prereqs: Array.from(new Set(prereqs)).filter((id) => allowed.has(id)),
-      successors: Array.from(new Set(successors)).filter((id) => expanded && allowed.has(id)),
-      similar: Array.from(new Set(similar)).filter((id) => expanded && allowed.has(id)),
-      truncated,
+      center: ordered.filter((id) => center.includes(id)),
+      prereqs: ordered.filter((id) => prereqs.includes(id)),
+      successors: expanded ? ordered.filter((id) => successors.includes(id)) : [],
+      similar: expanded ? ordered.filter((id) => similar.includes(id)) : [],
+      truncated:
+        center.length + prereqs.length + (expanded ? successors.length + similar.length : 0) >
+        MAX_NODES,
     };
   }, [centerIds, nodeById, relations, expanded]);
 
   const columns = [
-    { key: "prereq", title: "直接前驱（先修）", ids: prereqs },
-    { key: "center", title: "本节知识", ids: center },
-    { key: "next", title: expanded ? "后续 / 相关" : "", ids: [...successors, ...similar] },
+    { key: "prereq", ids: prereqs },
+    { key: "center", ids: center },
+    { key: "next", ids: [...successors, ...similar] },
   ].filter((col) => col.ids.length);
 
   const rows = Math.max(...columns.map((c) => c.ids.length), 1);
@@ -102,20 +113,12 @@ export default function LessonGraph({
         successors.includes(r.target)
       )
         list.push({ from: r.source, to: r.target, kind: r.kind, reason: r.reason });
-      if (
-        expanded &&
-        r.kind === "SIMILAR_TO" &&
-        similar.includes(r.source) &&
-        center.includes(r.target)
-      )
-        list.push({ from: r.source, to: r.target, kind: r.kind, reason: r.reason });
-      if (
-        expanded &&
-        r.kind === "SIMILAR_TO" &&
-        center.includes(r.source) &&
-        similar.includes(r.target)
-      )
-        list.push({ from: r.source, to: r.target, kind: r.kind, reason: r.reason });
+      if (expanded && r.kind === "SIMILAR_TO") {
+        if (similar.includes(r.source) && center.includes(r.target))
+          list.push({ from: r.source, to: r.target, kind: r.kind, reason: r.reason });
+        if (center.includes(r.source) && similar.includes(r.target))
+          list.push({ from: r.source, to: r.target, kind: r.kind, reason: r.reason });
+      }
     }
     return list;
   }, [relations, prereqs, center, successors, similar, expanded]);
@@ -126,7 +129,10 @@ export default function LessonGraph({
       if (index >= 0)
         return {
           x: colX[c] ?? 470,
-          y: 24 + (index * Math.min(rows * rowHeight, height - 24)) / Math.max(columns[c].ids.length, 1),
+          y:
+            24 +
+            (index * Math.min(rows * rowHeight, height - 24)) /
+              Math.max(columns[c].ids.length, 1),
         };
     }
     return null;
@@ -149,7 +155,7 @@ export default function LessonGraph({
         </button>
         {truncated && (
           <small className="muted">
-            超过 60 节点上限，仅显示部分节点；完整关系见下方文字清单，不把截断图当作全部先修。
+            超过 60 节点上限，仅显示部分节点；完整先修关系见下方文字清单，不把截断图当作全部先修。
           </small>
         )}
       </div>
@@ -179,7 +185,12 @@ export default function LessonGraph({
                 strokeWidth={1.2}
                 markerEnd="url(#lesson-graph-arrow)"
               />
-              <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" className="lesson-graph-edge-label">
+              <text
+                x={(a.x + b.x) / 2}
+                y={(a.y + b.y) / 2 - 4}
+                textAnchor="middle"
+                className="lesson-graph-edge-label"
+              >
                 {KIND_LABELS[e.kind] ?? e.kind}
               </text>
             </g>
@@ -188,7 +199,9 @@ export default function LessonGraph({
         {columns.map((col, c) =>
           col.ids.map((id, i) => {
             const node = nodeById.get(id)!;
-            const y = 24 + (i * Math.min(rows * rowHeight, height - 24)) / Math.max(col.ids.length, 1);
+            const y =
+              24 +
+              (i * Math.min(rows * rowHeight, height - 24)) / Math.max(col.ids.length, 1);
             const isCenter = center.includes(id);
             return (
               <g
@@ -208,11 +221,16 @@ export default function LessonGraph({
                   fill={isCenter ? "#0f766e" : "#ffffff"}
                   stroke={isCenter ? "#0f766e" : "#e5ebe7"}
                 />
-                <text x={60} y={14} textAnchor="middle" className={isCenter ? "lesson-graph-node-name center" : "lesson-graph-node-name"}>
+                <text
+                  x={60}
+                  y={14}
+                  textAnchor="middle"
+                  className={isCenter ? "lesson-graph-node-name center" : "lesson-graph-node-name"}
+                >
                   {node.name.length > 8 ? `${node.name.slice(0, 8)}…` : node.name}
                 </text>
                 <text x={60} y={27} textAnchor="middle" className="lesson-graph-node-status">
-                  {statusText(id, states)}
+                  {statusText(id).length > 16 ? statusText(id).slice(0, 16) + "…" : statusText(id)}
                 </text>
               </g>
             );
@@ -223,7 +241,12 @@ export default function LessonGraph({
         <div className="lesson-graph-detail" role="status">
           <h4>{selectedNode.name}</h4>
           <p className="fine">
-            {parentLabel(selectedNode.id) || "未归属章节"} · {statusText(selectedNode.id, states)}
+            {parentLabel(selectedNode.id) || "未归属章节"} · {statusText(selectedNode.id)}
+          </p>
+          <p className="fine">
+            {selectedNode.source.kind === "restricted"
+              ? "受限来源（教师审核来源，不向学生公开原件）"
+              : `来源：${selectedNode.source.locator}`}
           </p>
           <ul>
             {relations
@@ -238,7 +261,7 @@ export default function LessonGraph({
                 </li>
               ))}
             {!relations.some((r) => r.source === selectedNode.id || r.target === selectedNode.id) && (
-              <li>该知识在当前快照中没有已发布关系。</li>
+              <li>该知识在当前课程快照中没有已发布关系。</li>
             )}
           </ul>
         </div>
@@ -254,7 +277,10 @@ export default function LessonGraph({
             return (
               <li key={id}>
                 <strong>{node?.name ?? id}</strong>
-                <span className="fine"> · {statusText(id, states)} · {parentLabel(id)}</span>
+                <span className="fine">
+                  {" "}
+                  · {statusText(id)} · {parentLabel(id)}
+                </span>
                 {prereqNames.length > 0 && (
                   <span className="fine"> · 先修：{prereqNames.join("、")}</span>
                 )}

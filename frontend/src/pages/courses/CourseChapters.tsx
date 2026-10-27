@@ -65,14 +65,15 @@ export default function CourseChapters() {
   );
 
   const kw = keyword.trim();
+  // 搜索覆盖小节名称与其下属知识点名称；命中子节时显示祖先路径，不改目录顺序。
   const matches = (sectionId: string): boolean => {
     if (!kw) return true;
     const section = knowledgeById.get(sectionId);
     if (!section) return false;
     if (section.name.includes(kw)) return true;
-    return sections
-      .filter((s) => s.parent_id === sectionId)
-      .some((s) => matches(s.id));
+    return structure.nodes.some(
+      (n) => n.kind === "KnowledgePoint" && n.parent_id === sectionId && n.name.includes(kw),
+    );
   };
   const visibleSections = (chapter: string) =>
     sections.filter(

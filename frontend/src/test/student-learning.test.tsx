@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError, api, post, put } from "../api";
+import { downloadMaterial } from "../CourseSources";
 import Courses from "../pages/courses/Courses";
 import CourseHome from "../pages/courses/CourseHome";
 import CourseChapters from "../pages/courses/CourseChapters";
@@ -20,8 +21,15 @@ vi.mock("../api", async (original) => ({
   post: vi.fn(),
   put: vi.fn(),
 }));
+vi.mock("../CourseSources", () => ({ downloadMaterial: vi.fn() }));
 
-const nodeSource = { kind: "manual", locator: "manual" } as const;
+const nodeSource = { kind: "manual", locator: "教材第4章" } as const;
+const blockSource = { kind: "manual", locator: "教材第4章" } as const;
+
+function node(id: string, kind: string, name: string, parentId: string | null, position: number) {
+  return { id, kind, name, description: "", parent_id: parentId, position, knowledge_type: "概念", is_demo: false, source: nodeSource };
+}
+
 const structure = {
   course_id: "c1",
   title: "C 语言程序设计",
@@ -34,13 +42,17 @@ const structure = {
   ],
   resources: [],
   nodes: [
-    { id: "ch1", kind: "Chapter", name: "第4章 循环", description: "", parent_id: null, position: 0, knowledge_type: "概念", is_demo: false, source: nodeSource },
-    { id: "s1", kind: "Section", name: "4.1 for 循环", description: "for 基础", parent_id: "ch1", position: 0, knowledge_type: "概念", is_demo: false, source: nodeSource },
-    { id: "s2", kind: "Section", name: "4.2 while 循环", description: "", parent_id: "ch1", position: 1, knowledge_type: "概念", is_demo: false, source: nodeSource },
-    { id: "k0", kind: "KnowledgePoint", name: "for 循环", description: "", parent_id: "s1", position: 0, knowledge_type: "操作", is_demo: false, source: nodeSource },
-    { id: "k1", kind: "KnowledgePoint", name: "while 循环", description: "", parent_id: "s2", position: 0, knowledge_type: "操作", is_demo: false, source: nodeSource },
+    node("ch1", "Chapter", "第4章 循环", null, 0),
+    node("s1", "Section", "4.1 for 循环", "ch1", 1),
+    node("s2", "Section", "4.2 while 循环", "ch1", 2),
+    node("ch2", "Chapter", "第5章 数组与指针", null, 1),
+    node("s3", "Section", "5.1 数组", "ch2", 0),
+    node("s4", "Section", "5.2 指针", "ch2", 1),
+    node("k0", "KnowledgePoint", "for 循环", "s1", 0),
+    node("k1", "KnowledgePoint", "while 循环", "s2", 0),
+    node("k2", "KnowledgePoint", "数组遍历", "s3", 0),
   ],
-} as const;
+};
 
 const lessonRead = {
   version: "lesson-read.v1",
@@ -67,7 +79,7 @@ const lessonRead = {
     ],
     resources: [
       { kind: "problem", id: "p-1", title: "累加到N", is_demo: false, available: true, href: "/practice/p-1" },
-      { kind: "document", id: "doc-1", title: "循环教材.docx", is_demo: false, available: true, href: "/api/v1/materials/doc-1/source" },
+      { kind: "document", id: "doc-1", title: "循环教材.docx", is_demo: false, available: true, href: null },
     ],
     resource_gaps: [{ kind: "video", reason: "本节暂无视频资源" }],
     blocks: [
@@ -97,61 +109,147 @@ const lessonRead = {
       },
     ],
   },
-} as const;
-
-const tutorReply = {
-  session_id: "sess-1",
-  content: "建议从条件判断时机入手对比两种循环。",
-  mode: "llm",
-  evidence: { context_version: "tutor-context.v1", context_revision: "1" },
-  warning: null,
 };
+
+function summaryFactory(overrides: Record<string, unknown> = {}) {
+  return {
+    version: "course-learning.v1",
+    course_id: "c1",
+    status: "published",
+    edition_id: "ed-1",
+    number: 1,
+    progress_revision: 0,
+    last_write_id: null,
+    sections: [
+      { section_id: "s1", content_revision: 2, availability: "available", message: "", block_ids: [], read_block_ids: [], reading_state: null, previously_read: false },
+      { section_id: "s2", content_revision: 2, availability: "available", message: "", block_ids: ["b1", "b2", "b3", "b4", "b5"], read_block_ids: [] as string[], reading_state: null, previously_read: false },
+      { section_id: "s3", content_revision: null, availability: "not_authored", message: "正文待补", block_ids: [], read_block_ids: [], reading_state: null, previously_read: false },
+      { section_id: "s4", content_revision: null, availability: "not_authored", message: "正文待补", block_ids: [], read_block_ids: [], reading_state: null, previously_read: false },
+    ],
+    totals: { sections: 4, available_sections: 2, read_sections: 0 },
+    position: null,
+    resume: { status: "none", source_edition_id: null, section_id: null, block_id: null, offset_ratio: 0, href: null },
+    knowledge: [
+      { knowledge_id: "k1", mastery: 0.8, observations: 3, knowledge_status: "proficient", confidence_interval: [0.6, 0.9], data_source: "submission", has_pass_evidence: true },
+    ],
+    practices: [
+      {
+        section_id: "s2",
+        problem_id: "p-1",
+        latest: { id: "sub-9", status: "wrong_answer", score: 40, judge_mode: "judge0", created_at: "2026-10-27T00:00:00Z" },
+        has_accepted: false,
+        admission: { ready: true, message: "" },
+      },
+    ],
+    ...overrides,
+  };
+}
+
+// —— 可变 mock 状态（各测试自行调整）——
+let summaryOk = false;
+let summaryState: ReturnType<typeof summaryFactory>;
+let lessonAvailability: "available" | "unavailable" = "available";
+let structureEdition = "ed-1";
+type PutBehavior = { mode: "ok" } | { mode: "conflict" } | { mode: "unknown" } | { mode: "error" } | { mode: "deferred" };
+let putBehavior: PutBehavior = { mode: "ok" };
+let deferredPut: { resolve: (v: unknown) => void; promise: Promise<unknown> } | null = null;
+
+const putBodies: { path: string; body: any }[] = [];
+
+function positionResult(body: any) {
+  return {
+    version: "course-position.v1",
+    course_id: "c1",
+    edition_id: body.edition_id,
+    progress_revision: body.revision + 1,
+    last_write_id: body.write_id,
+    position: {
+      section_id: body.section_id,
+      content_revision: body.content_revision,
+      block_id: body.block_id,
+      offset_ratio: body.offset_ratio,
+      updated_at: "2026-10-27T00:00:00Z",
+    },
+    section: {
+      section_id: body.section_id,
+      content_revision: body.content_revision,
+      read_block_ids: body.read_block_ids,
+      reading_state: "in_progress",
+    },
+  };
+}
+
+function installMock() {
+  vi.mocked(api).mockImplementation(async (path) => {
+    const url = path as string;
+    if (url === "/courses")
+      return [{ id: "c1", title: "C 语言程序设计", description: "C 基础" }] as never;
+    if (url === "/courses/c1/structure")
+      return { ...structuredClone(structure), edition_id: structureEdition } as never;
+    if (/^\/courses\/c1\/sections\/([^/]+)\/lesson/.test(url)) {
+      const section = url.match(/^\/courses\/c1\/sections\/([^/]+)\/lesson/)![1];
+      if (url.includes("expected_edition_id=ed-old"))
+        throw new ApiError("课程发布版本已变化，请刷新", 409);
+      if (!["s1", "s2", "s3", "s4"].includes(section))
+        throw new ApiError("小节内容不存在", 404);
+      if (lessonAvailability === "unavailable")
+        return {
+          ...structuredClone(lessonRead),
+          availability: "unavailable",
+          message: "本节依赖的课程资料当前不可用，请稍后再试。",
+          lesson: null,
+        } as never;
+      return structuredClone(lessonRead) as never;
+    }
+    if (/^\/courses\/c1\/learning/.test(url)) {
+      if (!summaryOk) throw new ApiError("Not Found", 404);
+      return structuredClone(summaryState) as never;
+    }
+    if (url === "/learning/states")
+      return [
+        { knowledge_id: "k1", name: "while 循环", chapter: "第4章", mastery: 0.8, observations: 3, confidence_interval: [0.6, 0.9], evidence_weight: 1, data_source: "submission" },
+      ] as never;
+    if (url === "/learning/path") return { id: "path-1" } as never;
+    if (url === "/submissions/sub-9")
+      return { id: "sub-9", problem_id: "p-1", status: "wrong_answer", score: 40 } as never;
+    if (url === "/submissions/sub-other")
+      return { id: "sub-other", problem_id: "p-other", status: "accepted", score: 100 } as never;
+    throw new Error(`Unexpected API: ${url}`);
+  });
+  vi.mocked(post).mockRejectedValue(new Error("聊天通道本轮已暂停"));
+  vi.mocked(put).mockImplementation(async (path, body) => {
+    putBodies.push({ path: path as string, body });
+    if (putBehavior.mode === "deferred") {
+      const promise = new Promise((resolve, reject) => {
+        deferredPut = {
+          resolve: resolve as (v: unknown) => void,
+          promise: Promise.resolve(),
+        };
+        void reject;
+      });
+      return promise as never;
+    }
+    if (putBehavior.mode === "conflict") throw new ApiError("进度已被其他窗口更新", 409);
+    if (putBehavior.mode === "unknown")
+      throw new ApiError("服务返回了无法解析的数据；写入结果待确认，请先核对服务器状态。", 500, true);
+    if (putBehavior.mode === "error") throw new ApiError("网络异常，写入未完成", 0, true);
+    return positionResult(body) as never;
+  });
+}
 
 beforeEach(() => {
   vi.mocked(api).mockReset();
   vi.mocked(post).mockReset();
   vi.mocked(put).mockReset();
-  vi.mocked(api).mockImplementation(async (path) => {
-    const url = path as string;
-    if (url === "/courses")
-      return [{ id: "c1", title: "C 语言程序设计", description: "C 基础" }] as never;
-    if (url === "/courses/c1/structure") return structuredClone(structure) as never;
-    if (url.startsWith("/courses/c1/sections/s2/lesson")) {
-      if (url.includes("expected_edition_id=ed-old"))
-        throw new ApiError("课程发布版本已变化，请刷新", 409);
-      return structuredClone(lessonRead) as never;
-    }
-    if (url.startsWith("/courses/c1/sections/s1/lesson"))
-      throw new ApiError("小节内容不存在", 404);
-    if (url.startsWith("/courses/c1/learning"))
-      throw new ApiError("Not Found", 404);
-    if (url === "/learning/states")
-      return [
-        {
-          knowledge_id: "k1",
-          name: "while 循环",
-          chapter: "第4章",
-          mastery: 0.8,
-          observations: 3,
-          confidence_interval: [0.6, 0.9],
-          evidence_weight: 1,
-          data_source: "submission",
-        },
-      ] as never;
-    if (url === "/learning/path") return { id: "path-1" } as never;
-    if (url === "/materials/doc-1/source") throw new Error("下载由按钮触发");
-    throw new Error(`Unexpected API: ${url}`);
-  });
-  vi.mocked(post).mockResolvedValue(structuredClone(tutorReply) as never);
-  vi.mocked(put).mockResolvedValue({
-    version: "course-position.v1",
-    course_id: "c1",
-    edition_id: "ed-1",
-    progress_revision: 1,
-    last_write_id: "w-1",
-    position: null,
-    section: { section_id: "s2", content_revision: 2, read_block_ids: ["b1"], reading_state: "in_progress" },
-  } as never);
+  summaryOk = false;
+  summaryState = summaryFactory();
+  lessonAvailability = "available";
+  structureEdition = "ed-1";
+  putBehavior = { mode: "ok" };
+  deferredPut = null;
+  putBodies.length = 0;
+  vi.mocked(downloadMaterial).mockReset();
+  installMock();
 });
 
 function renderAt(path: string) {
@@ -178,22 +276,23 @@ function renderAt(path: string) {
   );
 }
 
+// jsdom 默认 visibilityState=prerender；窗口可见性重验按可见页面语义测试。
+function setVisible() {
+  Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  Object.defineProperty(document, "hidden", { value: false, configurable: true });
+}
+
 describe("课程列表", () => {
   it("展示授权课程卡片", async () => {
     renderAt("/courses");
     expect(await screen.findByText("C 语言程序设计")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "进入课程 →" })).toHaveAttribute(
-      "href",
-      "/courses/c1",
-    );
+    expect(screen.getByRole("link", { name: "进入课程 →" })).toHaveAttribute("href", "/courses/c1");
   });
 
   it("无课程与权限错误分别显示", async () => {
     vi.mocked(api).mockImplementation(async () => [] as never);
     const { unmount } = renderAt("/courses");
-    expect(
-      await screen.findByText(/暂无可访问的课程/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/暂无可访问的课程/)).toBeInTheDocument();
     unmount();
     vi.mocked(api).mockImplementation(async () => {
       throw new ApiError("无权限访问该课程", 403);
@@ -207,12 +306,25 @@ describe("课程首页与章节目录", () => {
   it("首页展示版本与小节概览；学习摘要缺失时如实降级", async () => {
     renderAt("/courses/c1");
     expect(await screen.findByText(/第 1 版 · 已发布/)).toBeInTheDocument();
-    expect(screen.getByText(/2 个小节/)).toBeInTheDocument();
+    expect(screen.getByText(/4 个小节/)).toBeInTheDocument();
     expect(screen.getByText(/学习进度暂不可用/)).toBeInTheDocument();
     expect(screen.queryByText(/继续上次学习位置/)).not.toBeInTheDocument();
   });
 
-  it("章节目录展示小节，搜索过滤并显示祖先路径", async () => {
+  it("摘要成功时展示阅读进度与续学入口，且不混淆已阅与评测", async () => {
+    summaryOk = true;
+    summaryState = summaryFactory({
+      totals: { sections: 4, available_sections: 2, read_sections: 1 },
+      position: { section_id: "s2", content_revision: 2, block_id: "b3", offset_ratio: 0.4, updated_at: "2026-10-27T00:00:00Z" },
+      resume: { status: "current", source_edition_id: "ed-1", section_id: "s2", block_id: "b3", offset_ratio: 0.4, href: "/courses/c1/sections/s2?edition=ed-1#block-b3" },
+    });
+    renderAt("/courses/c1");
+    expect(await screen.findByText(/已阅 1\/4；当前可学习 2/)).toBeInTheDocument();
+    const resume = screen.getByRole("link", { name: /继续上次学习位置 →/ });
+    expect(resume.getAttribute("href")).toBe("/courses/c1/sections/s2?edition=ed-1#block-b3");
+  });
+
+  it("章节目录展示小节，搜索命中小节与知识点并显示祖先路径", async () => {
     const user = userEvent.setup();
     renderAt("/courses/c1/chapters");
     expect(await screen.findByText("4.1 for 循环")).toBeInTheDocument();
@@ -221,6 +333,10 @@ describe("课程首页与章节目录", () => {
     expect(screen.queryByText("4.1 for 循环")).not.toBeInTheDocument();
     expect(screen.getByText("4.2 while 循环")).toBeInTheDocument();
     expect(screen.getByText(/第4章 循环 \/ 4.2 while 循环/)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("搜索小节名称或知识点"));
+    await user.type(screen.getByLabelText("搜索小节名称或知识点"), "数组遍历");
+    expect(screen.getByText("5.1 数组")).toBeInTheDocument();
+    expect(screen.queryByText("4.2 while 循环")).not.toBeInTheDocument();
   });
 
   it("章节折叠与展开", async () => {
@@ -232,6 +348,20 @@ describe("课程首页与章节目录", () => {
     await user.click(screen.getByRole("button", { name: /第4章 循环/ }));
     expect(screen.getByText("4.1 for 循环")).toBeInTheDocument();
   });
+
+  it("摘要成功时目录显示统一进度分母与已阅状态", async () => {
+    summaryOk = true;
+    summaryState = summaryFactory({
+      totals: { sections: 4, available_sections: 2, read_sections: 1 },
+      sections: summaryFactory().sections.map((s) =>
+        s.section_id === "s2" ? { ...s, read_block_ids: ["b1", "b2"], reading_state: "in_progress" } : s,
+      ),
+    });
+    renderAt("/courses/c1/chapters");
+    expect(await screen.findByText(/已阅 1\/4（当前可学习 2）/)).toBeInTheDocument();
+    expect(screen.getAllByText("阅读中").length).toBe(1);
+    expect(screen.getAllByText("正文待补").length).toBe(2);
+  });
 });
 
 describe("小节学习页", () => {
@@ -242,62 +372,228 @@ describe("小节学习页", () => {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     expect(screen.getAllByText("教材原文（逐字引用）").length).toBeGreaterThan(0);
     expect(screen.getAllByText("据教材编写（AI 转述）").length).toBeGreaterThan(0);
-    const citations = screen.getAllByText(/来源引用（1）/);
-    expect(citations.length).toBe(2);
+    expect(screen.getAllByText(/来源引用（1）/).length).toBe(2);
     expect(screen.getAllByText(/循环教材\.docx · 第22段/).length).toBe(2);
     expect(screen.getAllByText("while 语句先判断条件。").length).toBe(2);
     expect(screen.getByText(/缺口（视频）/)).toBeInTheDocument();
     expect(screen.getByText(/代码示例仅展示，不在此页面运行/)).toBeInTheDocument();
   });
 
-  it("练习链接携带课程来源参数", async () => {
+  it("练习链接携带课程来源参数；摘要成功时展示真实评测事实", async () => {
+    summaryOk = true;
     renderAt("/courses/c1/sections/s2?edition=ed-1");
     const link = await screen.findByRole("link", { name: /累加到N →/ });
-    const href = link.getAttribute("href")!;
-    expect(href).toBe(
+    expect(link.getAttribute("href")).toBe(
       "/practice/p-1?from_course=c1&from_section=s2&from_edition=ed-1&from_content_revision=2",
     );
+    expect(screen.getByText("最近评测：答案未通过")).toBeInTheDocument();
+    expect(screen.queryByText("已通过（历史正式评测）")).not.toBeInTheDocument();
   });
 
-  it("理解检查经现有 /chat 请求学伴反馈，不判分", async () => {
+  it("准入不满足时禁用进入练习并展示原因", async () => {
+    summaryOk = true;
+    summaryState = summaryFactory({
+      practices: [
+        {
+          section_id: "s2",
+          problem_id: "p-1",
+          latest: null,
+          has_accepted: false,
+          admission: { ready: false, message: "尚缺必要先修的通过证据：for 循环" },
+        },
+      ],
+    });
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    const blocked = await screen.findByRole("button", { name: /累加到N（暂不可进入）/ });
+    expect(blocked).toBeDisabled();
+    expect(screen.getByText(/尚缺必要先修的通过证据：for 循环/)).toBeInTheDocument();
+  });
+
+  it("历史通过以客观事实展示，不与已阅/掌握度混同", async () => {
+    summaryOk = true;
+    summaryState = summaryFactory({
+      practices: [
+        {
+          section_id: "s2",
+          problem_id: "p-1",
+          latest: { id: "sub-10", status: "accepted", score: 100, judge_mode: "judge0", created_at: "2026-10-27T00:00:00Z" },
+          has_accepted: true,
+          admission: { ready: true, message: "" },
+        },
+      ],
+    });
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    expect(await screen.findByText("已通过（历史正式评测）")).toBeInTheDocument();
+    expect(screen.getByText(/先修：for 循环/)).toBeInTheDocument();
+  });
+
+  it("小节学伴暂停临时发送：草稿保留、按钮禁用且不请求 /chat", async () => {
     const user = userEvent.setup();
     renderAt("/courses/c1/sections/s2?edition=ed-1");
     const answer = await screen.findByLabelText("我的回答（形成性检查，不计分）");
     await user.type(answer, "while 先判断再执行");
     await user.click(screen.getByRole("button", { name: "请学伴反馈本条理解检查" }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/chat", expect.anything()));
-    const body = vi.mocked(post).mock.calls[0][1] as { message: string };
-    expect(body.message).toContain("检查提问：while 与 for 的区别是什么？");
-    expect(body.message).toContain("小节 s2");
-    expect(await screen.findByText(/建议从条件判断时机入手对比两种循环/)).toBeInTheDocument();
-    expect(screen.getByText("AI 反馈")).toBeInTheDocument();
-    expect(screen.queryByText(/认证通过|已通过检查/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/小节学伴待正式接入/)).toBeInTheDocument();
+    const draft = screen.getByLabelText(/我的回答（形成性检查，暂存本页，不计分）/);
+    expect(draft).toHaveValue("while 先判断再执行");
+    expect(screen.getByRole("button", { name: "请学伴反馈本条理解检查（待接入）" })).toBeDisabled();
+    expect(post).not.toHaveBeenCalled();
   });
 
-  it("本块已阅写入学习位置；成功与失败分别提示", async () => {
+  it("摘要成功时本块已阅串行写入并消费服务器 revision", async () => {
+    summaryOk = true;
     const user = userEvent.setup();
     renderAt("/courses/c1/sections/s2?edition=ed-1");
-    await user.click(await screen.findByRole("button", { name: "确认已阅读 学习目标" }));
-    await waitFor(() => expect(put).toHaveBeenCalled());
-    const [path, body] = vi.mocked(put).mock.calls[0];
-    expect(path).toBe("/courses/c1/learning-position");
-    expect(body).toMatchObject({
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    await user.click(screen.getByRole("button", { name: "确认已阅读 学习目标" }));
+    await waitFor(() => expect(putBodies.length).toBe(1));
+    expect(putBodies[0].body).toMatchObject({
       version: "course-position-write.v1",
       edition_id: "ed-1",
+      revision: 0,
       section_id: "s2",
       content_revision: 2,
       block_id: "b1",
       read_block_ids: ["b1"],
     });
     expect(await screen.findByText("阅读位置已同步")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "确认已阅读 文字讲解" }));
+    await waitFor(() => expect(putBodies.length).toBe(2));
+    // 第二次写入使用服务器返回的 progress_revision=1，而不是猜测值。
+    expect(putBodies[1].body.revision).toBe(1);
+    expect(putBodies[1].body.read_block_ids).toEqual(["b1", "b2"]);
+    expect(screen.getAllByText("已确认阅读").length).toBe(2);
   });
 
-  it("位置写入失败时显示未同步", async () => {
-    vi.mocked(put).mockRejectedValue(new ApiError("Not Found", 404));
+  it("摘要未成功读取时不发起猜测写入", async () => {
     const user = userEvent.setup();
     renderAt("/courses/c1/sections/s2?edition=ed-1");
-    await user.click(await screen.findByRole("button", { name: "确认已阅读 学习目标" }));
-    expect(await screen.findByText(/位置未同步/)).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    await user.click(screen.getByRole("button", { name: "确认已阅读 学习目标" }));
+    await waitFor(() => expect(screen.getByText(/位置未同步（学习摘要不可用/)).toBeInTheDocument());
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("写入网络失败先按结果待确认处理，核对后可显式重试", async () => {
+    summaryOk = true;
+    putBehavior = { mode: "error" };
+    const user = userEvent.setup();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    await user.click(screen.getByRole("button", { name: "确认已阅读 学习目标" }));
+    expect(await screen.findByText(/位置写入结果待确认/)).toBeInTheDocument();
+    // 核对：服务器 revision 未变、未包含本次勾选 → 未应用。
+    await user.click(screen.getByRole("button", { name: "核对服务器状态" }));
+    expect(await screen.findByText(/服务器未应用本次修改，可以重试保存/)).toBeInTheDocument();
+    putBehavior = { mode: "ok" };
+    await user.click(screen.getByRole("button", { name: "重试保存" }));
+    expect(await screen.findByText("阅读位置已同步")).toBeInTheDocument();
+    expect(putBodies).toHaveLength(2);
+  });
+
+  it("另一窗口写入冲突 409：先读取并由用户选择", async () => {
+    summaryOk = true;
+    putBehavior = { mode: "conflict" };
+    const user = userEvent.setup();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    await user.click(screen.getByRole("button", { name: "确认已阅读 学习目标" }));
+    expect(await screen.findByText(/位置冲突，需要处理/)).toBeInTheDocument();
+    // 服务器（另一标签）已有 b1、b2。
+    summaryState = summaryFactory({
+      progress_revision: 3,
+      sections: summaryFactory().sections.map((s) =>
+        s.section_id === "s2" ? { ...s, read_block_ids: ["b1", "b2"], reading_state: "in_progress" } : s,
+      ),
+    });
+    await user.click(screen.getByRole("button", { name: /读取服务器进度/ }));
+    expect(await screen.findByText(/已采用服务器进度/)).toBeInTheDocument();
+    expect(screen.getByText("阅读位置已同步")).toBeInTheDocument();
+    expect(screen.getAllByText("已确认阅读").length).toBe(2);
+    // 未自动套新 revision 重发。
+    expect(putBodies).toHaveLength(1);
+  });
+
+  it("写入结果未知先 GET 核对，不盲目重发", async () => {
+    summaryOk = true;
+    putBehavior = { mode: "unknown" };
+    const user = userEvent.setup();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    await user.click(screen.getByRole("button", { name: "确认已阅读 学习目标" }));
+    expect(await screen.findByText(/位置写入结果待确认/)).toBeInTheDocument();
+    // 服务器实际已保存。
+    summaryState = summaryFactory({
+      progress_revision: 1,
+      last_write_id: "w-server",
+      sections: summaryFactory().sections.map((s) =>
+        s.section_id === "s2" ? { ...s, read_block_ids: ["b1"], reading_state: "in_progress" } : s,
+      ),
+    });
+    await user.click(screen.getByRole("button", { name: "核对服务器状态" }));
+    expect(await screen.findByText(/服务器已保存本次修改/)).toBeInTheDocument();
+    expect(screen.getByText("阅读位置已同步")).toBeInTheDocument();
+    expect(putBodies).toHaveLength(1);
+  });
+
+  it("从服务器恢复已阅集合与上次阅读位置", async () => {
+    summaryOk = true;
+    summaryState = summaryFactory({
+      progress_revision: 2,
+      sections: summaryFactory().sections.map((s) =>
+        s.section_id === "s2" ? { ...s, read_block_ids: ["b1", "b2"], reading_state: "in_progress" } : s,
+      ),
+      position: { section_id: "s2", content_revision: 2, block_id: "b3", offset_ratio: 0.4, updated_at: "2026-10-27T00:00:00Z" },
+    });
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    expect(await screen.findAllByText("已确认阅读")).toHaveLength(2);
+    expect(await screen.findByText(/已恢复上次阅读位置/)).toBeInTheDocument();
+    expect(screen.getByText("阅读位置已同步")).toBeInTheDocument();
+  });
+
+  it("切节后迟到响应被隔离，不覆盖新节状态", async () => {
+    summaryOk = true;
+    putBehavior = { mode: "deferred" };
+    const user = userEvent.setup();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    await user.click(screen.getByRole("button", { name: "确认已阅读 学习目标" }));
+    expect(await screen.findByText("位置保存中…")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "下一节：5.1 数组" }));
+    expect(await screen.findByRole("heading", { name: "while 循环：先判断再执行" })).toBeInTheDocument();
+    expect(screen.queryByText("位置保存中…")).not.toBeInTheDocument();
+    deferredPut?.resolve(positionResult(putBodies[0].body));
+    await waitFor(() => expect(screen.queryByText("阅读位置已同步")).not.toBeInTheDocument());
+    expect(putBodies).toHaveLength(1);
+  });
+
+  it("撤回（可用性变化）清正文与交互状态", async () => {
+    summaryOk = true;
+    const user = userEvent.setup();
+    setVisible();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    lessonAvailability = "unavailable";
+    await act(async () => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(
+      await screen.findByText("本节依赖的课程资料当前不可用，请稍后再试。"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/while 与 for 的区别/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/已确认阅读/)).not.toBeInTheDocument();
+  });
+
+  it("structure 与 lesson 版本不一致时统一门禁拦截", async () => {
+    setVisible();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    structureEdition = "ed-2";
+    await act(async () => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(await screen.findByText(/课程发布版本已变化/)).toBeInTheDocument();
+    expect(screen.queryByText(/while 与 for 的区别/)).not.toBeInTheDocument();
   });
 
   it("发布版本变化 409 提示重新读取", async () => {
@@ -308,57 +604,116 @@ describe("小节学习页", () => {
     expect(await screen.findByRole("heading", { name: "while 循环：先判断再执行" })).toBeInTheDocument();
   });
 
+  it("小节不存在或越权返回 404 状态", async () => {
+    renderAt("/courses/c1/sections/s9?edition=ed-1");
+    expect(await screen.findByRole("alert")).toHaveTextContent("小节内容不存在");
+    expect(screen.getByText(/尚未发布正文、已撤回，或当前账号无权访问/)).toBeInTheDocument();
+  });
+
   it("正文暂不可用显示业务状态，不显示缓存正文", async () => {
-    vi.mocked(api).mockImplementation(async (path) => {
-      const url = path as string;
-      if (url === "/courses/c1/structure") return structuredClone(structure) as never;
-      if (url.startsWith("/courses/c1/sections/s2/lesson"))
-        return {
-          ...structuredClone(lessonRead),
-          availability: "unavailable",
-          message: "本节依赖的课程资料当前不可用，请稍后再试。",
-          lesson: null,
-        } as never;
-      if (url.startsWith("/courses/c1/learning")) throw new ApiError("Not Found", 404);
-      throw new Error(`Unexpected API: ${url}`);
-    });
+    lessonAvailability = "unavailable";
     renderAt("/courses/c1/sections/s2?edition=ed-1");
-    expect(
-      await screen.findByText("本节依赖的课程资料当前不可用，请稍后再试。"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("本节依赖的课程资料当前不可用，请稍后再试。")).toBeInTheDocument();
     expect(screen.queryByText(/while 与 for 的区别/)).not.toBeInTheDocument();
   });
 
-  it("小节不存在或越权返回 404 状态", async () => {
-    renderAt("/courses/c1/sections/s1?edition=ed-1");
-    expect(await screen.findByRole("alert")).toHaveTextContent("小节内容不存在");
-    expect(screen.getByText(/尚未发布正文、已撤回，或当前账号无权访问/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "返回章节目录" })).toBeInTheDocument();
+  it("网络错误显示重试入口，不展示失效缓存", async () => {
+    setVisible();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    vi.mocked(api).mockImplementation(async (path) => {
+      const url = path as string;
+      if (url === "/courses/c1/structure") return structuredClone(structure) as never;
+      throw new ApiError("无法连接服务，请检查后端是否已启动。", 0, true);
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(await screen.findByRole("button", { name: "重新读取本节正文" })).toBeInTheDocument();
+    expect(screen.queryByText(/while 与 for 的区别/)).not.toBeInTheDocument();
   });
 
-  it("从评测结果返回时提示记录且不标完成", async () => {
+  it("从评测返回：验证本人提交属于本节关联题后展示状态", async () => {
     renderAt("/courses/c1/sections/s2?edition=ed-1&submission=sub-9");
     expect(
-      await screen.findByText(/已从评测结果返回本节（评测记录 sub-9）/),
+      await screen.findByText(/已从评测结果返回本节（评测记录 sub-9 · 状态：答案未通过）/),
     ).toBeInTheDocument();
     expect(screen.getByText(/评测完成不代表本节内容已全部阅读/)).toBeInTheDocument();
   });
 
-  it("局部图显示先修与文字清单", async () => {
+  it("不属于本节关联题或他人的提交不冒充本节结果", async () => {
+    renderAt("/courses/c1/sections/s2?edition=ed-1&submission=sub-other");
+    expect(
+      await screen.findByText(/该评测记录不存在、不属于当前账号，或不属于本节关联题/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/已从评测结果返回本节/)).not.toBeInTheDocument();
+  });
+
+  it("跨章节上下节按章序排列", async () => {
+    renderAt("/courses/c1/sections/s3?edition=ed-1");
+    expect(await screen.findByRole("link", { name: "上一节：4.2 while 循环" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "下一节：5.2 指针" })).toBeInTheDocument();
+  });
+
+  it("原件下载复用统一封装并展示错误", async () => {
+    const user = userEvent.setup();
     renderAt("/courses/c1/sections/s2?edition=ed-1");
-    expect(await screen.findByRole("heading", { name: "while 循环：先判断再执行" })).toBeInTheDocument();
-    expect(screen.getByLabelText("本节局部知识图谱（先修指向后续）")).toBeInTheDocument();
-    expect(screen.getByText(/先修：for 循环/)).toBeInTheDocument();
-    expect(screen.getAllByText(/掌握度 80% · 3 次观测/).length).toBeGreaterThan(0);
+    const button = await screen.findByRole("button", { name: /循环教材\.docx · 下载原资料/ });
+    vi.mocked(downloadMaterial).mockRejectedValue(new Error("原资料已撤回或你没有访问权限。"));
+    await user.click(button);
+    expect(vi.mocked(downloadMaterial)).toHaveBeenCalledWith("doc-1", "循环教材.docx");
+    expect(await screen.findByRole("alert")).toHaveTextContent("原资料已撤回或你没有访问权限。");
+    vi.mocked(downloadMaterial).mockResolvedValue(undefined as never);
+    await user.click(button);
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("超过 60 节点时执行上限并保留完整文字清单", async () => {
+    const manyNodes = [
+      node("c9", "Chapter", "第9章", null, 0),
+      node("s9", "Section", "9.1 汇总", "c9", 0),
+      node("kc", "KnowledgePoint", "中心知识", "s9", 0),
+    ];
+    const manyRelations: { source: string; target: string; kind: string; reason: string; provenance: typeof nodeSource }[] = [];
+    for (let i = 0; i < 70; i++) {
+      manyNodes.push(node(`kp-${i}`, "KnowledgePoint", `前置知识${i}`, "s9", i + 1));
+      manyRelations.push({ source: `kp-${i}`, target: "kc", kind: "PREREQUISITE_OF", reason: "", provenance: nodeSource });
+    }
+    const bigStructure = { ...structuredClone(structure), nodes: manyNodes, relations: manyRelations };
+    vi.mocked(api).mockImplementation(async (path) => {
+      const url = path as string;
+      if (url === "/courses/c1/structure") return bigStructure as never;
+      if (/^\/courses\/c1\/sections\/s\d\/lesson/.test(url))
+        return {
+          ...structuredClone(lessonRead),
+          lesson: {
+            ...structuredClone(lessonRead.lesson),
+            knowledge_ids: ["kc"],
+            relations: manyRelations.map(({ source, target, kind, reason }) => ({ source, target, kind, reason })),
+          },
+        } as never;
+      if (/^\/courses\/c1\/learning/.test(url)) throw new ApiError("Not Found", 404);
+      throw new Error(`Unexpected API: ${url}`);
+    });
+    renderAt("/courses/c1/sections/s9?edition=ed-1");
+    expect(await screen.findByText(/超过 60 节点上限/)).toBeInTheDocument();
+    expect(screen.getByText(/先修：/)).toBeInTheDocument();
+  });
+
+  it("局部图展示知识状态、客观通过证据与来源", async () => {
+    summaryOk = true;
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
+    expect(screen.getAllByText(/掌握度 80% · 3 次观测 · 已有通过证据/).length).toBeGreaterThan(0);
+    const graph = screen.getByLabelText("本节局部知识图谱（先修指向后续）");
+    expect(graph).toBeInTheDocument();
   });
 });
 
 describe("来源参数与路由工具", () => {
   it("parseCourseSourceParams 全有或全无", () => {
     const valid = parseCourseSourceParams(
-      new URLSearchParams(
-        "from_course=c1&from_section=s2&from_edition=ed-1&from_content_revision=2&from_block=b3",
-      ),
+      new URLSearchParams("from_course=c1&from_section=s2&from_edition=ed-1&from_content_revision=2&from_block=b3"),
     );
     expect(valid).toMatchObject({ from_course: "c1", from_block: "b3" });
     expect(parseCourseSourceParams(new URLSearchParams("from_course=c1"))).toBeNull();
@@ -369,24 +724,16 @@ describe("来源参数与路由工具", () => {
     ).toBeNull();
     expect(
       parseCourseSourceParams(
-        new URLSearchParams(
-          "from_course=../etc&from_section=s2&from_edition=ed-1&from_content_revision=2",
-        ),
+        new URLSearchParams("from_course=../etc&from_section=s2&from_edition=ed-1&from_content_revision=2"),
       ),
     ).toBeNull();
   });
 
   it("sectionHref 与来源返回链接编码稳定", () => {
-    expect(sectionHref("c1", "s2", "ed-1", "b3")).toBe(
-      "/courses/c1/sections/s2?edition=ed-1#block-b3",
-    );
+    expect(sectionHref("c1", "s2", "ed-1", "b3")).toBe("/courses/c1/sections/s2?edition=ed-1#block-b3");
     const source = parseCourseSourceParams(
-      new URLSearchParams(
-        "from_course=c1&from_section=s2&from_edition=ed-1&from_content_revision=2&from_block=b3",
-      ),
+      new URLSearchParams("from_course=c1&from_section=s2&from_edition=ed-1&from_content_revision=2&from_block=b3"),
     )!;
-    expect(courseSourceSectionHref(source)).toBe(
-      "/courses/c1/sections/s2?edition=ed-1#block-b3",
-    );
+    expect(courseSourceSectionHref(source)).toBe("/courses/c1/sections/s2?edition=ed-1#block-b3");
   });
 });

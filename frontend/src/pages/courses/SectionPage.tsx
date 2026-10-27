@@ -2,19 +2,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
-import { ApiError, api, apiBlob, downloadBlob } from "../../api";
-import { getCourseStructure, getLearningSummary, getStudentLesson, putLearningPosition } from "../../studentLearning";
+import { ApiError, api, statusLabel } from "../../api";
+import { downloadMaterial } from "../../CourseSources";
+import { getCourseStructure, getStudentLesson } from "../../studentLearning";
 import { courseSourceSectionHref, parseCourseSourceParams } from "../../studentLearningTypes";
 import type {
   CourseStructure,
-  LearningPositionWrite,
   StudentLessonBlock,
   StudentResource,
 } from "../../studentLearningTypes";
-import type { State, User } from "../../types";
+import type { State, Submission, User } from "../../types";
 import LessonBlocks from "./LessonBlocks";
 import LessonGraph, { type KnowledgeStatusInfo } from "./LessonGraph";
 import LessonTutor from "./LessonTutor";
+import { usePositionSync } from "./usePositionSync";
 import "./studentLearning.css";
 
 const GAP_LABELS: Record<string, string> = {
@@ -24,23 +25,31 @@ const GAP_LABELS: Record<string, string> = {
   material: "材料",
 };
 
-function sectionOrder(structure: CourseStructure) {
+// 跨章节排序：按（章 position → 小节 position → id），不同章 position 不再互相打架。
+export function orderedSections(structure: CourseStructure) {
+  const chapters = structure.nodes
+    .filter((n) => n.kind === "Chapter")
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const chapterOrder = new Map(chapters.map((c, i) => [c.id, i]));
   const sections = structure.nodes
     .filter((n) => n.kind === "Section")
-    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+    .sort(
+      (a, b) =>
+        (chapterOrder.get(a.parent_id ?? "") ?? Number.MAX_SAFE_INTEGER) -
+          (chapterOrder.get(b.parent_id ?? "") ?? Number.MAX_SAFE_INTEGER) ||
+        a.position - b.position ||
+        a.id.localeCompare(b.id),
+    );
   const parentName = (nodeId: string) => {
     const node = structure.nodes.find((n) => n.id === nodeId);
     if (!node || !node.parent_id) return "";
     const parent = structure.nodes.find((n) => n.id === node.parent_id);
     return parent ? `${parent.name} / ${node.name}` : node.name;
   };
-  return { sections, parentName };
+  return { chapters, sections, parentName };
 }
 
-function cardContent(
-  structure: CourseStructure,
-  resource: StudentResource,
-): string | null {
+function cardContent(structure: CourseStructure, resource: StudentResource): string | null {
   if (resource.kind !== "card") return null;
   const hit = structure.resources.find(
     (r) => r.kind === "card" && r.target_id === resource.id && r.available,
@@ -54,43 +63,48 @@ export default function SectionPage() {
   const client = useQueryClient();
   const me = client.getQueryData<User>(["me"]);
   const editionParam = params.get("edition");
-  const fromSubmission = params.get("submission");
 
+  // 版本门禁（统一）：structure / learning / lesson 都按 edition 校验；
+  // 可见时每 30s 只读重验可用性，聚焦时重验，隐藏页暂停。
   const structureQuery = useQuery({
     queryKey: ["course-structure", me?.id, courseId],
     queryFn: ({ signal }) => getCourseStructure(courseId!, { signal }),
     enabled: !!courseId,
     retry: false,
+    refetchOnWindowFocus: true,
   });
-
   const lessonQuery = useQuery({
     queryKey: ["student-lesson", me?.id, courseId, sectionId, editionParam],
     queryFn: ({ signal }) => getStudentLesson(courseId!, sectionId!, editionParam, { signal }),
     enabled: !!courseId && !!sectionId,
     retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => (document.hidden ? false : 30000),
   });
-
-  // 学习状态（已有接口）：无观测显示“未观测”，不用先验冒充分数。
   const statesQuery = useQuery({
     queryKey: ["states", me?.id],
     queryFn: () => api<State[]>("/learning/states"),
     enabled: !!me,
     staleTime: 60000,
-  });
-
-  // I4 §6.1 学习摘要：后端尚未实现（联调依赖）；失败时显示“暂不可用”，不伪造进度。
-  const summaryQuery = useQuery({
-    queryKey: ["course-learning", me?.id, courseId, editionParam],
-    queryFn: ({ signal }) => getLearningSummary(courseId!, editionParam, { signal }),
-    enabled: !!courseId,
-    retry: false,
-    staleTime: 30000,
+    refetchOnWindowFocus: true,
   });
 
   const structure = structureQuery.data ?? null;
   const lessonRead = lessonQuery.data ?? null;
-  const { sections, parentName } = useMemo(
-    () => (structure ? sectionOrder(structure) : { sections: [], parentName: () => "" }),
+  const lessonAvailable = lessonRead?.availability === "available" && !!lessonRead.lesson;
+  const activeEdition = lessonRead?.edition_id ?? editionParam ?? structure?.edition_id ?? null;
+
+  // I4 §6.1/§6.2：学习摘要与位置写入统一状态（摘要未成功读取时不发猜测写入）。
+  const position = usePositionSync({
+    courseId: courseId!,
+    editionId: activeEdition,
+    sectionId: sectionId!,
+    contentRevision: lessonRead?.content_revision ?? null,
+    enabled: !!courseId && !!sectionId,
+  });
+
+  const { chapters, sections, parentName } = useMemo(
+    () => (structure ? orderedSections(structure) : { chapters: [], sections: [], parentName: () => "" }),
     [structure],
   );
   const index = sections.findIndex((s) => s.id === sectionId);
@@ -103,52 +117,35 @@ export default function SectionPage() {
       map.set(s.knowledge_id, { mastery: s.mastery, observations: s.observations });
     return map;
   }, [statesQuery.data]);
+  const passEvidence = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const k of position.summary?.knowledge ?? []) map.set(k.knowledge_id, k.has_pass_evidence);
+    return map;
+  }, [position.summary]);
 
-  // —— 阅读确认与位置写入（I4 §6.2；后端待实现时如实显示“位置未同步”）——
-  const [readBlockIds, setReadBlockIds] = useState<string[]>([]);
-  const [positionState, setPositionState] = useState<"idle" | "saving" | "synced" | "unsynced">("idle");
-  const positionWrite = useMutation({
-    mutationFn: (payload: LearningPositionWrite) => putLearningPosition(courseId!, payload),
-    retry: false,
-    onSuccess: () => setPositionState("synced"),
-    onError: () => setPositionState("unsynced"),
-  });
-  const writeSeq = useRef(0);
+  // —— OJ 返回：读取本人提交、验证属于本节关联题；刷新摘要/正文/状态 ——
+  const [returnedSubmission] = useState(() => params.get("submission"));
   useEffect(() => {
-    setReadBlockIds([]);
-    setPositionState("idle");
-  }, [courseId, sectionId, lessonRead?.edition_id, lessonRead?.content_revision]);
-
-  const markRead = (blockId: string) => {
-    if (!lessonRead || lessonRead.availability !== "available") return;
-    const next = readBlockIds.includes(blockId)
-      ? readBlockIds
-      : [...readBlockIds, blockId].slice(-18);
-    setReadBlockIds(next);
-    writeSeq.current += 1;
-    setPositionState("saving");
-    positionWrite.mutate({
-      version: "course-position-write.v1",
-      edition_id: lessonRead.edition_id,
-      revision: summaryQuery.data?.progress_revision ?? 0,
-      write_id: `w-${Date.now().toString(36)}-${writeSeq.current}`.slice(0, 80),
-      section_id: lessonRead.section_id,
-      content_revision: lessonRead.content_revision,
-      block_id: blockId,
-      offset_ratio: 0,
-      read_block_ids: next,
-    });
-  };
-
-  // OJ 评测完成后带回 submission 定位；只用于提示，不据此标完成。
-  const [returnedSubmission] = useState(fromSubmission);
-  useEffect(() => {
-    if (!fromSubmission) return;
+    if (!returnedSubmission) return;
     const next = new URLSearchParams(params);
     next.delete("submission");
     setParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromSubmission]);
+  }, [returnedSubmission]);
+  const submissionQuery = useQuery({
+    queryKey: ["section-return-submission", me?.id, courseId, sectionId, returnedSubmission],
+    queryFn: () => api<Submission>(`/submissions/${returnedSubmission}`),
+    enabled: !!returnedSubmission && lessonAvailable,
+    retry: false,
+  });
+  useEffect(() => {
+    if (!returnedSubmission) return;
+    // 返回时刷新学习摘要、正文可用性与状态（契约 §5）。
+    client.invalidateQueries({ queryKey: ["course-learning"] });
+    client.invalidateQueries({ queryKey: ["student-lesson", me?.id, courseId, sectionId] });
+    client.invalidateQueries({ queryKey: ["states", me?.id] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnedSubmission]);
 
   const [tutorPrompt, setTutorPrompt] = useState<{
     blockId: string;
@@ -156,15 +153,62 @@ export default function SectionPage() {
     answer: string;
   } | null>(null);
 
-  // #block-<id> 锚点定位：正文重验通过后滚动，不抢焦点。
+  // #block-<id> 锚点 / 服务器位置恢复：正文重验通过后滚动，不抢焦点。
+  const restoredRef = useRef(false);
+  const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
   useEffect(() => {
-    if (lessonRead?.availability !== "available") return;
-    const anchor = window.location.hash.replace(/^#block-/, "");
-    if (!anchor) return;
+    if (!lessonAvailable) return;
+    const anchor =
+      window.location.hash.replace(/^#block-/, "") ||
+      (position.view.serverPosition?.section_id === sectionId
+        ? position.view.serverPosition?.block_id
+        : "");
+    if (!anchor || restoredRef.current) return;
     const el = document.getElementById(`block-${anchor}`);
-    if (el) el.scrollIntoView?.({ block: "start" });
+    if (el) {
+      restoredRef.current = true;
+      el.scrollIntoView?.({ block: "start" });
+      if (!window.location.hash)
+        setRestoreNotice("已恢复上次阅读位置；阅读确认需重新逐块点击。");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lessonRead?.availability, lessonRead?.content_revision]);
+  }, [lessonAvailable, position.view.serverPosition]);
+
+  // 块内位置游标：滚动时定位当前块，防抖保存（hook 内 1s 防抖 / 5s 节流）。
+  const positionRef = useRef(position);
+  positionRef.current = position;
+  useEffect(() => {
+    if (!lessonAvailable) return;
+    const onScroll = () => {
+      const blocks = Array.from(document.querySelectorAll<HTMLElement>(".lesson-block"));
+      let current: HTMLElement | null = null;
+      for (const el of blocks) {
+        if (el.getBoundingClientRect().top <= 140) current = el;
+      }
+      if (!current) return;
+      const rect = current.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, -rect.top / Math.max(rect.height, 1)));
+      positionRef.current.saveCursor(current.id.replace(/^block-/, ""), ratio);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lessonAvailable]);
+
+  // —— 原件下载（复用 CourseSources.downloadMaterial，展示错误）——
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const download = async (resource: StudentResource) => {
+    setDownloadError(null);
+    setDownloadingId(resource.id);
+    try {
+      await downloadMaterial(resource.id, resource.title);
+    } catch (e) {
+      setDownloadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   if (!courseId || !sectionId) return null;
   if (structureQuery.isLoading || lessonQuery.isLoading) return <Loading />;
@@ -198,7 +242,9 @@ export default function SectionPage() {
   const sectionNode = structure.nodes.find((n) => n.id === sectionId);
   const sectionName = sectionNode?.name ?? sectionId;
   const lessonError = lessonQuery.error;
-  const editionChanged = lessonError instanceof ApiError && lessonError.status === 409;
+  const editionChanged =
+    (lessonError instanceof ApiError && lessonError.status === 409) ||
+    (lessonAvailable && structure.edition_id !== null && lessonRead!.edition_id !== structure.edition_id);
   const notFound = lessonError instanceof ApiError && lessonError.status === 404;
 
   if (editionChanged)
@@ -236,6 +282,20 @@ export default function SectionPage() {
       </Panel>
     );
 
+  // 读取失败（网络/服务器错误）不展示失效缓存正文。
+  if (lessonQuery.isError)
+    return (
+      <Panel title={sectionName}>
+        <ErrorBox error={lessonError} />
+        <button type="button" className="secondary" disabled={lessonQuery.isFetching} onClick={() => void lessonQuery.refetch()}>
+          重新读取本节正文
+        </button>
+        <p>
+          <Link to={`/courses/${courseId}/chapters`}>返回章节目录</Link>
+        </p>
+      </Panel>
+    );
+
   if (lessonRead && lessonRead.availability === "unavailable")
     return (
       <Panel title={sectionName}>
@@ -246,7 +306,7 @@ export default function SectionPage() {
       </Panel>
     );
 
-  if (!lessonRead || lessonRead.availability !== "available" || !lesson) return null;
+  if (!lessonRead || !lessonAvailable || !lesson) return null;
 
   const practiceResources = lesson.resources.filter((r) => r.kind === "problem");
   const otherResources = lesson.resources.filter((r) => r.kind !== "problem");
@@ -259,6 +319,26 @@ export default function SectionPage() {
     });
     return `/practice/${encodeURIComponent(problemId)}?${query.toString()}`;
   };
+  const practiceFacts = new Map(
+    (position.summary?.practices ?? [])
+      .filter((p) => p.section_id === sectionId)
+      .map((p) => [p.problem_id, p]),
+  );
+  const source = parseCourseSourceParams(params);
+  const submissionRejected =
+    "该评测记录不存在、不属于当前账号，或不属于本节关联题。";
+  const submissionOwn =
+    submissionQuery.data &&
+    practiceResources.some((r) => r.id === submissionQuery.data!.problem_id);
+  const sourceNotice = returnedSubmission
+    ? submissionQuery.isError
+      ? submissionRejected
+      : submissionQuery.data
+        ? submissionOwn
+          ? `已从评测结果返回本节（评测记录 ${returnedSubmission} · 状态：${statusLabel[submissionQuery.data!.status] ?? submissionQuery.data!.status}）；评测完成不代表本节内容已全部阅读。`
+          : submissionRejected
+        : null
+    : null;
 
   return (
     <>
@@ -270,9 +350,14 @@ export default function SectionPage() {
         <strong>{sectionName}</strong>
         {structure.number !== null && <Badge>第 {structure.number} 版</Badge>}
       </nav>
-      {returnedSubmission && (
+      {sourceNotice && (
         <p className="notice" role="status">
-          {`已从评测结果返回本节（评测记录 ${returnedSubmission}）；评测完成不代表本节内容已全部阅读。`}
+          {sourceNotice}
+        </p>
+      )}
+      {restoreNotice && (
+        <p className="notice" role="status">
+          {restoreNotice}
         </p>
       )}
       <div className="lesson-layout">
@@ -280,21 +365,59 @@ export default function SectionPage() {
           <h2>{lesson.title}</h2>
           <div className="lesson-meta">
             <Badge>正文修订 r{lessonRead.content_revision}</Badge>
-            {positionState === "saving" && <Badge tone="amber">位置保存中…</Badge>}
-            {positionState === "synced" && <Badge tone="mint">阅读位置已同步</Badge>}
-            {positionState === "unsynced" && (
-              <Badge tone="amber">位置未同步（续学服务待后端启用）</Badge>
+            {position.view.status === "saving" && <Badge tone="amber">位置保存中…</Badge>}
+            {position.view.status === "synced" && <Badge tone="mint">阅读位置已同步</Badge>}
+            {position.view.status === "unsynced" && (
+              <>
+                <Badge tone="amber">位置未同步</Badge>
+                <button type="button" className="text-link" onClick={() => position.retrySave()}>
+                  重试保存
+                </button>
+              </>
             )}
-            {summaryQuery.error && (
+            {position.view.status === "no-summary" && (
+              <Badge tone="amber">位置未同步（学习摘要不可用，勾选仅保留在本页）</Badge>
+            )}
+            {position.view.status === "conflict" && (
+              <Badge tone="amber">位置冲突，需要处理</Badge>
+            )}
+            {position.view.status === "unknown" && (
+              <Badge tone="amber">位置写入结果待确认</Badge>
+            )}
+            {position.summaryError && (
               <small className="muted">学习摘要暂不可用（后端联调依赖 I4 §6）</small>
             )}
           </div>
+          {position.view.status === "conflict" && (
+            <div className="notice" role="status">
+              另一个窗口或设备已更新本课进度（CAS 冲突）。请选择采用哪一份：
+              <button type="button" className="secondary" onClick={() => void position.adoptServer()}>
+                读取服务器进度（放弃本页未同步勾选）
+              </button>
+              <button type="button" className="secondary" onClick={() => void position.saveMine()}>
+                以服务器进度保存我的勾选
+              </button>
+            </div>
+          )}
+          {position.view.status === "unknown" && (
+            <div className="notice" role="status">
+              位置写入结果未知；请先核对服务器状态，不要盲目重发。
+              <button type="button" className="secondary" onClick={() => void position.reconcile()}>
+                核对服务器状态
+              </button>
+            </div>
+          )}
+          {position.view.reconcileNotice && (
+            <p className="notice" role="status">
+              {position.view.reconcileNotice}
+            </p>
+          )}
           <LessonBlocks
             blocks={lesson.blocks}
             citations={lesson.citations}
-            readBlockIds={new Set(readBlockIds)}
+            readBlockIds={new Set(position.view.readBlockIds)}
             canMarkRead
-            onMarkRead={markRead}
+            onMarkRead={position.markRead}
             onAskTutor={(blockId, answer) => {
               const block = lesson.blocks.find((b) => b.id === blockId);
               setTutorPrompt({
@@ -306,13 +429,7 @@ export default function SectionPage() {
             }}
             tutorBusyId={null}
           />
-          <LessonTutor
-            pendingPrompt={tutorPrompt}
-            courseId={courseId}
-            sectionId={sectionId}
-            contentRevision={lessonRead.content_revision}
-            onConsumed={() => setTutorPrompt(null)}
-          />
+          <LessonTutor pendingPrompt={tutorPrompt} onConsumed={() => setTutorPrompt(null)} />
           <div className="lesson-nav">
             {prev ? (
               <Link
@@ -338,36 +455,51 @@ export default function SectionPage() {
         </div>
         <aside className="lesson-side">
           <Panel title="练习与资源（本节关联）">
+            {downloadError && <ErrorBox error={downloadError} />}
             <ul className="lesson-resources">
-              {practiceResources.map((r) => (
-                <li key={r.id}>
-                  {r.available ? (
-                    <Link className="resource-link" to={practicesHref(r.id)}>
-                      {r.title} →
-                    </Link>
-                  ) : (
-                    <span>{r.title} · 资源已不可用</span>
-                  )}
-                  {r.is_demo && <Badge>演示</Badge>}
-                </li>
-              ))}
+              {practiceResources.map((r) => {
+                const facts = practiceFacts.get(r.id);
+                const admissionBlocked = !!facts && !facts.admission.ready;
+                return (
+                  <li key={r.id}>
+                    {r.available && !admissionBlocked ? (
+                      <Link className="resource-link" to={practicesHref(r.id)}>
+                        {r.title} →
+                      </Link>
+                    ) : r.available && admissionBlocked ? (
+                      <button type="button" className="secondary" disabled title={facts!.admission.message}>
+                        {r.title}（暂不可进入）
+                      </button>
+                    ) : (
+                      <span>{r.title} · 资源已不可用</span>
+                    )}
+                    {r.is_demo && <Badge>演示</Badge>}
+                    {/* 已阅、掌握度与评测通过是不同事实，分别呈现（契约 §4.1） */}
+                    {facts?.has_accepted && <Badge tone="mint">已通过（历史正式评测）</Badge>}
+                    {!facts?.has_accepted && facts?.latest && (
+                      <Badge tone="amber">
+                        {`最近评测：${statusLabel[facts.latest.status] ?? facts.latest.status}`}
+                      </Badge>
+                    )}
+                    {!facts && <Badge>暂无评测记录</Badge>}
+                    {admissionBlocked && (
+                      <p className="fine">{facts!.admission.message}</p>
+                    )}
+                  </li>
+                );
+              })}
               {otherResources.map((r) => {
                 const content = cardContent(structure, r);
                 return (
                   <li key={`${r.kind}:${r.id}`}>
-                    {r.kind === "document" && r.available && r.href ? (
+                    {r.kind === "document" && r.available ? (
                       <button
                         type="button"
                         className="text-link"
-                        onClick={async () => {
-                          try {
-                            downloadBlob(await apiBlob(r.href!, "资料下载失败"), r.title);
-                          } catch {
-                            /* 下载失败保持按钮可用；错误由下一次操作重试暴露 */
-                          }
-                        }}
+                        disabled={downloadingId === r.id}
+                        onClick={() => void download(r)}
                       >
-                        {r.title} · 下载原资料
+                        {r.title} · {downloadingId === r.id ? "下载中…" : "下载原资料"}
                       </button>
                     ) : r.kind === "card" && r.available ? (
                       <details>
@@ -385,9 +517,7 @@ export default function SectionPage() {
                   </li>
                 );
               })}
-              {lesson.resources.length === 0 && (
-                <li>本节尚未关联可用资源。</li>
-              )}
+              {lesson.resources.length === 0 && <li>本节尚未关联可用资源。</li>}
             </ul>
             {lesson.resource_gaps.map((gap) => (
               <p key={gap.kind} className="fine">
@@ -400,13 +530,28 @@ export default function SectionPage() {
               nodes={structure.nodes}
               relations={
                 lesson.relations.length
-                  ? lesson.relations
-                  : structure.relations
-                      .filter((r) => r.kind === "PREREQUISITE_OF")
-                      .map((r) => ({ source: r.source, target: r.target, kind: r.kind, reason: r.reason }))
+                  ? [
+                      ...lesson.relations,
+                      ...structure.relations
+                        .filter(
+                          (r) =>
+                            r.kind === "PREREQUISITE_OF" &&
+                            !lesson.relations.some(
+                              (lr) => lr.source === r.source && lr.target === r.target && lr.kind === r.kind,
+                            ),
+                        )
+                        .map((r) => ({ source: r.source, target: r.target, kind: r.kind, reason: r.reason })),
+                    ]
+                  : structure.relations.map((r) => ({
+                      source: r.source,
+                      target: r.target,
+                      kind: r.kind,
+                      reason: r.reason,
+                    }))
               }
               centerIds={lesson.knowledge_ids}
               states={statesById}
+              passEvidence={passEvidence}
               parentLabel={parentName}
             />
           </Panel>
