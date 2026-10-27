@@ -28,6 +28,12 @@ import {
   PageTitle,
   Panel,
 } from "../components";
+import {
+  buildCourseSourceQuery,
+  courseSourceSectionHref,
+  parseCourseSourceParams,
+} from "../studentLearningTypes";
+import { getStudentLesson } from "../studentLearning";
 import type {
   JudgeRuntime,
   Knowledge,
@@ -103,6 +109,50 @@ export default function Practice() {
     enabled: !!id,
   });
   const submissionId = params.get("submission");
+  // I4 §5：课程来源参数要么同时完整合法，要么视为无来源；并需核验题目与
+  // 当前小节真实关联（复用 I3 学生读取），不能只信 URL 格式。
+  const courseSource = parseCourseSourceParams(params);
+  const sourceVerify = useQuery({
+    queryKey: [
+      "oj-source-verify",
+      me?.id,
+      courseSource?.from_course,
+      courseSource?.from_section,
+      courseSource?.from_edition,
+      id,
+    ],
+    queryFn: ({ signal }) =>
+      getStudentLesson(
+        courseSource!.from_course,
+        courseSource!.from_section,
+        courseSource!.from_edition,
+        { signal },
+      ),
+    enabled: !!courseSource && !!id,
+    retry: false,
+    staleTime: 60000,
+  });
+  const sourceAssociated =
+    !!courseSource &&
+    !!sourceVerify.data?.lesson &&
+    sourceVerify.data.lesson.resources.some(
+      (r) => r.kind === "problem" && r.id === id && r.available,
+    );
+  // 进入非原小节关联题时清理来源参数，保留课程目录入口（契约 §5.1）。
+  useEffect(() => {
+    if (!courseSource || !sourceVerify.isSuccess || sourceAssociated) return;
+    const next = new URLSearchParams(params);
+    for (const key of [
+      "from_course",
+      "from_section",
+      "from_edition",
+      "from_content_revision",
+      "from_block",
+    ])
+      next.delete(key);
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceAssociated, sourceVerify.isSuccess]);
   const runtime = useQuery({
     queryKey: ["judge-runtime"],
     queryFn: () => api<JudgeRuntime>("/judge/runtime"),
@@ -133,7 +183,13 @@ export default function Practice() {
     onSuccess: (s, request) => {
       if (activeProblem.current !== request.problem_id) return;
       client.setQueryData(["submission", s.id], s);
-      setParams({ submission: s.id });
+      // 仅在题目确属来源小节时保留经过验证的来源参数（I4 §5）。
+      const next = new URLSearchParams();
+      if (courseSource && sourceAssociated)
+        for (const [key, value] of new URLSearchParams(buildCourseSourceQuery(courseSource)))
+          next.set(key, value);
+      next.set("submission", s.id);
+      setParams(next);
       setActiveTab("result");
       client.invalidateQueries({ queryKey: ["submissions"] });
     },
@@ -212,6 +268,18 @@ export default function Practice() {
         description="独立思考、运行测试、依据证据改进。"
         action={
           <div className="flex-row">
+            {courseSource && sourceAssociated && (
+              <Link
+                className="secondary"
+                to={courseSourceSectionHref(courseSource)}
+                aria-label="返回来源小节"
+              >
+                返回来源小节
+              </Link>
+            )}
+            {courseSource && sourceVerify.isError && (
+              <span className="fine muted">课程来源无法核验，已按普通题目处理。</span>
+            )}
             <button
               className="secondary"
               aria-expanded={tutorOpen}
@@ -220,6 +288,9 @@ export default function Practice() {
             >
               <Bot size={17} />
               AI 学伴
+            </button>
+            <button className="secondary" onClick={() => navigate("/courses")}>
+              课程目录
             </button>
             <button className="secondary" onClick={() => navigate("/practice")}>
               返回题目库

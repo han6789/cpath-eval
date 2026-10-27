@@ -1,0 +1,295 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "../../api";
+import { getLearningSummary, putLearningPosition } from "../../studentLearning";
+import type {
+  CourseLearningSummary,
+  LearningPositionWrite,
+} from "../../studentLearningTypes";
+
+export type SyncStatus =
+  | "idle"
+  | "no-summary"
+  | "saving"
+  | "synced"
+  | "unsynced"
+  | "conflict"
+  | "unknown";
+
+export type ConflictInfo = { local: string[]; server: string[] };
+
+// I4 §6.2/§6.3：学习摘要与位置写入的统一状态。
+// - 写入只消费服务器返回（progress_revision/last_write_id/position/section），
+//   摘要未成功读取（revision=null）时不发起猜测写入。
+// - 写请求串行且取最新；迟到响应按 epoch 丢弃；未知结果先 GET 核对，
+//   409 先读取并由用户选择，不自动套新 revision 重发。
+export function usePositionSync({
+  courseId,
+  editionId,
+  sectionId,
+  contentRevision,
+  enabled,
+}: {
+  courseId: string;
+  editionId: string | null;
+  sectionId: string;
+  contentRevision: number | null;
+  enabled: boolean;
+}) {
+  const client = useQueryClient();
+  const summaryQuery = useQuery({
+    queryKey: ["course-learning", courseId, editionId],
+    queryFn: ({ signal }) => getLearningSummary(courseId, editionId, { signal }),
+    enabled,
+    retry: false,
+    staleTime: 30000,
+    refetchOnWindowFocus: true,
+  });
+  const summary = summaryQuery.data ?? null;
+
+  const [serverRev, setServerRev] = useState<number | null>(null);
+  const [lastWriteId, setLastWriteId] = useState<string | null>(null);
+  const [readSet, setReadSet] = useState<string[]>([]);
+  const [serverPosition, setServerPosition] = useState<CourseLearningSummary["position"]>(null);
+  const [status, setStatus] = useState<SyncStatus>("idle");
+  const [conflict, setConflict] = useState<ConflictInfo | null>(null);
+  const [reconcileNotice, setReconcileNotice] = useState<string | null>(null);
+
+  // 迟到响应隔离：切节/换版后旧写入结果一律丢弃。
+  const epoch = useRef(0);
+  const inflight = useRef(false);
+  const queued = useRef<LearningPositionWrite | null>(null);
+  const writeSeq = useRef(0);
+  const revAtWrite = useRef<number | null>(null);
+  const localConfirmed = useRef<string[]>([]);
+  const cursorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCursorWrite = useRef(0);
+
+  // 切节 / 摘要可用性变化：以服务器状态为准恢复；核对提示只在显式切换时清空。
+  useEffect(() => {
+    epoch.current += 1;
+    queued.current = null;
+    setReconcileNotice(null);
+    setConflict(null);
+    setStatus("idle");
+  }, [sectionId, enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    if (summary) {
+      setServerRev(summary.progress_revision);
+      setLastWriteId(summary.last_write_id);
+      setServerPosition(summary.position);
+      const sec = summary.sections.find((s) => s.section_id === sectionId);
+      setReadSet(sec?.read_block_ids ?? []);
+      setStatus(sec?.read_block_ids.length ? "synced" : "idle");
+    } else {
+      setServerRev(null);
+      setLastWriteId(null);
+      setServerPosition(null);
+      setReadSet([]);
+      setStatus("no-summary");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary, enabled]);
+
+  const buildPayload = useCallback(
+    (blockId: string, offsetRatio: number, reads: string[]): LearningPositionWrite | null => {
+      if (serverRev === null || editionId === null || contentRevision === null) return null;
+      writeSeq.current += 1;
+      return {
+        version: "course-position-write.v1",
+        edition_id: editionId,
+        revision: serverRev,
+        write_id: `w-${Date.now().toString(36)}-${writeSeq.current}`.slice(0, 80),
+        section_id: sectionId,
+        content_revision: contentRevision,
+        block_id: blockId,
+        offset_ratio: Math.min(1, Math.max(0, offsetRatio)),
+        read_block_ids: Array.from(new Set(reads)).slice(0, 18),
+      };
+    },
+    [contentRevision, editionId, sectionId, serverRev],
+  );
+
+  const write = useCallback(
+    (payload: LearningPositionWrite) => {
+      if (inflight.current) {
+        queued.current = payload;
+        return;
+      }
+      inflight.current = true;
+      setStatus("saving");
+      setReconcileNotice(null);
+      const myEpoch = epoch.current;
+      revAtWrite.current = payload.revision;
+      localConfirmed.current = payload.read_block_ids;
+      let ok = false;
+      putLearningPosition(courseId, payload)
+        .then((result) => {
+          ok = true;
+          if (myEpoch !== epoch.current) return;
+          setServerRev(result.progress_revision);
+          setLastWriteId(result.last_write_id);
+          setServerPosition(result.position);
+          setReadSet(result.section.read_block_ids);
+          setStatus("synced");
+          setConflict(null);
+        })
+        .catch((e: unknown) => {
+          if (myEpoch !== epoch.current) return;
+          if (e instanceof ApiError && e.outcomeUnknown) {
+            setStatus("unknown");
+          } else if (e instanceof ApiError && e.status === 409) {
+            setConflict({ local: payload.read_block_ids, server: [] });
+            setStatus("conflict");
+          } else {
+            setStatus("unsynced");
+          }
+        })
+        .finally(() => {
+          inflight.current = false;
+          const next = queued.current;
+          queued.current = null;
+          // 仅成功后串行衔接最新排队写；失败/冲突时丢弃排队写，由用户决定下一步。
+          if (next && ok && myEpoch === epoch.current) write(next);
+        });
+    },
+    [courseId],
+  );
+
+  const markRead = useCallback(
+    (blockId: string) => {
+      if (serverRev === null) {
+        setStatus("no-summary");
+        return;
+      }
+      const merged = readSet.includes(blockId) ? readSet : [...readSet, blockId].slice(-18);
+      setReadSet(merged);
+      const payload = buildPayload(blockId, 0, merged);
+      if (payload) write(payload);
+    },
+    [buildPayload, readSet, serverRev, write],
+  );
+
+  // 游标：防抖 1s、最多每 5s 一次；同一次停留取最新位置。
+  const saveCursor = useCallback(
+    (blockId: string, offsetRatio: number) => {
+      if (serverRev === null) return;
+      if (cursorTimer.current) clearTimeout(cursorTimer.current);
+      cursorTimer.current = setTimeout(() => {
+        cursorTimer.current = null;
+        if (Date.now() - lastCursorWrite.current < 5000) return;
+        lastCursorWrite.current = Date.now();
+        const payload = buildPayload(blockId, offsetRatio, readSet);
+        if (payload) write(payload);
+      }, 1000);
+    },
+    [buildPayload, readSet, serverRev, write],
+  );
+
+  // 未知结果：先 GET 核对，不自动重发。
+  const reconcile = useCallback(async (): Promise<"adopted" | "not-applied" | "changed" | "failed"> => {
+    try {
+      const { data } = await summaryQuery.refetch();
+      if (!data) return "failed";
+      setServerRev(data.progress_revision);
+      setLastWriteId(data.last_write_id);
+      setServerPosition(data.position);
+      const sec = data.sections.find((s) => s.section_id === sectionId);
+      const serverReads = sec?.read_block_ids ?? [];
+      const local = localConfirmed.current;
+      const adopted = local.every((id) => serverReads.includes(id));
+      if (adopted) {
+        setReadSet(serverReads);
+        setStatus("synced");
+        setConflict(null);
+        setReconcileNotice("服务器已保存本次修改，可继续操作。");
+        return "adopted";
+      }
+      if (data.progress_revision === revAtWrite.current) {
+        setStatus("unsynced");
+        setReconcileNotice("服务器未应用本次修改，可以重试保存。");
+        return "not-applied";
+      }
+      setConflict({ local, server: serverReads });
+      setStatus("conflict");
+      setReconcileNotice(null);
+      return "changed";
+    } catch {
+      return "failed";
+    }
+  }, [sectionId, summaryQuery]);
+
+  // 冲突/未知后：采用服务器进度（放弃本地未同步勾选）。
+  const adoptServer = useCallback(async () => {
+    const { data } = await summaryQuery.refetch();
+    if (!data) return;
+    setServerRev(data.progress_revision);
+    setLastWriteId(data.last_write_id);
+    setServerPosition(data.position);
+    const sec = data.sections.find((s) => s.section_id === sectionId);
+    setReadSet(sec?.read_block_ids ?? []);
+    setStatus("synced");
+    setConflict(null);
+    setReconcileNotice("已采用服务器进度。");
+    client.invalidateQueries({ queryKey: ["course-learning"] });
+  }, [client, sectionId, summaryQuery]);
+
+  // 冲突后：先读取服务器 revision，再串行保存本地勾选（用户显式选择）。
+  const saveMine = useCallback(async () => {
+    const { data } = await summaryQuery.refetch();
+    if (!data) return;
+    setServerRev(data.progress_revision);
+    setLastWriteId(data.last_write_id);
+    const payload = buildPayload(
+      serverPosition?.section_id === sectionId && serverPosition?.block_id
+        ? serverPosition.block_id
+        : sectionId,
+      serverPosition?.section_id === sectionId ? serverPosition.offset_ratio : 0,
+      localConfirmed.current,
+    );
+    setConflict(null);
+    if (payload) write(payload);
+  }, [buildPayload, sectionId, serverPosition, summaryQuery, write]);
+
+  // 未知结果后经核对仍未保存：用核对后的 revision 重试（用户显式触发）。
+  const retrySave = useCallback(() => {
+    const payload = buildPayload(
+      serverPosition?.section_id === sectionId && serverPosition?.block_id
+        ? serverPosition.block_id
+        : sectionId,
+      0,
+      localConfirmed.current,
+    );
+    if (payload) write(payload);
+  }, [buildPayload, sectionId, serverPosition, write]);
+
+  useEffect(
+    () => () => {
+      if (cursorTimer.current) clearTimeout(cursorTimer.current);
+    },
+    [],
+  );
+
+  return {
+    summary,
+    summaryError: summaryQuery.error,
+    refetchSummary: summaryQuery.refetch,
+    view: {
+      progressRevision: serverRev,
+      lastWriteId,
+      readBlockIds: readSet,
+      serverPosition,
+      status,
+      conflict,
+      reconcileNotice,
+    },
+    markRead,
+    saveCursor,
+    reconcile,
+    adoptServer,
+    saveMine,
+    retrySave,
+  };
+}
