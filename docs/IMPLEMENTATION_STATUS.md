@@ -1,5 +1,15 @@
 # 实施进度
 
+## V1 第二阶段 I4 小节学伴后端（2026-10-27）
+
+- 基线为 `feature/v1-backend / 6fd5d85`；本轮实现与测试提交为 **cf8bed0**。未修改前端、模型表、迁移、Judge0、评分、掌握度、路径或构建产物，未迁移/连接开发数据库。
+- `POST /api/v1/chat` 新增可选严格 `lesson_context{course_id,edition_id,section_id,content_revision,block_id}`；小节模式拒绝 problem/guided/代码/测评/自测/guided活动字段。服务端经I3学生正文读取校验权限、当前发布版、节、content_revision、块和完整资料依赖，仅把选中公开块、其安全引用、本节知识点及本课先修范围送入 TutorContext；不整节复制正文。
+- TutorContext 新增服务器定位的 lesson_context（含选中块/引用，仅在模型输入中附加），用户与助手 ChatMessage.evidence 只记录五字段定位；未新增 ChatSession 列。会话通过消息证据绑定 user/course/edition/section/content_revision，同节可换块；普通会话不能转成小节会话，小节会话漏传/错传定位409。
+- RAG `retrieve/sources_current` 增加内部可选 `document_scope`，默认None保持旧行为；小节模式与当前发布版 student可见 document 绑定取交集，教师/管理员学生视角同样受限。模型调用后重新校验发布版、正文修订、I3依赖、课程权限与RAG来源；过期结果不保存，会话历史读取也不返回已失效正文/引文/衍生回答。
+- 小节投影按 `json.dumps(ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)` 规范化，超过16000字符返回422且不截断。旧 Chat/OJ/guided 的上下文序列化、revision 与 guided 幂等指纹未因新增默认字段改变；新增回归直接检查旧 ChatInput/TutorContext 序列化键和旧 revision 算法。
+- **PASS（自动化，隔离 test_mock）**：后端全量 **393 passed / 1 warning**；新增8项 lesson tutor 测试；Ruff、`git diff --check` 通过。测试使用注入的模型响应和 embedding，不调用真实 DeepSeek/Embedding/Judge0；未运行前端测试/build或真实浏览器验收。
+- 未完成：前端 lesson_context/小节学伴面板与共享类型；真实 DeepSeek/Embedding/RAG 问答及教程真值验收；真实断网/超时/并发压力；开发库部署迁移（本轮无新迁移，当前代码仍需既有0009/0010）。不宣称完整I4真实教学验收完成。
+
 ## V1 第二阶段 I4 学生课程学习中心后端（2026-10-27）
 
 - 基线为 `feature/v1-backend / b93a4da`；本轮后端实现与测试提交为 **d337414**。未修改前端、I4冻结契约、OJ评分/掌握度/动态路径/RAG/模型算法，未创建新分支或worktree。
