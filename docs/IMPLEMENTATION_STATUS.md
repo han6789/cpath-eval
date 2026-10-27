@@ -1,5 +1,15 @@
 # 实施进度
 
+## V1 第二阶段 I4 学生课程学习中心后端（2026-10-27）
+
+- 基线为 `feature/v1-backend / b93a4da`；本轮后端实现与测试提交为 **d337414**。未修改前端、I4冻结契约、OJ评分/掌握度/动态路径/RAG/模型算法，未创建新分支或worktree。
+- 新增 `GET /api/v1/courses/{course_id}/learning`：复用当前发布指针、I3安全读取、真实SQL知识/资源、提交与掌握度证据，返回课程状态、小节可用性/block ID/已阅块、totals、position、resume、knowledge和practices。未配正文的节标 `not_authored`；依赖资料撤回标 `unavailable`且不返回正文；legacy课程返回空结构且不创建进度。
+- 新增 `PUT /api/v1/courses/{course_id}/learning-position`：只写本人当前发布版的阅读位置和累计已阅块；服务端 CAS、唯一键首写保护、write_id 幂等/异参数409、块归属/正文版本校验、已阅集合并集不倒退。响应 `course-position.v1` 携带 position、section reading_state 和进度 revision；所有响应 no-store。
+- 新增 `CourseLearningProgress` 与 Alembic **0010**（仅一张新表，含 `(user_id, course_id, edition_id)` 唯一键、revision、position/sections JSON、last_write请求摘要）；不修改既有题、提交、掌握度、路径或I3 payload。**开发库仍为0008，未执行迁移**；当前代码需要0010，部署前须另行备份授权。迁移测试在临时SQLite连续执行 `0008→head`，原有表行数保持不变、schema就绪。
+- 已验证：课程/小节权限与跨课程404、未发布/legacy空态、过期 `/learning?expected_edition_id=` 409、I3未配正文与资料撤回、恢复后已阅标记、真实accepted提交产生的知识点观测/`has_accepted`/准入状态、另一学生隔离、刷新/重新登录恢复位置、CAS与并发旧revision 409、同write_id幂等/异参数409、并集不清空、无效节/块422、legacy写409、version变更resume状态（current/unavailable/edition_changed/section_removed/block_changed）。
+- **PASS（自动化，隔离 test_mock）**：后端全量 **385 passed / 1 warning**；新增6项I4 HTTP/服务回归和1项0008→0010迁移回归；Ruff、`git diff --check` 通过。学习证据提交使用既有 `TestJudge` 的 `test_mock` 适配器，只验证真实SQL证据聚合与UI DTO，不代表真实Judge0/课堂验收。未运行前端测试/build（本轮无前端改动）。
+- 未完成：I4 Chat `lesson_context` 与小节会话回读保护尚未实现，本轮只复用现有学伴/题目访问；真实浏览器/真实外部服务验收未运行；开发库0010迁移授权与部署未完成；完整学生课程页面和前端 `studentLearningTypes` 未在本轮实现。
+
 ## V1 第二阶段教师OJ题目管理集成（2026-10-26）
 
 - 从干净的 `master / cdca538` 开始，fetch核对后端 `9fe8e27`、前端 `1c1509e` 和共同基线后，依次以 `--no-ff` 合并为 **dab46bf、5bd6a02**，无冲突；全部特性分支和worktree保留。下方后端独立交付记录仍保留为历史。
