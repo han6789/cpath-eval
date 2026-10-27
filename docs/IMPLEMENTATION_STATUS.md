@@ -1,5 +1,25 @@
 # 实施进度
 
+## V1 第二阶段 I4 小节学伴后端（2026-10-27）
+
+- 基线为 `feature/v1-backend / 6fd5d85`；本轮实现与测试提交为 **cf8bed0**。未修改前端、模型表、迁移、Judge0、评分、掌握度、路径或构建产物，未迁移/连接开发数据库。
+- `POST /api/v1/chat` 新增可选严格 `lesson_context{course_id,edition_id,section_id,content_revision,block_id}`；小节模式拒绝 problem/guided/代码/测评/自测/guided活动字段。服务端经I3学生正文读取校验权限、当前发布版、节、content_revision、块和完整资料依赖，仅把选中公开块、其安全引用、本节知识点及本课先修范围送入 TutorContext；不整节复制正文。
+- TutorContext 新增服务器定位的 lesson_context（含选中块/引用，仅在模型输入中附加），用户与助手 ChatMessage.evidence 只记录五字段定位；未新增 ChatSession 列。会话通过消息证据绑定 user/course/edition/section/content_revision，同节可换块；普通会话不能转成小节会话，小节会话漏传/错传定位409。
+- RAG `retrieve/sources_current` 增加内部可选 `document_scope`，默认None保持旧行为；小节模式与当前发布版 student可见 document 绑定取交集，教师/管理员学生视角同样受限。模型调用后重新校验发布版、正文修订、I3依赖、课程权限与RAG来源；过期结果不保存，会话历史读取也不返回已失效正文/引文/衍生回答。
+- 小节投影按 `json.dumps(ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)` 规范化，超过16000字符返回422且不截断。旧 Chat/OJ/guided 的上下文序列化、revision 与 guided 幂等指纹未因新增默认字段改变；新增回归直接检查旧 ChatInput/TutorContext 序列化键和旧 revision 算法。
+- **PASS（自动化，隔离 test_mock）**：后端全量 **393 passed / 1 warning**；新增8项 lesson tutor 测试；Ruff、`git diff --check` 通过。测试使用注入的模型响应和 embedding，不调用真实 DeepSeek/Embedding/Judge0；未运行前端测试/build或真实浏览器验收。
+- 未完成：前端 lesson_context/小节学伴面板与共享类型；真实 DeepSeek/Embedding/RAG 问答及教程真值验收；真实断网/超时/并发压力；开发库部署迁移（本轮无新迁移，当前代码仍需既有0009/0010）。不宣称完整I4真实教学验收完成。
+
+## V1 第二阶段 I4 学生课程学习中心后端（2026-10-27）
+
+- 基线为 `feature/v1-backend / b93a4da`；本轮后端实现与测试提交为 **d337414**。未修改前端、I4冻结契约、OJ评分/掌握度/动态路径/RAG/模型算法，未创建新分支或worktree。
+- 新增 `GET /api/v1/courses/{course_id}/learning`：复用当前发布指针、I3安全读取、真实SQL知识/资源、提交与掌握度证据，返回课程状态、小节可用性/block ID/已阅块、totals、position、resume、knowledge和practices。未配正文的节标 `not_authored`；依赖资料撤回标 `unavailable`且不返回正文；legacy课程返回空结构且不创建进度。
+- 新增 `PUT /api/v1/courses/{course_id}/learning-position`：只写本人当前发布版的阅读位置和累计已阅块；服务端 CAS、唯一键首写保护、write_id 幂等/异参数409、块归属/正文版本校验、已阅集合并集不倒退。响应 `course-position.v1` 携带 position、section reading_state 和进度 revision；所有响应 no-store。
+- 新增 `CourseLearningProgress` 与 Alembic **0010**（仅一张新表，含 `(user_id, course_id, edition_id)` 唯一键、revision、position/sections JSON、last_write请求摘要）；不修改既有题、提交、掌握度、路径或I3 payload。**开发库仍为0008，未执行迁移**；当前代码需要0010，部署前须另行备份授权。迁移测试在临时SQLite连续执行 `0008→head`，原有表行数保持不变、schema就绪。
+- 已验证：课程/小节权限与跨课程404、未发布/legacy空态、过期 `/learning?expected_edition_id=` 409、I3未配正文与资料撤回、恢复后已阅标记、真实accepted提交产生的知识点观测/`has_accepted`/准入状态、另一学生隔离、刷新/重新登录恢复位置、CAS与并发旧revision 409、同write_id幂等/异参数409、并集不清空、无效节/块422、legacy写409、version变更resume状态（current/unavailable/edition_changed/section_removed/block_changed）。
+- **PASS（自动化，隔离 test_mock）**：后端全量 **385 passed / 1 warning**；新增6项I4 HTTP/服务回归和1项0008→0010迁移回归；Ruff、`git diff --check` 通过。学习证据提交使用既有 `TestJudge` 的 `test_mock` 适配器，只验证真实SQL证据聚合与UI DTO，不代表真实Judge0/课堂验收。未运行前端测试/build（本轮无前端改动）。
+- 未完成：I4 Chat `lesson_context` 与小节会话回读保护尚未实现，本轮只复用现有学伴/题目访问；真实浏览器/真实外部服务验收未运行；开发库0010迁移授权与部署未完成；完整学生课程页面和前端 `studentLearningTypes` 未在本轮实现。
+
 ## V1 第二阶段教师OJ题目管理集成（2026-10-26）
 
 - 从干净的 `master / cdca538` 开始，fetch核对后端 `9fe8e27`、前端 `1c1509e` 和共同基线后，依次以 `--no-ff` 合并为 **dab46bf、5bd6a02**，无冲突；全部特性分支和worktree保留。下方后端独立交付记录仍保留为历史。

@@ -1,6 +1,8 @@
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
+from app.course_contract import StableId
+
 
 class LoginInput(BaseModel):
     username: str = Field(min_length=1, max_length=100)
@@ -35,11 +37,21 @@ class SelectionInput(BaseModel):
     end: int = Field(ge=0, le=60000)
 
 
+class LessonContextInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    course_id: StableId
+    edition_id: StableId
+    section_id: StableId
+    content_revision: int = Field(ge=1)
+    block_id: StableId
+
+
 class ChatInput(BaseModel):
     _claimed_step_id: str | None = PrivateAttr(default=None)
     context_version: Literal["tutor-context.v1"] = "tutor-context.v1"
     session_id: str | None = None
     problem_id: str | None = None
+    lesson_context: LessonContextInput | None = Field(default=None, exclude=True)
     current_code: str | None = Field(default=None, max_length=30000)
     expected_path_id: str | None = None
     expected_submission_id: str | None = None
@@ -70,6 +82,24 @@ class ChatInput(BaseModel):
                 raise ValueError("继续教学活动需要活动ID")
         elif self.activity_id or self.request_id or self.activity_revision is not None:
             raise ValueError("活动字段仅用于引导式教学")
+        if self.lesson_context is not None:
+            if self.guided:
+                raise ValueError("小节问答不能启用引导式教学")
+            if self.problem_id is not None:
+                raise ValueError("小节问答不能关联题目")
+            if self.current_code is not None or self.selection is not None:
+                raise ValueError("小节问答不能提交代码或代码选区")
+            if self.focus != "draft" or self.analysis_submission_id is not None or self.self_test_receipt is not None:
+                raise ValueError("小节问答不支持正式评测分析或自测凭据")
+            if self.expected_submission_id is not None:
+                raise ValueError("小节问答不支持正式评测版本")
+            if (
+                self.activity_id is not None
+                or self.activity_revision is not None
+                or self.request_id is not None
+                or self.teaching_action != "start"
+            ):
+                raise ValueError("小节问答不支持引导式活动参数")
         return self
 
 

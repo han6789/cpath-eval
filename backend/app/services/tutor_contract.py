@@ -6,7 +6,7 @@ import re
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 from sqlalchemy import select
 
 from app.models import (
@@ -22,7 +22,7 @@ from app.models import (
     TestResult,
 )
 from .learning import states
-from .materials import Retrieval
+from .materials import Retrieval, sources_current
 from .run_receipts import verify
 
 
@@ -134,6 +134,68 @@ class SelfTestContext(Contract):
     summary_truncated: bool
 
 
+class LessonBinding(Contract):
+    course_id: str
+    edition_id: str
+    section_id: str
+    content_revision: int
+    block_id: str
+
+
+class LessonCitation(Contract):
+    id: str
+    document_name: str
+    locator: str
+    quote: str
+
+
+class LessonBlock(Contract):
+    id: str
+    type: str
+    content: dict
+    citation_ids: list[str]
+
+
+class LessonContext(Contract):
+    course_id: str
+    edition_id: str
+    section_id: str
+    content_revision: int
+    block_id: str
+    section_title: str
+    block: LessonBlock
+    knowledge_ids: list[str]
+    citations: list[LessonCitation]
+
+    def binding(self):
+        return LessonBinding(
+            course_id=self.course_id,
+            edition_id=self.edition_id,
+            section_id=self.section_id,
+            content_revision=self.content_revision,
+            block_id=self.block_id,
+        ).model_dump()
+
+    def canonical(self):
+        return json.dumps(
+            self.model_dump(),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+
+    def retrieval_text(self):
+        return json.dumps(self.block.content, ensure_ascii=False)[:2000]
+
+
+def ensure_lesson_context_size(context: LessonContext):
+    canonical = context.canonical()
+    if len(canonical) > 16000:
+        raise HTTPException(422, "小节上下文超过16000字符，请选择更小的内容块")
+    return canonical
+
+
 class TutorContext(Contract):
     version: Literal["tutor-context.v1"] = "tutor-context.v1"
     user_id: str
@@ -153,10 +215,16 @@ class TutorContext(Contract):
     selection: SelectedCode | None = None
     self_test: SelfTestContext | None = None
     guidance: dict | None = None
+    lesson_context: LessonContext | None = Field(default=None, exclude=True)
+    _lesson_document_scope: list[str] = PrivateAttr(default_factory=list)
 
     def revision(self):
         # Dialogue is not a learner-state revision; never cache state across turns.
         data = self.model_dump(exclude={"history", "guidance"})
+        # Keep old tutor-context revisions byte-for-byte stable. Only lesson
+        # sessions add a canonical projection to the revision input.
+        if self.lesson_context is not None:
+            data["lesson_context"] = self.lesson_context.canonical()
         return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -232,10 +300,230 @@ class TutorOutput(Contract):
         return self
 
 
+def stored_lesson_context(db, session_id):
+    if not session_id:
+        return None
+    for message in db.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.session_id == session_id)
+        .order_by(ChatMessage.created_at, ChatMessage.id)
+    ):
+        raw = (message.evidence or {}).get("lesson_context")
+        if raw:
+            try:
+                return LessonBinding.model_validate(raw)
+            except ValidationError:
+                raise HTTPException(409, "会话小节定位不可读，请新建小节会话") from None
+    return None
+
+
+def lesson_context_map(db, session_ids):
+    ids = [session_id for session_id in session_ids if session_id]
+    result = {}
+    if not ids:
+        return result
+    for message in db.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.session_id.in_(ids))
+        .order_by(ChatMessage.created_at, ChatMessage.id)
+    ):
+        if message.session_id in result:
+            continue
+        raw = (message.evidence or {}).get("lesson_context")
+        if not raw:
+            continue
+        try:
+            result[message.session_id] = LessonBinding.model_validate(raw).model_dump()
+        except ValidationError:
+            continue
+    return result
+
+
+def _lesson_citation_ids(block):
+    found = set()
+
+    def walk(value):
+        if isinstance(value, dict):
+            citation_ids = value.get("citation_ids")
+            if isinstance(citation_ids, list):
+                found.update(item for item in citation_ids if isinstance(item, str))
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(block)
+    return found
+
+
+def build_lesson_context(db, user, session, payload, binding) -> TutorContext:
+    """Read the current I3 student projection and bind one public block."""
+    request = payload.lesson_context
+    if request is None:
+        raise HTTPException(409, "小节会话必须提供相同的小节定位")
+    if binding is not None:
+        for field in ("course_id", "edition_id", "section_id", "content_revision"):
+            if getattr(request, field) != getattr(binding, field):
+                raise HTTPException(409, "小节会话定位已变化，请新建小节会话")
+    elif payload.session_id is not None:
+        raise HTTPException(409, "普通会话不能转为小节会话")
+    if payload.guided or payload.problem_id is not None or payload.current_code is not None:
+        raise HTTPException(422, "小节问答只接受无题目的公开正文上下文")
+    if payload.focus != "draft" or payload.analysis_submission_id or payload.self_test_receipt:
+        raise HTTPException(422, "小节问答不支持正式评测或自测分析")
+
+    from . import course_scope, lesson_content, route_catalog
+
+    result = lesson_content.student_read(
+        db, user, request.course_id, request.section_id, request.edition_id
+    )
+    if result.get("availability") != "available" or not result.get("lesson"):
+        raise HTTPException(409, "小节正文或依赖资料当前不可用，请刷新后重试")
+    if result.get("content_revision") != request.content_revision:
+        raise HTTPException(409, "小节正文版本已变化，请刷新后重试")
+    lesson = result["lesson"]
+    block_ids = {item.get("id") for item in lesson["blocks"]}
+    if binding is not None and binding.block_id not in block_ids:
+        raise HTTPException(409, "会话绑定的内容块已不可用，请刷新后重试")
+    block = next((item for item in lesson["blocks"] if item.get("id") == request.block_id), None)
+    if block is None:
+        raise HTTPException(422, "选中的小节内容块不存在")
+
+    head = course_scope.published(db, request.course_id)
+    if not head or head.id != request.edition_id:
+        raise HTTPException(409, "课程发布版本已变化，请刷新后重试")
+    document_scope = {
+        row["target_id"]
+        for row in head.payload["resources"]
+        if row["kind"] == "document" and row["visibility"] == "student"
+    }
+
+    citation_ids = _lesson_citation_ids(block)
+    citations_by_id = {citation["id"]: citation for citation in lesson["citations"]}
+    if not citation_ids <= set(citations_by_id):
+        raise HTTPException(409, "选中内容块的引用已不可用，请刷新后重试")
+    citations = [
+        LessonCitation(
+            id=citation["id"],
+            document_name=citation["document_name"],
+            locator=citation["locator"],
+            quote=citation["quote"],
+        )
+        for citation in citations_by_id.values()
+        if citation["id"] in citation_ids
+    ]
+
+    lesson_ids = list(lesson["knowledge_ids"])
+    allowed = course_scope.knowledge_ids(db, user, [request.course_id])
+    if not set(lesson_ids) <= allowed:
+        raise HTTPException(409, "本节知识点或课程权限已变化")
+    edges = [
+        {"source": edge.source, "target": edge.target}
+        for edge in course_scope.prerequisites(db, user, [request.course_id])
+    ]
+    related = set(lesson_ids) | route_catalog.ancestors(edges, lesson_ids)
+    if len(related) > 40:
+        raise HTTPException(422, "本节相关知识点超过上下文上限，请缩小课程范围")
+    state_map = {row["knowledge_id"]: row for row in states(db, user.id)}
+    if not set(lesson_ids) <= set(state_map):
+        raise HTTPException(409, "本节知识点当前不可用")
+    knowledge = [
+        Knowledge(
+            id=row["knowledge_id"],
+            name=row["name"],
+            mastery=float(row["mastery"]),
+            observations=row["observations"],
+            knowledge_status=row["knowledge_status"],
+            confidence_interval=list(row["confidence_interval"]),
+            confidence_method=row["confidence_method"],
+            reading_completed=row["reading_completed"],
+        )
+        for row in state_map.values()
+        if row["knowledge_id"] in related
+    ]
+    prerequisites = [
+        Prerequisite(source=edge["source"], target=edge["target"])
+        for edge in edges
+        if edge["source"] in related and edge["target"] in related
+    ]
+    if "expected_path_id" in payload.model_fields_set:
+        path = db.scalar(
+            select(LearningPath)
+            .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
+            .order_by(LearningPath.created_at.desc(), LearningPath.id)
+        )
+        if payload.expected_path_id != (path.id if path else None):
+            raise HTTPException(409, "学习路径版本已变化，请刷新后重试")
+    history = list(
+        db.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session.id)
+            .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+            .limit(6)
+        )
+    )[::-1]
+    for message in history:
+        if message.role != "assistant":
+            continue
+        material = (message.evidence or {}).get("course_materials")
+        if not isinstance(material, dict):
+            raise HTTPException(409, "会话资料依赖不可核对，请重新发起小节问答")
+        try:
+            retrieval = Retrieval.model_validate(material)
+        except ValidationError:
+            raise HTTPException(409, "会话资料依赖不可核对，请重新发起小节问答") from None
+        if not sources_current(db, user, retrieval, document_scope=document_scope):
+            raise HTTPException(409, "会话引用的课程资料已变化，请重新发起小节问答")
+    lesson_context = LessonContext(
+        course_id=request.course_id,
+        edition_id=request.edition_id,
+        section_id=request.section_id,
+        content_revision=request.content_revision,
+        block_id=request.block_id,
+        section_title=lesson["title"],
+        block=LessonBlock(
+            id=block["id"],
+            type=block["type"],
+            content=block,
+            citation_ids=sorted(citation_ids),
+        ),
+        knowledge_ids=lesson_ids,
+        citations=citations,
+    )
+    ensure_lesson_context_size(lesson_context)
+    context = TutorContext(
+        user_id=user.id,
+        session_id=session.id,
+        problem=None,
+        code=Code(source="missing", text=None, sha256=None),
+        assessment=None,
+        knowledge=knowledge,
+        path=None,
+        prerequisites=prerequisites,
+        resources=[],
+        hint_level=payload.hint_level,
+        history=[Turn(role=m.role, content=m.content[:1500]) for m in history if m.role in {"user", "assistant"}],
+        limitations=[
+            "小节问答只依据当前已发布正文与公开课程资料，不自动判分、不更新掌握度或认证。",
+            "只发送选中的公开内容块及其引用，不发送整节正文、教师批注或隐藏数据。",
+            "无当前适用评测证据时，不得推断学生薄弱知识。",
+            "全局自主学习路线不是本课认证路线。",
+        ],
+        focus="draft",
+        lesson_context=lesson_context,
+    )
+    context._lesson_document_scope = sorted(document_scope)
+    return context
+
+
 def build_context(db, user, session, payload) -> TutorContext:
     """All IDs originate in authenticated SQL queries; hidden cases never enter context."""
     if session.user_id != user.id:
         raise HTTPException(404, "会话不存在")
+    binding = stored_lesson_context(db, session.id)
+    if payload.lesson_context is not None or binding is not None:
+        return build_lesson_context(db, user, session, payload, binding)
     problem = db.get(Problem, session.problem_id) if session.problem_id else None
     if session.problem_id and not problem:
         raise HTTPException(404, "当前会话题目已不可用")

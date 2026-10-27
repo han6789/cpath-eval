@@ -10,7 +10,6 @@ from app.config import get_settings
 from app.db import get_db
 from app.models import (
     AuthSession,
-    ChatMessage,
     ChatSession,
     Course,
     GraphEdge,
@@ -29,7 +28,7 @@ from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, PathInp
 from app.security import current_user, dummy_verify, hash_password, issue_token, token_hash, verify_password
 from app.services import catalog_search, learning
 from app.services.materials import course_ids
-from app.services.chat import chat
+from app.services.chat import chat, session_history
 from app.services.judging import enqueue, public_diagnostics, submission_public
 from app.services.execution import get_judge, require_runtime, run_code, runtime_status
 from app.services.oj_timing import elapsed_ms, emit
@@ -606,15 +605,26 @@ def knowledge_history(id: str, user: User = Depends(current_user), db: Session =
 
 @router.get("/chat/sessions")
 def sessions(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.services.tutor_contract import lesson_context_map
+
+    rows = list(
+        db.scalars(
+            select(ChatSession)
+            .where(ChatSession.user_id == user.id)
+            .order_by(ChatSession.created_at.desc())
+            .limit(50)
+        )
+    )
+    bindings = lesson_context_map(db, [row.id for row in rows])
     return ok(
         [
-            {"id": s.id, "problem_id": s.problem_id, "created_at": s.created_at}
-            for s in db.scalars(
-                select(ChatSession)
-                .where(ChatSession.user_id == user.id)
-                .order_by(ChatSession.created_at.desc())
-                .limit(50)
-            )
+            {
+                "id": row.id,
+                "problem_id": row.problem_id,
+                "created_at": row.created_at,
+                "lesson_context": bindings.get(row.id),
+            }
+            for row in rows
         ]
     )
 
@@ -624,14 +634,7 @@ def messages(id: str, user: User = Depends(current_user), db: Session = Depends(
     s = require(db, ChatSession, id)
     if s.user_id != user.id:
         raise HTTPException(404, "会话不存在")
-    return ok(
-        [
-            {"role": m.role, "content": m.content, "mode": m.mode, "evidence": m.evidence}
-            for m in db.scalars(
-                select(ChatMessage).where(ChatMessage.session_id == id).order_by(ChatMessage.created_at)
-            )
-        ]
-    )
+    return ok(session_history(db, user, s))
 
 
 @router.post("/chat")
