@@ -221,6 +221,24 @@ class ProblemValidation(Record, Base):
     )
 
 
+class CourseLearningProgress(Record, Base):
+    """Per-learner reading cursor and confirmed read blocks for one published edition."""
+
+    __tablename__ = "course_learning_progress"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    edition_id: Mapped[str] = mapped_column(ForeignKey("course_editions.id"), index=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    position: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    sections: Mapped[dict] = mapped_column(JSON, default=dict)
+    last_write_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    last_write_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    __table_args__ = (
+        UniqueConstraint("user_id", "course_id", "edition_id"),
+        CheckConstraint("revision >= 0"),
+    )
+
+
 class TestCase(Record, Base):
     __tablename__ = "test_cases"
     problem_id: Mapped[str] = mapped_column(ForeignKey("problems.id"), index=True)

@@ -1010,6 +1010,35 @@ def _dependency_available(db, row, data, lesson):
     return True
 
 
+def section_learning_summary(db, row, data, section_id):
+    """Read-only section availability for the course learning summary.
+
+    Uses the same dependency checks as student_read but keeps the response to
+    IDs and availability so directory reads do not fetch every lesson body.
+    """
+    lesson = _lesson(data, section_id) if isinstance(data, CurriculumV2) else None
+    if not lesson or lesson.content_revision == 0 or not lesson.blocks:
+        return {
+            "availability": "not_authored",
+            "content_revision": None,
+            "block_ids": [],
+            "message": "本节尚未提供已发布的正文。",
+        }
+    if not _dependency_available(db, row, data, lesson):
+        return {
+            "availability": "unavailable",
+            "content_revision": lesson.content_revision,
+            "block_ids": [],
+            "message": "本节依赖的课程资料当前不可用，请稍后再试。",
+        }
+    return {
+        "availability": "available",
+        "content_revision": lesson.content_revision,
+        "block_ids": [block.id for block in lesson.blocks],
+        "message": "已发布的小节内容。",
+    }
+
+
 def student_read(db, user, course_id, section_id, expected_edition_id):
     course = curriculum.access(db, user, course_id)
     head = course_scope.published(db, course_id)
