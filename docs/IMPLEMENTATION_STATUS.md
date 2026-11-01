@@ -1,5 +1,13 @@
 # 实施进度
 
+## CPathEval 3.5-B 教师端业务整合（2026-11-01）
+
+- 基于 `feature/3.5a-student-product / 5ec610a` 的 `feature/3.5b-teacher-product`，保留现有教师工作区、资料解析/索引、知识候选审核、课程版本化编排、题目作者流程和学情接口。本轮只做教师端业务衔接，没有升级 RAG、知识图谱、OJ、掌握度或路径算法。
+- 课程管理接口新增由真实 SQL 状态计算的 `workflow` 投影：首页按资料、索引、课程编排和已发布学情给出下一步任务。课程管理和学情详情补齐资料、图谱、题库、编排及学生证据跳转；课程筛选同步 URL，跨页面保留课程上下文。
+- **PASS（自动化）**：后端 Pytest 全量通过（运行于 Miniconda `cpatheval`，1 个既有 Starlette 弃用警告）；Ruff 通过；前端 Vitest **39 个文件 / 271 项通过**；TypeScript 与 Vite 生产构建通过；`git diff --check` 通过。构建保留既有大 chunk 提示。
+- **PASS（隔离数据库 + 真实浏览器）**：复制 `backend/cpatheval.db` 为 `backend/cpatheval-acceptance.db`，仅在副本执行 Alembic 并重置隔离演示教师密码；真实 FastAPI、Vite 和 Playwright 桌面浏览器登录 `teacher`，检查 `course-c` 首页、资料、课程编排、题目管理、学习分析、学生详情和跳转。学情展示来自隔离库中已有真实 Judge0 记录；本轮没有调用外部模型/Embedding/Judge0，也没有写入原开发库。
+- 桌面截图保存在未跟踪的 `output/playwright/teacher-home-1440.png`、`teacher-materials-1366.png`、`teacher-analytics-1440.png`、`teacher-analytics-1920.png`、`teacher-home-2560.png`。本轮未做移动端专项验收；课程资料上传、AI 抽取、教师审核、课程发布的写操作未在演示库执行，仍需在具备真实资料的隔离课程上完成完整备课验收。
+
 ## I4 剩余真实集成验收：四项按范围通过，双正文切节样本阻塞（2026-10-27，未提交/未推送）
 
 - 起点仍为 `master / 0b19717`，原4项未提交变更保留；本轮只追加两份验收文档，不改业务代码。以既有0010隔离库的只读backup建立全新副本，未执行迁移；真实FastAPI/生产页面与真实Edge（后续故障场景为独立无头Edge）联调，无mock业务响应。

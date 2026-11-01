@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Plus, Search } from "lucide-react";
+import { BarChart3, BookOpen, FileText, Network, Plus, Search } from "lucide-react";
 import { api, post } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
 import { isUncertainWrite } from "../../writeOutcome";
@@ -45,7 +45,7 @@ export default function CourseManagement() {
         <div className="managed-course-body"><h2>{c.title}</h2><p>{c.description || "尚未填写课程介绍。"}</p>
           <div className="course-meta"><span>{c.section_count} 节 · {c.lesson_count} 节正文</span><span>{c.student_count} 位学生</span></div>
           <div className="course-meta"><span>{c.document_count} 份资料 · {c.indexed_count} 份已索引</span><span>{c.problem_count} 道题目</span></div>
-          <div className="course-actions"><Link className="secondary" to={courseWorkspace("materials", c.id)}>教学资料</Link><Link className="primary" to={courseWorkspace("curriculum", c.id)}>编排与发布 →</Link></div>
+          <div className="course-actions"><Link className="secondary" to={courseWorkspace("materials", c.id)}><FileText size={15} />教学资料</Link><Link className="primary" to={courseWorkspace("curriculum", c.id)}>编排与发布 →</Link><Link className="text-link" to={courseWorkspace("problems", c.id)}><BookOpen size={14} />题目管理</Link><Link className="text-link" to={courseWorkspace("graph", c.id)}><Network size={14} />知识图谱</Link><Link className="text-link" to={courseWorkspace("overview", c.id)}><BarChart3 size={14} />查看学情</Link></div>
           {c.draft_count > 0 && <small>{c.draft_count} 个版本正在编写或审核</small>}
         </div>
       </article>)}</div>}

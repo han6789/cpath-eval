@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { teacherHref, type TeacherWorkspace } from "../app/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { BookOpen, CheckCircle2, Code2, Download, GraduationCap, ListFilter, Users } from "lucide-react";
@@ -249,7 +249,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
               <Panel className="analytics-filters">
                 <div className="analytics-filter-row">
                   <label><ListFilter size={16} />课程
-                    <select value={courseFilter} onChange={(event) => { setCourseFilter(event.target.value); setStudentFilter(""); setSelected(""); }}>
+                    <select value={courseFilter} onChange={(event) => { const value = event.target.value; setCourseFilter(value); setStudentFilter(""); setSelected(""); navigate(teacherHref("overview", value ? { courseId: value } : {}), { replace: true }); }}>
                       <option value="">全部授权课程</option>
                       {(d.courses || Array.from(new Map(d.classes.map((item) => [item.course_id || item.id, { id: item.course_id || item.id, title: item.title }])).values())).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
                     </select>
@@ -368,7 +368,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                 </div>
               </Panel>
               {selected && (
-                <Panel title={`学生详情 · ${detail.data?.user?.display_name || selected}`}>
+                <Panel title={`学生详情 · ${detail.data?.user?.display_name || selected}`} action={<div className="analytics-detail-actions"><button className="text-link" onClick={() => { setSelected(""); setStudentFilter(""); }}>收起详情</button>{courseFilter && <Link className="text-link" to={teacherHref("curriculum", { courseId: courseFilter })}>回到课程编排 →</Link>}</div>}>
                   {detail.isLoading ? (
                     <Loading />
                   ) : detail.error ? (
@@ -390,6 +390,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                         <div><span>编程提交</span><strong>{detail.data?.programming.submission_count ?? 0}</strong><small>{detail.data?.programming.pass_rate == null ? "暂无通过率" : `通过率 ${Math.round(detail.data.programming.pass_rate * 100)}%`}</small></div>
                         <div><span>阅读记录</span><strong>{detail.data?.progress?.courses.reduce((sum, item) => sum + item.read_sections, 0) ?? 0}</strong><small>已记录小节</small></div>
                       </div>
+                      {courseFilter && <div className="analytics-detail-links"><Link className="secondary" to={teacherHref("problems", { courseId: courseFilter })}>查看本课题目</Link><Link className="secondary" to={teacherHref("graph", { courseId: courseFilter })}>查看本课知识图谱</Link><span className="fine">详情数据来自当前课程筛选范围内的真实作答、Judge0 提交与阅读记录。</span></div>}
                       <div className="table-scroll analytics-records"><table><thead><tr><th>时间</th><th>类型</th><th>题目</th><th>结果</th><th>评测</th></tr></thead><tbody>
                         {(detail.data?.objective_attempts || []).slice(0, 12).map((item) => <tr key={`objective-${item.id}`}><td>{new Date(item.created_at).toLocaleString()}</td><td><Badge>客观题</Badge></td><td>{item.title}</td><td>{item.correct ? <Badge tone="mint">正确 · {item.score}/{item.points}</Badge> : <Badge tone="orange">错误 · {item.score}/{item.points}</Badge>}</td><td>{item.knowledge_points?.map((point) => point.name).join("、") || "—"}</td></tr>)}
                         {(detail.data?.submissions || []).slice(0, 12).map((item) => <tr key={`submission-${item.id}`}><td>{new Date(item.created_at).toLocaleString()}</td><td><Badge tone="mint"><Code2 size={12} />编程题</Badge></td><td>{item.problem_title}</td><td>{item.status} · {item.score == null ? "—" : `${item.score}分`}</td><td>{item.judge_mode === "judge0" ? <span className="record-mode"><CheckCircle2 size={13} /> Judge0 · {item.test_results.filter((test) => test.passed).length}/{item.test_results.length || 0}</span> : item.judge_mode}</td></tr>)}

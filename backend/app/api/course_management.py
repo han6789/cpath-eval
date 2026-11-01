@@ -37,19 +37,34 @@ def summary(db, course, user):
     classes = select(Classroom.id).where(Classroom.course_id == course.id)
     if user.role != "admin":
         classes = classes.where(Classroom.teacher_id == user.id)
+    document_count = db.scalar(select(func.count()).select_from(CourseDocument).where(CourseDocument.course_id == course.id)) or 0
+    indexed_count = db.scalar(select(func.count()).select_from(CourseDocument).where(
+        CourseDocument.course_id == course.id, CourseDocument.status == "indexed")) or 0
+    problem_count = db.scalar(select(func.count()).select_from(Problem).where(Problem.course_id == course.id)) or 0
+    draft_count = db.scalar(select(func.count()).select_from(CourseEdition).where(
+        CourseEdition.course_id == course.id, CourseEdition.status.in_(["draft", "in_review", "approved"]))) or 0
+    if not document_count:
+        workflow = {"stage": "materials", "label": "上传教学资料", "detail": "先上传教材、讲义或课件，开始课程知识构建。"}
+    elif indexed_count < document_count:
+        workflow = {"stage": "materials", "label": "完成资料索引", "detail": f"{document_count - indexed_count} 份资料仍在等待索引或需要重试。"}
+    elif not draft_count and not edition:
+        workflow = {"stage": "curriculum", "label": "开始 AI 课程编排", "detail": "资料已可检索，可以从真实片段生成课程结构。"}
+    elif not edition:
+        workflow = {"stage": "curriculum", "label": "继续课程编排", "detail": f"已有 {draft_count} 个版本，完成正文后送审发布。"}
+    else:
+        workflow = {"stage": "overview", "label": "查看学生学情", "detail": f"第 {edition.number} 版已发布，可根据真实学习数据调整教学。"}
     return dict(
         id=course.id, title=course.title, description=course.description,
         published_id=edition.id if edition else None,
         number=edition.number if edition else None,
         section_count=sum(n["kind"] == "Section" for n in edition.payload["nodes"]) if edition else 0,
         lesson_count=len(edition.payload.get("lessons", [])) if edition else 0,
-        document_count=db.scalar(select(func.count()).select_from(CourseDocument).where(CourseDocument.course_id == course.id)),
-        indexed_count=db.scalar(select(func.count()).select_from(CourseDocument).where(
-            CourseDocument.course_id == course.id, CourseDocument.status == "indexed")),
-        problem_count=db.scalar(select(func.count()).select_from(Problem).where(Problem.course_id == course.id)),
+        document_count=document_count,
+        indexed_count=indexed_count,
+        problem_count=problem_count,
         student_count=db.scalar(select(func.count(func.distinct(Enrollment.user_id))).where(Enrollment.class_id.in_(classes))),
-        draft_count=db.scalar(select(func.count()).select_from(CourseEdition).where(
-            CourseEdition.course_id == course.id, CourseEdition.status.in_(["draft", "in_review", "approved"]))),
+        draft_count=draft_count,
+        workflow=workflow,
     )
 
 

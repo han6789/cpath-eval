@@ -24,7 +24,9 @@ def test_course_creation_is_scoped_idempotent_and_enrolls(client, headers, facto
         response = client.post("/api/v1/teacher/course-management", headers=teacher, json=payload)
         assert response.status_code == 201, response.text
     courses = client.get("/api/v1/teacher/course-management", headers=teacher).json()["data"]
-    assert next(c for c in courses if c["id"] == "test-course")["student_count"] == 1
+    created = next(c for c in courses if c["id"] == "test-course")
+    assert created["student_count"] == 1
+    assert created["workflow"]["stage"] == "materials"
     with factory() as db:
         assert len(list(db.scalars(select(Classroom).where(Classroom.course_id == "test-course")))) == 1
     student_courses = client.get("/api/v1/courses", headers=headers()).json()["data"]
