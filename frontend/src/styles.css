@@ -2614,3 +2614,10 @@ main {
   .detail-summary-grid { grid-template-columns: 1fr; }
   .analytics-bar-row { grid-template-columns: 1fr 1.4fr 45px; }
 }
+
+/* 3.5-A student report: keep objective assessment visible without mixing it into mastery evidence. */
+.report-objective-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 12px; }
+.report-objective-summary > div { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; background: var(--surface-2); }
+.report-objective-summary span { color: var(--muted); font-size: 12px; }
+.report-objective-summary strong { font-size: 23px; }
+@media (max-width: 760px) { .report-objective-summary { grid-template-columns: 1fr; } }

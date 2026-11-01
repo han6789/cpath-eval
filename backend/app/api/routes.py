@@ -16,6 +16,8 @@ from app.models import (
     GraphEdge,
     GraphNode,
     LearningPath,
+    ObjectiveAttempt,
+    ObjectiveQuestion,
     PathItem,
     Problem,
     Project,
@@ -526,6 +528,64 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
     from collections import Counter
 
     rows = list(db.scalars(select(Submission).where(Submission.user_id == user.id).order_by(Submission.created_at)))
+    course_scope_ids = course_ids(db, user)
+    objective_rows = list(db.execute(
+        select(ObjectiveAttempt, ObjectiveQuestion)
+        .join(ObjectiveQuestion, ObjectiveQuestion.id == ObjectiveAttempt.question_id)
+        .where(ObjectiveAttempt.user_id == user.id, ObjectiveQuestion.course_id.in_(course_scope_ids))
+        .order_by(ObjectiveAttempt.created_at)
+    )) if course_scope_ids else []
+    objective_by_type = {}
+    objective_points = []
+    objective_attempts = []
+    knowledge_ids = {
+        kid
+        for _, question in objective_rows
+        for kid in ((question.content or {}).get("knowledge_ids") or [])
+    }
+    knowledge_names = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(knowledge_ids)))}
+    for attempt, question in objective_rows:
+        result = attempt.result or {}
+        kind = question.question_type
+        stats = objective_by_type.setdefault(kind, {"attempt_count": 0, "correct_count": 0, "earned_points": 0.0, "total_points": 0.0})
+        score = float(result.get("score") or 0)
+        points = float(result.get("points") or (question.content or {}).get("points") or 0)
+        correct = bool(result.get("correct"))
+        stats["attempt_count"] += 1
+        stats["correct_count"] += int(correct)
+        stats["earned_points"] += score
+        stats["total_points"] += points
+        objective_points.append((score, points))
+        content = question.content or {}
+        objective_attempts.append({
+            "id": attempt.id,
+            "question_id": question.id,
+            "kind": kind,
+            "title": content.get("title") or question.id,
+            "score": score,
+            "points": points,
+            "correct": correct,
+            "created_at": attempt.created_at,
+            "knowledge_points": [
+                {"id": kid, "name": knowledge_names.get(kid, kid)}
+                for kid in (content.get("knowledge_ids") or [])
+            ],
+        })
+    for stats in objective_by_type.values():
+        stats["accuracy"] = stats["correct_count"] / stats["attempt_count"] if stats["attempt_count"] else None
+        stats["average_score"] = (
+            stats["earned_points"] / stats["total_points"] * 100 if stats["total_points"] else None
+        )
+    objective_summary = {
+        "attempt_count": len(objective_attempts),
+        "correct_count": sum(int(item["correct"]) for item in objective_attempts),
+        "accuracy": (
+            sum(int(item["correct"]) for item in objective_attempts) / len(objective_attempts)
+            if objective_attempts else None
+        ),
+        "average_score": sum(score for score, _ in objective_points) / len(objective_points) if objective_points else None,
+        "by_type": objective_by_type,
+    }
     public_cases = public_cases_by_problem(db, rows)
     errors = Counter(
         d["error_pattern"]
@@ -540,6 +600,8 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
                 for s in rows
             ],
             "errors": dict(errors),
+            "objective_summary": objective_summary,
+            "objective_attempts": objective_attempts[-100:],
             "data_note": "掌握度是提交证据驱动的推断；无记录知识点显示未观测先验，不视为真实掌握成绩。",
         }
     )

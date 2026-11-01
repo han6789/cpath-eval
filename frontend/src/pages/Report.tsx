@@ -24,6 +24,24 @@ type ReportData = {
   }[];
   errors: Record<string, number>;
   data_note: string;
+  objective_summary?: {
+    attempt_count: number;
+    correct_count: number;
+    accuracy: number | null;
+    average_score: number | null;
+    by_type: Record<string, { attempt_count: number; correct_count: number; accuracy: number | null; average_score: number | null }>;
+  };
+  objective_attempts?: {
+    id: string;
+    question_id: string;
+    kind: string;
+    title: string;
+    score: number;
+    points: number;
+    correct: boolean;
+    created_at: string;
+    knowledge_points: { id: string; name: string }[];
+  }[];
 };
 export default function Report() {
   const [filter, setFilter] = useState(""),
@@ -139,6 +157,17 @@ export default function Report() {
           )}
         </Panel>
       </div>}
+      {data.objective_summary?.attempt_count ? <Panel title="客观题学习记录">
+        <div className="report-objective-summary">
+          <div><span>作答次数</span><strong>{data.objective_summary.attempt_count}</strong></div>
+          <div><span>正确率</span><strong>{data.objective_summary.accuracy == null ? "—" : `${Math.round(data.objective_summary.accuracy * 100)}%`}</strong></div>
+          <div><span>平均得分</span><strong>{data.objective_summary.average_score == null ? "—" : `${Math.round(data.objective_summary.average_score)}分`}</strong></div>
+        </div>
+        <p className="fine">客观题成绩独立记录，不计入编程掌握度或动态学习路径。</p>
+        <div className="table-scroll"><table><thead><tr><th>时间</th><th>题型</th><th>题目</th><th>结果</th><th>关联知识点</th></tr></thead><tbody>
+          {(data.objective_attempts || []).slice().reverse().slice(0, 12).map((attempt) => <tr key={attempt.id}><td>{new Date(attempt.created_at).toLocaleString("zh-CN")}</td><td>{({ single_choice: "单选", multiple_choice: "多选", true_false: "判断", fill_blank: "填空" } as Record<string, string>)[attempt.kind] || attempt.kind}</td><td>{attempt.title}</td><td><Badge tone={attempt.correct ? "mint" : "amber"}>{attempt.correct ? "正确" : "需复习"} · {attempt.score}/{attempt.points}</Badge></td><td>{attempt.knowledge_points.map((point) => point.name).join("、") || "—"}</td></tr>)}
+        </tbody></table></div>
+      </Panel> : null}
       <Panel title="知识点掌握明细">
         <div className="filter-bar">
           <input

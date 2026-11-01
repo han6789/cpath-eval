@@ -110,6 +110,26 @@ def test_permissions_cas_immutable_publish_and_request_identity(client, headers,
                        json={**answer, "request_id": "answer-stale-001", "question_revision": 0}).status_code == 409
 
 
+def test_learning_report_includes_objective_history_without_mastery_side_effect(client, headers, factory):
+    add_published_course(factory)
+    teacher, student = headers("teacher"), headers("student")
+    question = publish(client, teacher, create(client, teacher, content("single_choice")))
+    answer = client.post(
+        f"/api/v1/questions/{question['id']}/answers",
+        headers=student,
+        json={"request_id": "report-objective-001", "question_revision": question["revision"], "option_ids": ["A"]},
+    )
+    assert answer.status_code == 201
+    report = client.get("/api/v1/learning/report", headers=student)
+    assert report.status_code == 200
+    data = report.json()["data"]
+    assert data["objective_summary"]["attempt_count"] == 1
+    assert data["objective_summary"]["accuracy"] == 1
+    assert data["objective_attempts"][0]["title"] == "教师题目"
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(MasteryEvidence)) == 0
+
+
 @pytest.mark.parametrize("patch", [
     {"correct_option_ids": ["A", "B"]}, {"correct_option_ids": ["X"]},
     {"knowledge_ids": []}, {"options": [{"id": "A", "text": "one"}, {"id": "A", "text": "two"}]},

@@ -492,3 +492,11 @@ Judge0共45次结果GET、41次观察到排队、0次采样到Processing（不�
 - 前端教师班级学情页增加课程/学生筛选、客观题/编程分轨概览、题型正确率图、Judge0 状态图、知识点关联、错题分布、学生详情和阅读进度，延续现有 LearnHouse/Open edX 风格。
 - 隔离验收库 `outputs/analytics-acceptance-20261101/analytics.db` 从 3.4-A 验收库只读 backup，迁移版本 `0011`；真实浏览器读取 11 条客观题作答、5 条 Judge0 提交，完成课程/学生筛选、学生详情和跨教师课程权限验证。截图见 `teacher-analytics-overview.png` 与 `teacher-analytics-detail.png`。
 - 后端 `pytest` 全量、Ruff、前端 Vitest、TypeScript 与生产构建均通过；浏览器验收保留现有 Playwright/浏览器 console 的既有提示，未调用新的外部服务。未修改 `.env`、原开发数据库或 3.4-A 源库。
+
+## 2026-11-01：3.5-A 学生端产品化改造
+
+- 保留 3.4-B 检查点 `ac18921`，从 `checkpoint/cpatheval-3.4b` 创建 `feature/3.5a-student-product`；学生首页、课程学习中心、正文来源、AI 学伴、练习、路径与报告继续复用既有真实接口和业务逻辑。
+- `/learning/report` 增加学生本人可见的客观题汇总与历史作答，按题型、正确率、平均分和知识点展示；前端学习报告新增客观题独立记录表，明确不计入编程掌握度或动态学习路径。
+- 课程首页学习工具区补充学习路径和学习报告入口，保留课程版本、阅读进度、继续学习、知识图谱、编程题和客观题入口；AI 学伴沿用课程上下文、会话历史和真实 RAG 来源展示。
+- 隔离库 `outputs/analytics-acceptance-20261101/analytics.db`（0011）真实桌面浏览器验收：学生首页课程/路径/继续学习、课程首页阅读进度与工具入口、学习报告客观题记录、课程上下文 AI 学伴及 RAG 来源、编程/客观题练习入口均通过。截图见 `outputs/3.5a-acceptance-20261101/`。
+- 未修改评分、掌握度、路径算法、`.env` 或原开发数据库；不要求 390px 窄屏验收。本轮继续保留既有 Starlette/httpx 弃用、浏览器 console 提示与前端大 chunk 提示。

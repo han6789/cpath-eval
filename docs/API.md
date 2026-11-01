@@ -27,3 +27,5 @@
 已有提交的题目和已有作品的项目不可原地修改，返回409，应新建版本。先修关系写入检查端点类型和环路。CSV 导出只包含所属班级，文本字段进行公式注入转义。
 
 教师学情分析接口会在授权课程/班级范围内分别返回 `objective` 与 `programming` 两组统计。`objective` 来自 `objective_attempts`，包含四种题型正确率、平均分、知识点关联和错题分布；`programming` 来自 `submissions`、`submission_test_results` 与题目知识点映射，包含 Judge0 状态、得分、用例通过情况和诊断。客观题记录不会写入 `learner_knowledge_states`、`mastery_evidence` 或动态学习路径。学生详情额外返回合并时间线 `objective_attempts` 与编程提交明细；隐藏用例只返回状态、耗时、内存和编译信息。
+
+学生 `GET /learning/report` 额外返回 `objective_summary` 与 `objective_attempts`，用于展示四种客观题的真实正确率、平均分和历史作答；这些数据保持独立，不写入编程掌握度或学习路径。

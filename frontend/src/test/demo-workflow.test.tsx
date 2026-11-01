@@ -49,6 +49,22 @@ it("test_mock: an empty report offers learning actions without fabricated scores
   expect(screen.getByText("未观测")).toBeInTheDocument();
 });
 
+it("test_mock: report keeps objective attempts separate from mastery evidence", async () => {
+  vi.mocked(api).mockResolvedValue({
+    trend: [], errors: {}, data_note: "只计真实记录", states: [],
+    objective_summary: {
+      attempt_count: 2, correct_count: 1, accuracy: 0.5, average_score: 75,
+      by_type: { single_choice: { attempt_count: 2, correct_count: 1, accuracy: 0.5, average_score: 75 } },
+    },
+    objective_attempts: [{ id: "attempt-1", question_id: "q-1", kind: "single_choice", title: "变量判断", score: 50, points: 100, correct: false, created_at: "2026-11-01T00:00:00Z", knowledge_points: [{ id: "k-1", name: "变量" }] }],
+  } as never);
+  mount(<Report />);
+  expect(await screen.findByText("客观题学习记录")).toBeVisible();
+  expect(screen.getByText("50%")).toBeInTheDocument();
+  expect(screen.getByText(/不计入编程掌握度/)).toBeInTheDocument();
+  expect(screen.getByText("变量判断")).toBeInTheDocument();
+});
+
 it("renders code as text and never executes model HTML", () => {
   const view = render(<AnswerText text={'解释\n```c\nwhile (i < 3) { i++; }\n```\n<img src=x onerror=alert(1)>'} />);
   expect(view.container.querySelector("code")).toHaveTextContent("while (i < 3)");
