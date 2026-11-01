@@ -2586,3 +2586,31 @@ main {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* 3.4-B teacher analytics workspace */
+.analytics-filters { padding: 14px 18px; }
+.analytics-filter-row { display: flex; align-items: end; gap: 18px; flex-wrap: wrap; }
+.analytics-filter-row label { display: grid; gap: 6px; min-width: 220px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.analytics-filter-row label svg { vertical-align: -3px; margin-right: 5px; color: var(--accent); }
+.analytics-filter-row select { min-height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 0 10px; color: var(--ink); }
+.analytics-filter-scope { color: var(--muted); font-size: 13px; padding-bottom: 10px; }
+.analytics-note { margin-bottom: 14px; }
+.analytics-bars { display: grid; gap: 13px; padding: 5px 0; }
+.analytics-bar-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(120px, 2fr) 52px; align-items: center; gap: 10px; font-size: 13px; }
+.analytics-bar-row progress { width: 100%; height: 9px; accent-color: var(--accent); }
+.analytics-bar-row b { text-align: right; color: var(--ink); }
+.analytics-wrong-list { display: grid; gap: 10px; }
+.analytics-wrong-list > div { display: grid; gap: 3px; padding: 10px 12px; border-radius: 9px; background: color-mix(in srgb, var(--surface-2) 78%, transparent); }
+.analytics-wrong-list strong { font-size: 14px; }
+.analytics-wrong-list span { color: var(--muted); font-size: 12px; }
+.detail-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 18px; }
+.detail-summary-grid > div { display: grid; gap: 3px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface-2); }
+.detail-summary-grid span, .detail-summary-grid small { color: var(--muted); font-size: 12px; }
+.detail-summary-grid strong { font-size: 22px; }
+.analytics-records table { min-width: 860px; }
+.record-mode { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+@media (max-width: 760px) {
+  .analytics-filter-row label { min-width: min(100%, 220px); flex: 1 1 220px; }
+  .detail-summary-grid { grid-template-columns: 1fr; }
+  .analytics-bar-row { grid-template-columns: 1fr 1.4fr 45px; }
+}

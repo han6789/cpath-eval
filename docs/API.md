@@ -15,7 +15,7 @@
 | 学习 | GET /learning/states、/learning/path、/learning/report、/learning/knowledge/{id}/history |
 | 路径 | POST /learning/path `{goals:[知识ID],max_load:6}`；POST /learning/items/{id}/complete（仅学习任务） |
 | 学伴 | POST /chat `{session_id?,problem_id?,message,hint_level:1..3}`；GET /chat/sessions、/chat/sessions/{id} |
-| 教师 | GET /teacher/overview、/teacher/students/{id}、/teacher/report.csv |
+| 教师 | GET /teacher/overview、/teacher/students/{id}、/teacher/report.csv（均支持 `course_id`；overview/report 另支持 `student_id`） |
 | 资源管理 | POST /teacher/problems、/teacher/projects、/teacher/knowledge；PUT 相应路径/{id} |
 | 图管理 | GET/POST /teacher/graph/edges；DELETE /teacher/graph/edges/{id}（仅先修）；POST /teacher/graph/sync |
 | 项目审核 | GET /teacher/project-works；POST /teacher/project-works/{id}/review `{scores:{分项:得分},review}` |
@@ -25,3 +25,5 @@
 提交状态为 queued → judging → accepted/wrong_answer/compile_error/runtime_error/service_error。轮询建议 1–2秒。每用户最多3个未完成提交，代码最多30000字符。服务错误无评分、无掌握度更新。数据库 worker 重启后会处理 queued 状态，过期的 judging 状态明确转 service_error，请重新提交。
 
 已有提交的题目和已有作品的项目不可原地修改，返回409，应新建版本。先修关系写入检查端点类型和环路。CSV 导出只包含所属班级，文本字段进行公式注入转义。
+
+教师学情分析接口会在授权课程/班级范围内分别返回 `objective` 与 `programming` 两组统计。`objective` 来自 `objective_attempts`，包含四种题型正确率、平均分、知识点关联和错题分布；`programming` 来自 `submissions`、`submission_test_results` 与题目知识点映射，包含 Judge0 状态、得分、用例通过情况和诊断。客观题记录不会写入 `learner_knowledge_states`、`mastery_evidence` 或动态学习路径。学生详情额外返回合并时间线 `objective_attempts` 与编程提交明细；隐藏用例只返回状态、耗时、内存和编译信息。

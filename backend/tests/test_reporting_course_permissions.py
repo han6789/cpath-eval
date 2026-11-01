@@ -10,7 +10,8 @@ from sqlalchemy.orm import sessionmaker
 from app.db import Base, make_engine
 from app.models import (
     Classroom, Course, CourseEdition, CoursePublication, Enrollment, GraphEdge, GraphNode,
-    KnowledgeState, Problem, Submission, User,
+    KnowledgeState, ObjectiveAttempt, ObjectiveQuestion, Problem, Submission, TestCase as Case,
+    TestResult as Result, User,
 )
 from app.security import hash_password
 from .conftest import PASSWORD
@@ -109,6 +110,53 @@ def test_other_teacher_admin_and_empty_scope_remain_valid(client, headers):
     empty = client.get("/api/v1/teacher/overview", headers=headers("empty-teacher")).json()["data"]
     assert empty["classes"] == empty["students"] == [] and empty["submission_count"] == 0
     assert client.get("/api/v1/teacher/overview", headers=headers("student")).status_code == 403
+
+
+def test_teacher_analytics_separates_objective_and_judge0_records(client, headers, factory):
+    with factory() as db:
+        question = ObjectiveQuestion(
+            id="objective-a", course_id="a", created_by="teacher", question_type="single_choice",
+            status="published", revision=1,
+            content={"kind": "single_choice", "title": "指针基础", "prompt": "选择", "points": 10,
+                     "options": [{"id": "A", "text": "正确"}], "correct_option_ids": ["A"],
+                     "knowledge_ids": ["ka"]}, create_request_id="analytics-q", create_hash="q-hash",
+        )
+        db.add(question)
+        db.flush()
+        db.add(ObjectiveAttempt(
+            id="objective-attempt-a", user_id="student", question_id=question.id, question_revision=1,
+            request_id="analytics-attempt", request_hash="attempt-hash",
+            result={"score": 10, "points": 10, "correct": True, "question": {"title": "指针基础"}},
+        ))
+        submission = Submission(
+            id="judge0-submission-a", user_id="student", problem_id="problem-a", code="int main(){}",
+            code_hash="judge0" * 10 + "12", judge_mode="judge0", status="accepted", score=100, pass_ratio=1,
+            diagnostics=[], feedback={},
+        )
+        db.add(submission)
+        db.flush()
+        case = Case(id="analytics-case", problem_id="problem-a", stdin="", expected_output="", hidden=False,
+                        knowledge_ids=["ka"], weight=1)
+        db.add(case)
+        db.flush()
+        db.add(Result(submission_id=submission.id, test_case_id=case.id, token="judge-token",
+                          status="Accepted", passed=True, stdout="ok", stderr="", compile_output="", time=0.01,
+                          memory=1024))
+        db.commit()
+
+    result = client.get("/api/v1/teacher/overview?course_id=a", headers=headers("teacher"))
+    assert result.status_code == 200
+    data = result.json()["data"]
+    assert data["objective"]["attempt_count"] == 1
+    assert data["objective"]["accuracy"] == 1
+    assert data["programming"]["submission_count"] == 2
+    assert data["programming"]["judge0_count"] == 1
+    assert data["programming"]["recent"][0]["test_results"][0]["status"] == "Accepted"
+    detail = client.get("/api/v1/teacher/students/student?course_id=a", headers=headers("teacher"))
+    assert detail.status_code == 200
+    assert detail.json()["data"]["objective_attempts"][0]["title"] == "指针基础"
+    assert detail.json()["data"]["submissions"][0]["judge_mode"] == "judge0"
+    assert client.get("/api/v1/teacher/overview?course_id=a", headers=headers("teacher-b")).status_code == 403
 
 
 def test_knowledge_history_requires_course_and_published_node_visibility(client, headers, factory):

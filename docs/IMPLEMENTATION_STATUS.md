@@ -484,3 +484,11 @@ Judge0共45次结果GET、41次观察到排队、0次采样到Processing（不�
 - 两个学生真实HTTP与浏览器验证：四题型均100，多选漏选0、填空部分正确50；学生编程API及Monaco正式提交两次均真实Judge0 Accepted/100，共12个真实用例执行（含标准解4例）。无LLM或Embedding新增调用，无宿主机执行，无mock服务冒充验收。未发布404、教师私有403、他人作答404、旧版409、提交前答案隔离和隐藏用例保护通过。
 - 全量Pytest457（原428+新29）、Ruff app/tests/seed/tools、全量Vitest270（原260+新10）、TypeScript与生产构建、git diff --check通过；未修改原测试。保留既有大chunk与Starlette/httpx弃用提示。
 - 客观题目前发布到课程题库，不写课程正文resource_link，不纳入原编程掌握度/路径/学情报告，已发布题修改需复制新草稿；未扩展考试计次、限时、撤回、删除。完整修改清单、真实API结果与边界见 [3.4-A验收记录](STAGE34A_QUESTION_BANK_ACCEPTANCE_20261031.md)。
+
+## 2026-11-01：3.4-B 教师学情分析工作台
+
+- 基于 `checkpoint/cpatheval-3.4a` 创建 `feature/3.4b-analytics`，增量扩展既有教师 overview/学生详情/CSV；没有改动掌握度更新、MasteryEvidence 或动态学习路径算法。
+- 后端按课程和学生执行教师权限范围过滤，分别聚合 `objective_attempts` 与编程 `submissions`/`submission_test_results`；客观题返回四种题型正确率、平均分、错题及知识点关联，编程返回 Judge0 状态、得分、用例状态、诊断和知识点统计。学生详情提供客观题与编程历史时间线；隐藏用例不返回输入、期望值或输出。
+- 前端教师班级学情页增加课程/学生筛选、客观题/编程分轨概览、题型正确率图、Judge0 状态图、知识点关联、错题分布、学生详情和阅读进度，延续现有 LearnHouse/Open edX 风格。
+- 隔离验收库 `outputs/analytics-acceptance-20261101/analytics.db` 从 3.4-A 验收库只读 backup，迁移版本 `0011`；真实浏览器读取 11 条客观题作答、5 条 Judge0 提交，完成课程/学生筛选、学生详情和跨教师课程权限验证。截图见 `teacher-analytics-overview.png` 与 `teacher-analytics-detail.png`。
+- 后端 `pytest` 全量、Ruff、前端 Vitest、TypeScript 与生产构建均通过；浏览器验收保留现有 Playwright/浏览器 console 的既有提示，未调用新的外部服务。未修改 `.env`、原开发数据库或 3.4-A 源库。

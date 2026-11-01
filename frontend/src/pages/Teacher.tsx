@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { teacherHref, type TeacherWorkspace } from "../app/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Download, GraduationCap, Users } from "lucide-react";
+import { BookOpen, CheckCircle2, Code2, Download, GraduationCap, ListFilter, Users } from "lucide-react";
 import type { EChartsOption } from "echarts";
 import { api, apiBlob, downloadBlob } from "../api";
 import {
@@ -31,14 +31,45 @@ type Student = {
   mean_mastery: number | null;
   submissions: number;
   states: State[];
+  objective_attempts?: number | null;
+  programming_submissions?: number;
+  read_sections?: number;
+  tracked_sections?: number;
+};
+type ObjectiveTypeStat = { attempt_count: number; correct_count: number; accuracy: number | null; average_score: number | null };
+type ObjectiveAttempt = {
+  id: string; question_id: string; student_id?: string; course_id?: string | null; kind: string;
+  title: string; score: number; points: number; correct: boolean; created_at: string;
+  knowledge_points?: { id: string; name: string }[];
+};
+type ObjectiveStat = {
+  attempt_count: number; correct_count: number; accuracy: number | null; average_score: number | null;
+  earned_points: number; total_points: number; by_type: Record<string, ObjectiveTypeStat>;
+  by_knowledge: { id: string; name: string; attempt_count: number; correct_count: number; accuracy: number | null }[];
+  wrong_questions: { question_id: string; title: string; kind: string; attempt_count: number; wrong_count: number; knowledge_points: { id: string; name: string }[] }[];
+  recent: ObjectiveAttempt[];
+};
+type ProgrammingRecord = {
+  id: string; problem_id: string; problem_title: string; course_id?: string | null; status: string;
+  score: number | null; pass_ratio: number | null; judge_mode: string; created_at: string;
+  diagnostics: { error_pattern?: string }[]; test_results: { status: string; passed: boolean; hidden: boolean; time?: number | null; memory?: number | null }[];
+};
+type ProgrammingStat = {
+  submission_count: number; accepted_count: number; pass_rate: number | null; average_score: number | null;
+  judge0_count: number; by_status: Record<string, number>; by_knowledge: { id: string; name: string; submission_count: number; accepted_count: number; pass_rate: number | null }[];
+  recent: ProgrammingRecord[];
 };
 type Overview = {
-  classes: { id: string; title: string }[];
+  classes: { id: string; title: string; course_id?: string }[];
+  courses?: { id: string; title: string }[];
   students: Student[];
   errors: Record<string, number>;
   submission_count: number;
   accepted_count: number;
   data_note: string;
+  objective?: ObjectiveStat;
+  programming?: ProgrammingStat;
+  progress?: { learners: number; courses: { course_id: string; students: number; tracked_sections: number; read_sections: number }[] };
 };
 export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } = {}) {
   const [params] = useSearchParams();
@@ -50,27 +81,39 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const setTab = (value: string) => navigate(teacherHref(value, { courseId: course, editionId }));
   const setCourse = (value: string) => navigate(teacherHref(tab, { courseId: value, editionId: value === course ? editionId : undefined }), { replace: true });
   const [selected, setSelected] = useState("");
+  const [courseFilter, setCourseFilter] = useState(course);
+  const [studentFilter, setStudentFilter] = useState("");
   const [planning, setPlanning] = useState<"extract" | "edit">(course ? "edit" : "extract");
   const [planningStarted, setPlanningStarted] = useState(tab === "curriculum");
   useEffect(() => { if (tab === "curriculum") setPlanningStarted(true); }, [tab]);
   const overview = useQuery({
-    queryKey: ["teacher-overview"],
-    queryFn: () => api<Overview>("/teacher/overview"),
+    queryKey: ["teacher-overview", courseFilter, studentFilter],
+    queryFn: () => {
+      const query = new URLSearchParams();
+      if (courseFilter) query.set("course_id", courseFilter);
+      if (studentFilter) query.set("student_id", studentFilter);
+      return api<Overview>(`/teacher/overview${query.size ? `?${query}` : ""}`);
+    },
     enabled: tab === "overview",
   });
   const detail = useQuery({
-    queryKey: ["teacher-student", selected],
+    queryKey: ["teacher-student", selected, courseFilter],
     queryFn: () =>
       api<{
+        user: { display_name: string };
         states: State[];
-        submissions: { id: string; status: string; score: number | null }[];
-      }>(`/teacher/students/${selected}`),
+        submissions: ProgrammingRecord[];
+        objective: ObjectiveStat;
+        programming: ProgrammingStat;
+        objective_attempts: ObjectiveAttempt[];
+        progress: Overview["progress"];
+      }>(`/teacher/students/${selected}${courseFilter ? `?course_id=${encodeURIComponent(courseFilter)}` : ""}`),
     enabled: !!selected,
   });
   const download = useMutation({
     mutationFn: async () =>
       downloadBlob(
-        await apiBlob("/teacher/report.csv", "报告导出失败"),
+        await apiBlob(`/teacher/report.csv${courseFilter || studentFilter ? `?${new URLSearchParams({ ...(courseFilter ? { course_id: courseFilter } : {}), ...(studentFilter ? { student_id: studentFilter } : {}) })}` : ""}`, "报告导出失败"),
         "cpatheval-report.csv",
       ),
   });
@@ -133,12 +176,36 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       ],
     };
   }, [d]);
+  const objectiveOption = useMemo<EChartsOption | null>(() => {
+    const stats = d?.objective?.by_type;
+    if (!stats) return null;
+    const labels = ["single_choice", "multiple_choice", "true_false", "fill_blank"];
+    return {
+      tooltip: { valueFormatter: (value) => `${Number(value).toFixed(1)}%` },
+      grid: { left: 55, right: 20, top: 20, bottom: 40 },
+      xAxis: { type: "category", data: ["单选", "多选", "判断", "填空"] },
+      yAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: "{value}%" } },
+      series: [{ type: "bar", data: labels.map((key) => Math.round((stats[key]?.accuracy ?? 0) * 100)),
+        itemStyle: { color: "#d97757", borderRadius: [6, 6, 0, 0] }, barWidth: 32 }],
+    };
+  }, [d]);
+  const statusOption = useMemo<EChartsOption | null>(() => {
+    const statuses = d?.programming?.by_status;
+    if (!statuses || !Object.keys(statuses).length) return null;
+    const labels: Record<string, string> = { accepted: "全部通过", wrong_answer: "答案错误", compile_error: "编译错误", runtime_error: "运行异常", queued: "排队中", judging: "评测中", service_error: "服务异常" };
+    return {
+      tooltip: {}, grid: { left: 70, right: 20, top: 20, bottom: 45 },
+      xAxis: { type: "category", data: Object.keys(statuses).map((key) => labels[key] || key), axisLabel: { interval: 0, rotate: 20 } },
+      yAxis: { type: "value", minInterval: 1 },
+      series: [{ type: "bar", data: Object.values(statuses), itemStyle: { color: "#0f766e", borderRadius: [6, 6, 0, 0] }, barWidth: 28 }],
+    };
+  }, [d]);
   return (
     <>
       {!(tab === "curriculum" && planning === "edit") && <PageTitle
         eyebrow="教学管理"
         title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: "AI 课程规划与发布", graph: "课程知识图谱", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
-        description={tab === "home" ? "课程建设、AI 辅助教学与真实学习反馈，都从这里开始。" : tab === "courses" ? "管理课程与学生，继续备课或发布新的教学内容。" : tab === "overview" ? "查看全部授权班级的真实学习记录；此页统计不按当前课程筛选。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : "从真实资料到课程发布，按步骤完成教学准备。"}
+        description={tab === "home" ? "课程建设、AI 辅助教学与真实学习反馈，都从这里开始。" : tab === "courses" ? "管理课程与学生，继续备课或发布新的教学内容。" : tab === "overview" ? "按课程和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : "从真实资料到课程发布，按步骤完成教学准备。"}
         action={
           tab === "overview" ?
           <button
@@ -178,51 +245,85 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
         ) : (
           d && (
             <>
-              <div className="notice">{d.data_note}</div>
+              <div className="notice analytics-note">{d.data_note}</div>
+              <Panel className="analytics-filters">
+                <div className="analytics-filter-row">
+                  <label><ListFilter size={16} />课程
+                    <select value={courseFilter} onChange={(event) => { setCourseFilter(event.target.value); setStudentFilter(""); setSelected(""); }}>
+                      <option value="">全部授权课程</option>
+                      {(d.courses || Array.from(new Map(d.classes.map((item) => [item.course_id || item.id, { id: item.course_id || item.id, title: item.title }])).values())).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                    </select>
+                  </label>
+                  <label><Users size={16} />学生
+                    <select value={studentFilter} onChange={(event) => { setStudentFilter(event.target.value); setSelected(event.target.value); }}>
+                      <option value="">全部学生</option>
+                      {d.students.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}
+                    </select>
+                  </label>
+                  <span className="analytics-filter-scope">{courseFilter ? "当前课程" : "全部授权课程"} · {studentFilter ? "当前学生" : "全部授权学生"}</span>
+                </div>
+              </Panel>
               <div className="stats-grid">
                 <div className="stat-card">
                   <div>
-                    我的班级
+                    授权课程
                     <GraduationCap size={20} />
                   </div>
-                  <strong>{d.classes.length}</strong>
+                  <strong>{(d.courses || d.classes).length}</strong>
                   <small>
-                    {d.classes.map((c) => c.title).join("、") || "暂无所属班级"}
+                    {(d.courses || d.classes).map((c) => c.title).join("、") || "暂无授权课程"}
                   </small>
                 </div>
                 <div className="stat-card">
                   <div>
-                    班级学生
+                    授权学生
                     <Users size={20} />
                   </div>
                   <strong>{d.students.length}</strong>
-                  <small>仅所属班级</small>
+                  <small>按课程权限去重</small>
                 </div>
                 <div className="stat-card">
-                  <div>提交总数</div>
-                  <strong>{d.submission_count}</strong>
-                  <small>实际提交记录</small>
+                  <div><BookOpen size={18} />客观题作答</div>
+                  <strong>{d.objective?.attempt_count ?? 0}</strong>
+                  <small>{d.objective?.accuracy == null ? "暂无作答" : `正确率 ${Math.round(d.objective.accuracy * 100)}%`}</small>
                 </div>
                 <div className="stat-card">
-                  <div>功能测试全部通过</div>
-                  <strong>{d.accepted_count}</strong>
-                  <small>按提交统计，非考试成绩</small>
+                  <div><Code2 size={18} />编程提交</div>
+                  <strong>{d.programming?.submission_count ?? d.submission_count}</strong>
+                  <small>{d.programming?.pass_rate == null ? "暂无提交" : `通过率 ${Math.round(d.programming.pass_rate * 100)}%`}</small>
                 </div>
               </div>
               <div className="two-columns">
-                <Panel title="知识掌握热力图">
+                <Panel title="知识点掌握度（编程评测证据）">
                   {heatmapOption ? (
                     <Chart height={330} option={heatmapOption} />
                   ) : (
                     <Empty>暂无实际提交，热力图将在评测后生成。</Empty>
                   )}
                 </Panel>
-                <Panel title="高频错误候选">
-                  {errorsOption ? (
-                    <Chart option={errorsOption} />
+                <Panel title="客观题各题型正确率">
+                  {objectiveOption ? (
+                    <Chart option={objectiveOption} />
                   ) : (
-                    <Empty>目前没有错误诊断证据。</Empty>
+                    <Empty>暂无客观题作答记录。</Empty>
                   )}
+                </Panel>
+              </div>
+              <div className="two-columns">
+                <Panel title="编程评测状态">
+                  {statusOption ? <Chart option={statusOption} /> : <Empty>暂无真实 Judge0 提交记录。</Empty>}
+                  <p className="fine">Judge0 提交 {d.programming?.judge0_count ?? 0} 次；客观题成绩不计入掌握度。</p>
+                </Panel>
+                <Panel title="错误诊断分布">
+                  {errorsOption ? <Chart option={errorsOption} /> : <Empty>目前没有错误诊断证据。</Empty>}
+                </Panel>
+              </div>
+              <div className="two-columns">
+                <Panel title="客观题知识点关联">
+                  {d.objective?.by_knowledge?.length ? <div className="analytics-bars">{d.objective.by_knowledge.slice(0, 8).map((item) => <div className="analytics-bar-row" key={item.id}><span>{item.name}</span><progress max={1} value={item.accuracy ?? 0} /><b>{item.accuracy == null ? "—" : `${Math.round(item.accuracy * 100)}%`}</b></div>)}</div> : <Empty>暂无客观题知识点数据。</Empty>}
+                </Panel>
+                <Panel title="客观题错题分布">
+                  {d.objective?.wrong_questions?.length ? <div className="analytics-wrong-list">{d.objective.wrong_questions.slice(0, 6).map((item) => <div key={item.question_id}><strong>{item.title}</strong><span>{item.wrong_count}/{item.attempt_count} 次错误 · {item.knowledge_points.map((point) => point.name).join("、") || "未关联知识点"}</span></div>)}</div> : <Empty>暂无错题记录。</Empty>}
                 </Panel>
               </div>
               <Panel title="学生学习情况">
@@ -233,7 +334,9 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                         <th>学生</th>
                         <th>有效观测知识</th>
                         <th>平均掌握度推断</th>
-                        <th>提交次数</th>
+                        <th>客观题</th>
+                        <th>编程提交</th>
+                        <th>阅读进度</th>
                         <th>详情</th>
                       </tr>
                     </thead>
@@ -247,7 +350,9 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                               ? `${Math.round(s.mean_mastery * 100)}%`
                               : "未观测"}
                           </td>
-                          <td>{s.submissions}</td>
+                          <td>{s.objective_attempts ?? "—"}</td>
+                          <td>{s.programming_submissions ?? s.submissions}</td>
+                          <td>{s.tracked_sections ? `${s.read_sections ?? 0}/${s.tracked_sections}` : "—"}</td>
                           <td>
                             <button
                               className="text-link"
@@ -263,7 +368,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                 </div>
               </Panel>
               {selected && (
-                <Panel title="学生证据详情">
+                <Panel title={`学生详情 · ${detail.data?.user?.display_name || selected}`}>
                   {detail.isLoading ? (
                     <Loading />
                   ) : detail.error ? (
@@ -280,11 +385,15 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                             </Badge>
                           ))}
                       </div>
-                      <p>
-                        {detail.data?.submissions.length
-                          ? `实际提交 ${detail.data.submissions.length} 次`
-                          : "该学生暂无实际提交。"}
-                      </p>
+                      <div className="detail-summary-grid">
+                        <div><span>客观题</span><strong>{detail.data?.objective.attempt_count ?? 0}</strong><small>{detail.data?.objective.accuracy == null ? "暂无正确率" : `正确率 ${Math.round(detail.data.objective.accuracy * 100)}%`}</small></div>
+                        <div><span>编程提交</span><strong>{detail.data?.programming.submission_count ?? 0}</strong><small>{detail.data?.programming.pass_rate == null ? "暂无通过率" : `通过率 ${Math.round(detail.data.programming.pass_rate * 100)}%`}</small></div>
+                        <div><span>阅读记录</span><strong>{detail.data?.progress?.courses.reduce((sum, item) => sum + item.read_sections, 0) ?? 0}</strong><small>已记录小节</small></div>
+                      </div>
+                      <div className="table-scroll analytics-records"><table><thead><tr><th>时间</th><th>类型</th><th>题目</th><th>结果</th><th>评测</th></tr></thead><tbody>
+                        {(detail.data?.objective_attempts || []).slice(0, 12).map((item) => <tr key={`objective-${item.id}`}><td>{new Date(item.created_at).toLocaleString()}</td><td><Badge>客观题</Badge></td><td>{item.title}</td><td>{item.correct ? <Badge tone="mint">正确 · {item.score}/{item.points}</Badge> : <Badge tone="orange">错误 · {item.score}/{item.points}</Badge>}</td><td>{item.knowledge_points?.map((point) => point.name).join("、") || "—"}</td></tr>)}
+                        {(detail.data?.submissions || []).slice(0, 12).map((item) => <tr key={`submission-${item.id}`}><td>{new Date(item.created_at).toLocaleString()}</td><td><Badge tone="mint"><Code2 size={12} />编程题</Badge></td><td>{item.problem_title}</td><td>{item.status} · {item.score == null ? "—" : `${item.score}分`}</td><td>{item.judge_mode === "judge0" ? <span className="record-mode"><CheckCircle2 size={13} /> Judge0 · {item.test_results.filter((test) => test.passed).length}/{item.test_results.length || 0}</span> : item.judge_mode}</td></tr>)}
+                      </tbody></table></div>
                     </>
                   )}
                 </Panel>

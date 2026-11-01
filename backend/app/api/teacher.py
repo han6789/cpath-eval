@@ -1,6 +1,6 @@
 import csv
 import io
-from collections import Counter
+from collections import Counter, defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -12,6 +12,7 @@ from app.db import get_db
 from app.models import (
     Classroom,
     Course,
+    CourseLearningProgress,
     Enrollment,
     GraphEdge,
     GraphNode,
@@ -22,8 +23,11 @@ from app.models import (
     ProjectKnowledge,
     ProjectProblem,
     ProjectWork,
+    ObjectiveAttempt,
+    ObjectiveQuestion,
     Submission,
     TestCase,
+    TestResult,
     User,
     uid,
 )
@@ -56,84 +60,307 @@ def course_access(db, user, course_id):
         raise HTTPException(403, "不能管理其他教师的课程资源")
 
 
-def report_submissions(db, user):
+def report_scope(db, user, course_id=None, student_id=None):
+    """Resolve the teacher's course/student scope once for every report query."""
+    classes = allowed_classes(db, user)
+    if course_id is not None:
+        course_access(db, user, course_id)
+        classes = [c for c in classes if c.course_id == course_id]
+    course_ids = sorted({c.course_id for c in classes})
+    class_ids = [c.id for c in classes]
+    students = set(db.scalars(select(Enrollment.user_id).where(Enrollment.class_id.in_(class_ids)))) if class_ids else set()
+    if student_id is not None and student_id not in students:
+        raise HTTPException(404, "学生不在可访问课程")
+    if student_id is not None:
+        students = {student_id}
+    return classes, course_ids, students
+
+
+def report_submissions(db, user, courses=None):
     # A student can also attend another teacher's course. Class membership
     # grants access to that learner, not to all of their submissions.
-    return select(Submission).join(Problem).where(Problem.course_id.in_(course_scope.course_ids(db, user)))
+    courses = course_scope.course_ids(db, user) if courses is None else courses
+    return select(Submission).join(Problem).where(Problem.course_id.in_(courses))
 
 
-def report_states(db, user, student_id):
-    visible = course_scope.knowledge_ids(db, user)
+def report_states(db, user, student_id, courses=None):
+    visible = course_scope.knowledge_ids(db, user, courses)
     return [state for state in states(db, student_id) if state["knowledge_id"] in visible]
 
 
+QUESTION_TYPES = ("single_choice", "multiple_choice", "true_false", "fill_blank")
+
+
+def _empty_objective_stats():
+    return {
+        "attempt_count": 0,
+        "correct_count": 0,
+        "accuracy": None,
+        "average_score": None,
+        "earned_points": 0,
+        "total_points": 0,
+        "by_type": {kind: {"attempt_count": 0, "correct_count": 0, "accuracy": None, "average_score": None}
+                     for kind in QUESTION_TYPES},
+        "by_knowledge": [],
+        "wrong_questions": [],
+        "recent": [],
+    }
+
+
+def _objective_stats(db, courses, students, limit=200):
+    result = _empty_objective_stats()
+    if not courses or not students:
+        return result
+    rows = list(db.scalars(
+        select(ObjectiveAttempt)
+        .join(ObjectiveQuestion, ObjectiveQuestion.id == ObjectiveAttempt.question_id)
+        .where(ObjectiveQuestion.course_id.in_(courses), ObjectiveAttempt.user_id.in_(students))
+        .order_by(ObjectiveAttempt.created_at.desc(), ObjectiveAttempt.id.desc())
+    ))
+    questions = {q.id: q for q in db.scalars(select(ObjectiveQuestion).where(ObjectiveQuestion.id.in_({r.question_id for r in rows})))}
+    names = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.id.in_({k for q in questions.values() for k in (q.content or {}).get("knowledge_ids", [])})))}
+    knowledge = defaultdict(lambda: {"attempt_count": 0, "correct_count": 0, "score": 0.0})
+    wrong = defaultdict(lambda: {"attempt_count": 0, "wrong_count": 0, "title": "", "kind": "", "knowledge_points": []})
+    score_ratios = []
+    for row in rows:
+        question = questions.get(row.question_id)
+        content = (question.content if question else {}) or {}
+        kind = question.question_type if question else content.get("kind", "unknown")
+        stats = result["by_type"].setdefault(kind, {"attempt_count": 0, "correct_count": 0, "accuracy": None, "average_score": None})
+        value = row.result or {}
+        score = float(value.get("score") or 0)
+        points = float(value.get("points") or content.get("points") or 0)
+        correct = bool(value.get("correct"))
+        ratio = score / points if points else (1.0 if correct else 0.0)
+        result["attempt_count"] += 1
+        result["correct_count"] += int(correct)
+        result["earned_points"] += score
+        result["total_points"] += points
+        score_ratios.append(ratio)
+        stats["attempt_count"] += 1
+        stats["correct_count"] += int(correct)
+        stats.setdefault("_ratios", []).append(ratio)
+        ids = list(content.get("knowledge_ids") or [])
+        for kid in ids:
+            item = knowledge[kid]
+            item["attempt_count"] += 1
+            item["correct_count"] += int(correct)
+            item["score"] += ratio
+        key = row.question_id
+        wrong[key]["attempt_count"] += 1
+        wrong[key]["wrong_count"] += int(not correct)
+        wrong[key]["title"] = content.get("title") or value.get("question", {}).get("title") or row.question_id
+        wrong[key]["kind"] = kind
+        wrong[key]["knowledge_points"] = [{"id": kid, "name": names.get(kid, kid)} for kid in ids]
+        if len(result["recent"]) < limit:
+            result["recent"].append({
+                "id": row.id, "question_id": row.question_id, "student_id": row.user_id,
+                "course_id": question.course_id if question else None, "kind": kind,
+                "title": wrong[key]["title"], "score": score, "points": points,
+                "correct": correct, "created_at": row.created_at,
+                "knowledge_points": wrong[key]["knowledge_points"],
+            })
+    result["accuracy"] = result["correct_count"] / result["attempt_count"] if result["attempt_count"] else None
+    result["average_score"] = sum(score_ratios) / len(score_ratios) * 100 if score_ratios else None
+    for stats in result["by_type"].values():
+        ratios = stats.pop("_ratios", [])
+        stats["accuracy"] = stats["correct_count"] / stats["attempt_count"] if stats["attempt_count"] else None
+        stats["average_score"] = sum(ratios) / len(ratios) * 100 if ratios else None
+    result["by_knowledge"] = [
+        {"id": kid, "name": names.get(kid, kid), "attempt_count": item["attempt_count"],
+         "correct_count": item["correct_count"],
+         "accuracy": item["correct_count"] / item["attempt_count"] if item["attempt_count"] else None}
+        for kid, item in sorted(knowledge.items(), key=lambda pair: (-pair[1]["attempt_count"], pair[0]))
+    ]
+    result["wrong_questions"] = [
+        {"question_id": kid, **item} for kid, item in sorted(wrong.items(), key=lambda pair: (-pair[1]["wrong_count"], pair[0]))
+        if item["wrong_count"]
+    ][:20]
+    return result
+
+
+def _serialize_test_result(row, case):
+    data = {
+        "id": row.id, "test_case_id": row.test_case_id, "hidden": bool(case.hidden),
+        "status": row.status, "passed": row.passed, "time": row.time, "memory": row.memory,
+        "token": row.token,
+    }
+    if not case.hidden:
+        data.update({"stdout": row.stdout, "stderr": row.stderr, "compile_output": row.compile_output})
+    else:
+        data["compile_output"] = row.compile_output
+    return data
+
+
+def _submission_public(db, submission, include_code=False):
+    problem = db.get(Problem, submission.problem_id)
+    tests = []
+    for row, case in db.execute(
+        select(TestResult, TestCase).join(TestCase, TestCase.id == TestResult.test_case_id)
+        .where(TestResult.submission_id == submission.id).order_by(TestResult.id)
+    ):
+        tests.append(_serialize_test_result(row, case))
+    data = {
+        "id": submission.id, "problem_id": submission.problem_id,
+        "problem_title": problem.title if problem else submission.problem_id,
+        "course_id": problem.course_id if problem else None,
+        "status": submission.status, "score": submission.score, "pass_ratio": submission.pass_ratio,
+        "judge_mode": submission.judge_mode, "created_at": submission.created_at,
+        "diagnostics": submission.diagnostics, "feedback": submission.feedback,
+        "test_results": tests,
+    }
+    if include_code:
+        data["code"] = submission.code
+    return data
+
+
+def _programming_stats(db, courses, students, limit=200):
+    result = {"submission_count": 0, "accepted_count": 0, "pass_rate": None, "average_score": None,
+              "judge0_count": 0, "by_status": {}, "by_knowledge": [], "recent": []}
+    if not courses or not students:
+        return result
+    rows = list(db.scalars(
+        select(Submission).join(Problem).where(
+            Problem.course_id.in_(courses), Submission.user_id.in_(students)
+        ).order_by(Submission.created_at.desc(), Submission.id.desc())
+    ))
+    problem_ids = {s.problem_id for s in rows}
+    mappings = defaultdict(list)
+    for mapping in db.scalars(select(ProblemKnowledge).where(ProblemKnowledge.problem_id.in_(problem_ids))):
+        mappings[mapping.problem_id].append(mapping.knowledge_id)
+    names = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.id.in_({k for values in mappings.values() for k in values})))}
+    scores = []
+    knowledge = defaultdict(lambda: {"submission_count": 0, "accepted_count": 0})
+    for row in rows:
+        result["submission_count"] += 1
+        accepted = row.status == "accepted" or row.pass_ratio == 1
+        result["accepted_count"] += int(accepted)
+        result["judge0_count"] += int(row.judge_mode == "judge0")
+        result["by_status"][row.status] = result["by_status"].get(row.status, 0) + 1
+        if row.score is not None:
+            scores.append(float(row.score))
+        for kid in mappings.get(row.problem_id, []):
+            item = knowledge[kid]
+            item["submission_count"] += 1
+            item["accepted_count"] += int(accepted)
+        if len(result["recent"]) < limit:
+            result["recent"].append(_submission_public(db, row))
+    result["pass_rate"] = result["accepted_count"] / result["submission_count"] if result["submission_count"] else None
+    result["average_score"] = sum(scores) / len(scores) if scores else None
+    result["by_knowledge"] = [
+        {"id": kid, "name": names.get(kid, kid), **item,
+         "pass_rate": item["accepted_count"] / item["submission_count"] if item["submission_count"] else None}
+        for kid, item in sorted(knowledge.items(), key=lambda pair: (-pair[1]["submission_count"], pair[0]))
+    ]
+    return result
+
+
+def _progress_stats(db, courses, students):
+    if not courses or not students:
+        return {"learners": 0, "courses": []}
+    rows = list(db.scalars(select(CourseLearningProgress).where(
+        CourseLearningProgress.course_id.in_(courses), CourseLearningProgress.user_id.in_(students)
+    )))
+    by_course = defaultdict(lambda: {"students": set(), "read_sections": 0, "tracked_sections": 0})
+    for row in rows:
+        item = by_course[row.course_id]
+        item["students"].add(row.user_id)
+        sections = row.sections or {}
+        item["tracked_sections"] += len(sections)
+        item["read_sections"] += sum(bool((value or {}).get("read_block_ids")) for value in sections.values())
+    return {"learners": len({row.user_id for row in rows}), "courses": [
+        {"course_id": cid, "students": len(item["students"]), "tracked_sections": item["tracked_sections"],
+         "read_sections": item["read_sections"]}
+        for cid, item in sorted(by_course.items())
+    ]}
+
+
 @router.get("/overview")
-def overview(user: User = Depends(teacher), db: Session = Depends(get_db)):
-    students = allowed_students(db, user)
-    rows = list(db.scalars(report_submissions(db, user).where(Submission.user_id.in_(students))))
+def overview(course_id: str | None = None, student_id: str | None = None,
+             user: User = Depends(teacher), db: Session = Depends(get_db)):
+    classes, courses, students = report_scope(db, user, course_id, student_id)
+    rows = list(db.scalars(report_submissions(db, user, courses).where(Submission.user_id.in_(students)))) if students else []
     errors = Counter(d["error_pattern"] for s in rows for d in s.diagnostics)
+    objective = _objective_stats(db, courses, students)
+    programming = _programming_stats(db, courses, students)
+    progress = _progress_stats(db, courses, students)
     learners = []
     for id in sorted(students):
-        observed = [s for s in report_states(db, user, id) if s["observations"]]
+        observed = [s for s in report_states(db, user, id, courses) if s["observations"]]
+        objective_attempts = _objective_stats(db, courses, {id})["attempt_count"]
+        programming_submissions = sum(s.user_id == id for s in rows)
+        learner_progress = _progress_stats(db, courses, {id})
+        learner_read_sections = sum(item["read_sections"] for item in learner_progress["courses"])
+        learner_tracked_sections = sum(item["tracked_sections"] for item in learner_progress["courses"])
         learners.append(
             {
                 **user_public(db.get(User, id)),
                 "observed_knowledge": len(observed),
                 "mean_mastery": sum(s["mastery"] for s in observed) / len(observed) if observed else None,
-                "submissions": sum(s.user_id == id for s in rows),
+                "submissions": programming_submissions,
                 "states": observed,
+                "objective_attempts": objective_attempts,
+                "programming_submissions": programming_submissions,
+                "read_sections": learner_read_sections,
+                "tracked_sections": learner_tracked_sections,
             }
         )
     return ok(
         {
-            "classes": [{"id": c.id, "title": c.title, "course_id": c.course_id} for c in allowed_classes(db, user)],
+            "classes": [{"id": c.id, "title": c.title, "course_id": c.course_id} for c in classes],
+            "courses": [{"id": cid, "title": db.get(Course, cid).title} for cid in courses],
             "students": learners,
             "errors": dict(errors),
             "submission_count": len(rows),
             "accepted_count": sum(s.status == "accepted" for s in rows),
-            "data_note": "仅展示所属班级的真实提交；空记录不生成成绩。",
+            "objective": objective,
+            "programming": programming,
+            "progress": progress,
+            "filters": {"course_id": course_id, "student_id": student_id},
+            "data_note": "仅展示授权课程内的真实作答、Judge0 提交和阅读进度；客观题成绩不写入编程掌握度或动态学习路径。",
         }
     )
 
 
 @router.get("/students/{id}")
-def student_detail(id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
-    if id not in allowed_students(db, user):
-        raise HTTPException(404, "学生不在可访问班级")
+def student_detail(id: str, course_id: str | None = None,
+                   user: User = Depends(teacher), db: Session = Depends(get_db)):
+    _, courses, _ = report_scope(db, user, course_id, id)
+    objective = _objective_stats(db, courses, {id})
+    programming = _programming_stats(db, courses, {id})
+    rows = list(db.scalars(report_submissions(db, user, courses).where(Submission.user_id == id)
+                          .order_by(Submission.created_at.desc()).limit(100)))
     return ok(
         {
             "user": user_public(db.get(User, id)),
-            "states": report_states(db, user, id),
-            "submissions": [
-                {
-                    "id": s.id,
-                    "problem_id": s.problem_id,
-                    "status": s.status,
-                    "score": s.score,
-                    "created_at": s.created_at,
-                    "diagnostics": s.diagnostics,
-                }
-                for s in db.scalars(
-                    report_submissions(db, user)
-                    .where(Submission.user_id == id).order_by(Submission.created_at.desc()).limit(100)
-                )
-            ],
+            "course_id": course_id,
+            "states": report_states(db, user, id, courses),
+            "objective": objective,
+            "programming": programming,
+            "submissions": [_submission_public(db, s, include_code=True) for s in rows],
+            "objective_attempts": objective["recent"],
+            "progress": _progress_stats(db, courses, {id}),
         }
     )
 
 
 @router.get("/report.csv")
-def export(user: User = Depends(teacher), db: Session = Depends(get_db)):
+def export(course_id: str | None = None, student_id: str | None = None,
+           user: User = Depends(teacher), db: Session = Depends(get_db)):
+    _, courses, students = report_scope(db, user, course_id, student_id)
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["学生ID", "姓名", "知识点ID", "知识点", "掌握度推断", "有效证据次数", "数据来源"])
+    writer.writerow(["学生ID", "姓名", "知识点ID", "知识点", "掌握度推断", "有效证据次数", "数据来源",
+                     "客观题作答数", "客观题正确率", "编程提交数", "编程通过率"])
 
     def safe(value):
         value = str(value)
         return "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
 
-    for id in sorted(allowed_students(db, user)):
-        for s in report_states(db, user, id):
+    for id in sorted(students):
+        objective = _objective_stats(db, courses, {id})
+        programming = _programming_stats(db, courses, {id})
+        for s in report_states(db, user, id, courses):
             writer.writerow(
                 [
                     safe(id),
@@ -143,6 +370,8 @@ def export(user: User = Depends(teacher), db: Session = Depends(get_db)):
                     s["mastery"] if s["observations"] else "未观测",
                     s["observations"],
                     s["data_source"],
+                    objective["attempt_count"], objective["accuracy"],
+                    programming["submission_count"], programming["pass_rate"],
                 ]
             )
     return Response(
