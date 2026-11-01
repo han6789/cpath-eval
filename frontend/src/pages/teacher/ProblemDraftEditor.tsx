@@ -23,6 +23,7 @@ import {
   type ValidationCaseResult,
 } from "../../problemAuthoringTypes";
 import KnowledgePicker from "../../components/KnowledgePicker";
+import TestCaseImport from "./TestCaseImport";
 import "./problemAuthoring.css";
 
 type TestForm = Omit<DraftContent["tests"][number], "weight"> & { weight: string };
@@ -749,6 +750,7 @@ export default function ProblemDraftEditor({
         searchLabel="搜索本课程知识点"
       />
 
+      <TestCaseImport draft={draft} disabled={locked || dirty} onSaved={row => { adopt(row); setNotice("测试用例已追加并保存，请重新执行标准解验证。"); }} />
       <div className="authoring-testhead">
         <h3>
           测试用例（{form.tests.length}；验证/发布要求 3..30 且至少 1 公开 + 1 隐藏）

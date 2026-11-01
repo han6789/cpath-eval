@@ -83,6 +83,9 @@ export default function Path() {
       {path.data?.planning?.origin === "llm_goal" && (
         <RouteAdjustments pathId={path.data.id} />
       )}
+      <details className="advanced-planning">
+      <summary>高级选项：不用模型时的规则规划</summary>
+      <p className="fine">默认使用上方“目标 → 预览 → 确认”流程。只有需要规则回退时才展开；切换不会删除 AI 路线历史。</p>
       <Panel title="调整学习目标">
         <div className="path-settings">
           <label>
@@ -150,6 +153,7 @@ export default function Path() {
         </div>
         {knowledge.error && <ErrorBox error={knowledge.error} />}
       </Panel>
+      </details>
       {(path.error || generate.error || complete.error) && (
         <ErrorBox error={path.error || generate.error || complete.error} />
       )}

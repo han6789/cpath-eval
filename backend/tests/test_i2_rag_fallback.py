@@ -34,7 +34,8 @@ def test_course_chat_fallback_does_not_claim_unobserved_test_failures(
     reply = response.json()["data"]
     assert reply["mode"] == "rules"
     assert reply["evidence"]["assessment_applicability"] == "missing"
-    assert "无法判断测试是否通过" in reply["content"]
+    assert "当前模型服务未提供可用回答" in reply["content"]
+    assert "不要求先提交代码" in reply["content"]
     assert "部分测试未通过" not in reply["content"]
     assert "全部通过" not in reply["content"]
     assert counts() == before

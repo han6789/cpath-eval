@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { scopedHref } from "../../app/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Empty, ErrorBox, Loading, PageTitle, Panel } from "../../components";
 import { api } from "../../api";
@@ -7,6 +8,7 @@ import type { User } from "../../types";
 
 // 我的课程：复用 GET /courses 的真实授权课程；不从演示题库拼造课程。
 export default function Courses() {
+  const [params] = useSearchParams();
   const client = useQueryClient();
   const me = client.getQueryData<User>(["me"]);
   const courses = useQuery({
@@ -33,7 +35,7 @@ export default function Courses() {
             <Panel key={c.id} title={c.title}>
               <p className="fine">{c.description || "教师暂未填写课程说明。"}</p>
               <p>
-                <Link className="primary" to={`/courses/${c.id}`}>
+                <Link className="primary" to={scopedHref(`/courses/${c.id}`, { editionId: params.get("course") === c.id ? params.get("edition") || undefined : undefined })}>
                   进入课程 →
                 </Link>
               </p>

@@ -251,7 +251,24 @@ def extract(db, user, document_id, request):
         )
     kids = [ids[n.key] for n in output.nodes if n.kind == "KnowledgePoint"]
     binding = next((r for r in data["resources"] if r["kind"] == "document" and r["target_id"] == doc.id), None)
-    if binding:
+    # Resource mappings are part of a lesson generation's immutable context.
+    # Candidate extraction must not silently rewrite a mapping used by an
+    # inherited generation (including a pending proposal). Keep its citations
+    # on the new nodes; changing the existing binding remains an explicit edit.
+    used_by_generation = any(
+        ref["kind"] == "document" and ref["target_id"] == doc.id
+        for lesson in data.get("lessons", [])
+        for generation in lesson["generations"]
+        for ref in generation["resource_refs"]
+    )
+    binding_warnings = []
+    if binding and used_by_generation:
+        binding_warnings.append(
+            "原资料绑定已被小节正文生成记录引用，本次保留其知识点映射和可见性。"
+            "新候选保留原文引用；资料与新增知识点的关联仍需教师在课程编排中明确处理，"
+            "调整既有正文上下文时仍须通过正文版本校验。"
+        )
+    elif binding:
         binding["knowledge_ids"] = sorted(set(binding["knowledge_ids"]) | set(kids))
     else:
         data["resources"].append(
@@ -281,7 +298,7 @@ def extract(db, user, document_id, request):
         chunk_ids=request.chunk_ids,
         nodes=reviews,
         relations=relations,
-        warnings=output.warnings
+        warnings=output.warnings + binding_warnings
         + [
             "置信度不是审核结论；同名项须人工决定合并或保留。",
             "原件默认仅教师可见；学生检索需索引、资料可见与课程绑定均通过。",

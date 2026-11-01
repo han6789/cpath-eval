@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { CheckCircle2, CircleHelp, AlertCircle, RefreshCw, ShieldCheck } from "lucide-react";
+import { api } from "../../api";
+import { searchProblems } from "../../catalogSearch";
+import { Badge, ErrorBox } from "../../components";
+import type { CourseEdition } from "../../curriculumTypes";
+import type { CourseDocument } from "../../types";
+import { hasInferenceBlocks, lessonBlockers, readLessons } from "../../lessonTypes";
+
+type Finding = { title: string; state: "ready" | "blocked" | "unknown"; detail: string };
+export function localPublicationFindings(edition: CourseEdition): Finding[] {
+  const c = edition.curriculum, chapters = c.nodes.filter(n => n.kind === "Chapter"), sections = c.nodes.filter(n => n.kind === "Section");
+  const structureReady = chapters.length > 0 && sections.length > 0 && c.nodes.some(n => n.kind === "KnowledgePoint") && sections.every(s => chapters.some(ch => ch.id === s.parent_id)) && c.nodes.filter(n => n.kind === "KnowledgePoint").every(k => c.nodes.some(n => n.id === k.parent_id && ["Chapter", "Section"].includes(n.kind)));
+  const lessons = readLessons(c);
+  const missing = sections.filter(s => !lessons.some(l => l.section_id === s.id && l.content_revision > 0));
+  const invalid = lessons.filter(l => l.content_revision > 0 && (lessonBlockers(l.blocks, l.citations).length || hasInferenceBlocks(l.blocks)));
+  const pending = (c.extraction?.nodes.filter(n => n.resolution === "pending").length || 0) + (c.extraction?.relations.filter(r => r.resolution === "pending").length || 0) + lessons.reduce((n, l) => n + l.generations.filter(g => g.disposition === "pending").length, 0);
+  return [
+    { title: "课程结构", state: structureReady ? "ready" : "blocked", detail: `${chapters.length} 章 / ${sections.length} 节；${structureReady ? "章、节与知识点归属已核对" : "请补齐层级与知识点归属"}。环路、来源及语义以服务端校验为准。` },
+    { title: "小节正文", state: sections.length && !missing.length && !invalid.length ? "ready" : "blocked", detail: `${sections.length - missing.length}/${sections.length} 节有正文；${invalid.length} 节存在内容块、引用或待核实推测问题。` },
+    { title: "知识候选与正文提案", state: pending ? "blocked" : "ready", detail: pending ? `${pending} 项仍待教师处置。` : "当前版本无待处置候选或正文提案。已采纳不代表已发布。" },
+    { title: "审核与发布状态", state: ["approved", "published"].includes(edition.status) ? "ready" : "blocked", detail: edition.status === "approved" ? "审核通过，尚未发布；需要教师明确确认。" : edition.status === "published" ? "这是已发布版本；是否学生当前可见以正式指针为准。" : "草稿需要保存送审，待审核版需要审核通过后才能发布。" },
+  ];
+}
+
+export default function PublicationCheck({ edition, dirty }: { edition: CourseEdition; dirty: boolean }) {
+  const docs = useQuery({ queryKey: ["publication-documents", edition.course_id, edition.revision], queryFn: ({ signal }) => api<CourseDocument[]>(`/teacher/materials?course_id=${encodeURIComponent(edition.course_id)}`, { signal }), retry: false });
+  const management = useQuery({ queryKey: ["publication-access", edition.course_id, edition.revision], queryFn: ({ signal }) => api<{ id: string; student_count: number; published_id: string | null; number: number | null }[]>("/teacher/course-management", { signal }), retry: false });
+  const catalog = useQuery({ queryKey: ["publication-resources", edition.course_id, edition.revision], queryFn: ({ signal }) => api<{ kind: string; id: string; knowledge_ids: string[] }[]>(`/teacher/courses/${edition.course_id}/resource-catalog`, { signal }), retry: false });
+  const bindings = edition.curriculum.resources;
+  const docBindings = bindings.filter(r => r.kind === "document" && r.visibility === "student");
+  const badDocs = docs.data ? docBindings.filter(b => { const d = docs.data.find(d => d.id === b.target_id); return !d || !d.published || d.error || d.status !== "indexed" || d.processing?.index !== "complete"; }) : [];
+  const problems = bindings.filter(r => r.kind === "problem");
+  const problemIds = problems.map(p => p.target_id);
+  const problemFacts = useQuery({
+    queryKey: ["publication-problem-facts", edition.course_id, edition.id, edition.revision, problemIds], retry: false,
+    queryFn: async ({ signal }) => {
+      const groups = Array.from({ length: Math.ceil(problemIds.length / 100) }, (_, i) => problemIds.slice(i * 100, (i + 1) * 100));
+      const pages = await Promise.all(groups.map(ids => searchProblems({ page: 1, page_size: 100, ids, course_id: edition.course_id, edition_id: edition.id, expected_revision: edition.revision }, { signal })));
+      return pages.flatMap(p => p.items);
+    },
+  });
+  const historicalVerified = problemFacts.data?.filter(p => p.authoring_verification === "passed_at_publish").length ?? 0;
+  const mismatched = catalog.data ? bindings.filter(b => { const real = catalog.data.find(r => r.kind === b.kind && r.id === b.target_id); return !real || (["problem", "project", "card"].includes(b.kind) && [...b.knowledge_ids].sort().join() !== [...real.knowledge_ids].sort().join()); }) : [];
+  const managed = management.data?.find(c => c.id === edition.course_id);
+  const findings: Finding[] = [
+    { title: "保存状态", state: dirty ? "blocked" : "ready", detail: dirty ? "存在本地未保存内容；以下检查以服务器已保存版本为准。" : `服务器课程修订 r${edition.revision}；未发现本地未保存输入。` },
+    ...localPublicationFindings(edition),
+    { title: "学生资料可用性", state: !docs.data || docs.error || badDocs.some(b => !docs.data.find(d => d.id === b.target_id)?.processing) ? "unknown" : badDocs.length ? "blocked" : "ready", detail: !docs.data || docs.error ? "无法确认：资料接口尚未成功返回。" : badDocs.length ? `${badDocs.length} 份绑定资料未满足发布/索引条件，或未提供当前处理状态。` : `${docBindings.length} 份学生资料绑定已发布且当前索引完成；最终来源指纹由发布 API 复核。` },
+    { title: "资源绑定与知识映射", state: !catalog.data || catalog.error ? "unknown" : mismatched.length ? "blocked" : "ready", detail: !catalog.data || catalog.error ? "无法确认：真实资源目录尚未成功读取。" : `${bindings.length} 条资源绑定；${mismatched.length} 条不存在或知识映射不一致。` },
+    { title: "题目真实评测验证", state: problems.length ? "unknown" : "ready", detail: !problems.length ? "当前版本没有编程题绑定。" : !problemFacts.data || problemFacts.error ? "无法确认：题目验证标记尚未成功读取。" : `${problems.length} 道关联题中，${historicalVerified} 道有发布时验证标记，${problems.length - historicalVerified} 道未提供该标记。接口不提供当前内容与验证记录的可比对指纹，当前评测验证无法确认；学生曾通过不等于题目当前已验证。` },
+    { title: "学生访问权限", state: !managed || management.error || managed.student_count > 0 ? "unknown" : "blocked", detail: managed ? `本教师管理范围内 ${managed.student_count} 位已选课学生。选课统计不能确认每位学生对本版全部原件及练习的实际准入，无法确认；仍需学生读取接口实时判定。` : "无法确认：课程及选课统计尚未成功读取。" },
+  ];
+  return <section className="author-publication-check" aria-label="发布前核对"><header><div><span className="studio-overline">RELEASE / 课程发布</span><h2>发布前核对</h2><p className="fine">来自当前服务器版本及实时接口。前端核对不能替代服务端版本、来源、正文上下文与发布指纹校验。</p></div><button className="secondary" onClick={() => { void docs.refetch(); void management.refetch(); void catalog.refetch(); }}><RefreshCw size={15} />重新检查</button></header>
+    <p className="author-publication-current"><ShieldCheck size={17} />学生当前可见：{managed?.published_id ? `第 ${managed.number} 版` : management.isSuccess ? "尚无正式发布版" : "无法确认"}；当前查看：第 {edition.number} 版。</p>
+    {[docs.error, catalog.error, management.error, problemFacts.error].filter(Boolean).map((e, i) => <ErrorBox key={i} error={e} />)}
+    <ul>{findings.map(f => <li key={f.title} className={f.state}>{f.state === "ready" ? <CheckCircle2 size={19} /> : f.state === "blocked" ? <AlertCircle size={19} /> : <CircleHelp size={19} />}<div><h3>{f.title}</h3><p>{f.detail}</p></div><Badge tone={f.state === "ready" ? "mint" : "amber"}>{f.state === "ready" ? "已核对" : f.state === "blocked" ? "需处理" : "无法确认"}</Badge></li>)}</ul>
+    {!!problemFacts.data?.length && <details><summary>查看关联题目的真实验证标记</summary><ul>{problemFacts.data.map(p => <li key={p.id}>{p.title} · {p.authoring_verification === "passed_at_publish" ? "有历史发布验证标记" : "未提供发布验证记录"} · {p.publication_scope === "published" ? "已绑定当前正式课程" : "非当前正式课程绑定"}</li>)}</ul></details>}
+  </section>;
+}
+
+export function PublishConfirmation({ edition, busy, onCancel, onConfirm }: { edition: CourseEdition; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [accepted, setAccepted] = useState(false);
+  useEffect(() => { const previous = document.activeElement as HTMLElement | null; const dialog = ref.current; dialog?.showModal(); return () => { dialog?.close(); previous?.focus(); }; }, []);
+  return <dialog ref={ref} className="author-publish-dialog" aria-labelledby="publish-confirm-title" onCancel={onCancel}><h2 id="publish-confirm-title">确认发布第 {edition.number} 版？</h2><p>发布后，学生与 AI 将读取本版。旧版本与学习记录保留。本操作仍由服务器重新校验；任何冲突都必须回读核对。</p><p className="notice">发布检查中“无法确认”的项目需要人工核实，不能当作已通过。审核通过也不表示已经发布。</p><label className="author-checkbox"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />我已核对目录、正文、资料、题目和访问权限，并确认切换正式版本。</label><div className="author-dialog-actions"><button className="secondary" disabled={busy} onClick={onCancel}>取消，保持当前正式版</button><button className="primary" disabled={!accepted || busy} onClick={onConfirm}>确认发布第 {edition.number} 版</button></div></dialog>;
+}

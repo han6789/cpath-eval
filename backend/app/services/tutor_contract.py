@@ -820,7 +820,8 @@ def validate_output(raw: str, context: TutorContext) -> TutorOutput:
             ),
         ]
     )
-    if output.feedback.level == 1 and re.search(r"```|#include|int\s+main\s*\(", text):
+    free_chat = context.problem is None and context.lesson_context is None and context.guidance is None
+    if not free_chat and output.feedback.level == 1 and re.search(r"```|#include|int\s+main\s*\(", text):
         raise ContractViolation("hint_policy_solution_disclosure")
     known = {k.id for k in context.knowledge}
     assessment = context.assessment

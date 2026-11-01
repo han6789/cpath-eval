@@ -28,6 +28,7 @@ import type {
   Submission,
   User,
 } from "../types";
+import LearningCourses from "./courses/LearningCourseCard";
 
 function pathItemUrl(item: PathItem) {
   return `/path#item-${encodeURIComponent(item.id)}`;
@@ -163,11 +164,12 @@ export default function Dashboard({ user }: { user: User }) {
   return (
     <>
       <PageTitle
-        eyebrow="YOUR LEARNING, CONNECTED"
+        eyebrow="我的学习空间"
         title={`${user.display_name}，开始今天的探索`}
         description="每一次尝试，都在连接知识与实践。"
         action={<span className="date-chip">C 语言 · 学习空间</span>}
       />
+      <LearningCourses compact />
       <section className="welcome-banner">
         <div className="welcome-content">
           <Badge tone="mint">

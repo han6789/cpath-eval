@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, MessagesSquare, Plus, Send, Sparkles } from "lucide-react";
@@ -14,20 +14,27 @@ import {
 import { HINT_LEVELS, buildTutorRequest, sendTutorMessage } from "../tutor";
 import type { Problem, User, TutorReply } from "../types";
 import CourseSources from "../CourseSources";
+import AnswerText from "../components/AnswerText";
+import { streamTutorMessage } from "../tutorStream";
 type Message = {
   role: string;
   content: string;
   mode: string;
   evidence?: Partial<TutorReply["evidence"]>;
 };
-type Session = { id: string; problem_id: string | null; created_at: string };
+type Session = { id: string; problem_id: string | null; course_id?: string | null; created_at: string; lesson_context?: unknown };
 export default function Chat() {
-  const [params] = useSearchParams(),
+  const [params, setParams] = useSearchParams(),
     client = useQueryClient(),
-    [session, setSession] = useState<string | null>(null),
+    [session, setSession] = useState<string | null>(params.get("session")),
     [problem, setProblem] = useState(params.get("problem") || ""),
-    [message, setMessage] = useState(""),
+    [message, setMessage] = useState((params.get("question") || "").slice(0, 4000)),
     [level, setLevel] = useState(1);
+  const [course, setCourse] = useState(params.get("course") || "");
+  const [streaming, setStreaming] = useState(true), [progress, setProgress] = useState("");
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+  const courses = useQuery({ queryKey: ["chat-courses"], queryFn: () => api<{ id: string; title: string }[]>("/courses") });
   const sessions = useQuery({
     queryKey: ["chat-sessions"],
     queryFn: () => api<Session[]>("/chat/sessions"),
@@ -54,8 +61,10 @@ export default function Chat() {
         message: text,
         hintLevel: level,
         currentCode: draft,
+        ...(course ? { extras: { course_id: course } } : {}),
       });
-      return sendTutorMessage(request);
+      abort.current = new AbortController();
+      return streaming ? streamTutorMessage(request, { signal: abort.current.signal, onProgress: setProgress }) : sendTutorMessage(request);
     },
     onSuccess: (r) => {
       setSession(r.session_id);
@@ -68,36 +77,48 @@ export default function Chat() {
     setSession(null);
     setMessage("");
     send.reset();
+    const next = new URLSearchParams(params);
+    next.delete("session");
+    setParams(next, { replace: true });
   };
   return (
     <>
       <PageTitle
-        eyebrow="THINK TOGETHER, LEARN INDEPENDENTLY"
+        eyebrow="一起思考 · 自主理解"
         title="AI 学伴"
-        description="结合课程资料、当前代码和评测证据给出分级提示，并展示可核对的课程来源。"
+        description="可以聊编程、学习方法或一般问题。关联题目时使用真实评测证据；检索到教材依据时展示可核对的引用。"
       />
       <div className="chat-layout">
         <Panel title="学习对话" className="chat-sidebar">
-          <button className="secondary" onClick={newSession}>
+          <button className="secondary" onClick={newSession} disabled={send.isPending}>
             <Plus size={16} />
             新建对话
           </button>
           {sessions.error && <ErrorBox error={sessions.error} />}
           <div className="session-list">
-            {sessions.data?.map((s) => (
+            {sessions.data?.filter(s => !s.lesson_context).map((s) => (
               <button
                 className={session === s.id ? "active" : ""}
                 key={s.id}
+                disabled={send.isPending}
                 onClick={() => {
                   setSession(s.id);
                   setProblem(s.problem_id || "");
+                  setCourse(s.course_id || "");
+                  const next = new URLSearchParams(params);
+                  next.set("session", s.id);
+                  next.delete("question");
+                  if (s.course_id) next.set("course", s.course_id); else next.delete("course");
+                  if (s.problem_id) next.set("problem", s.problem_id); else next.delete("problem");
+                  if (s.course_id !== course) next.delete("edition");
+                  setParams(next, { replace: true });
                   send.reset();
                 }}
               >
                 <MessagesSquare size={16} />
                 <span>
                   {problems.data?.find((p) => p.id === s.problem_id)?.title ||
-                    "课程学习"}
+                    (s.course_id ? courses.data?.find(c => c.id === s.course_id)?.title || "课程问答" : "自由问答")}
                   <small>
                     {new Date(s.created_at).toLocaleString("zh-CN")}
                   </small>
@@ -114,15 +135,24 @@ export default function Chat() {
         </Panel>
         <Panel className="chat-main">
           <div className="chat-options">
+            <label>课程上下文<select aria-label="问答课程" value={course} disabled={!!session || send.isPending}
+              onChange={e => {
+                setCourse(e.target.value); setProblem("");
+                const next = new URLSearchParams(params);
+                for (const key of ["course", "edition", "problem", "session", "question"]) next.delete(key);
+                if (e.target.value) next.set("course", e.target.value);
+                setParams(next, { replace: true });
+              }}><option value="">自由问答</option>
+              {courses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
             <label>
               当前题目
               <select
                 aria-label="学伴当前题目"
-                disabled={!!session}
+                disabled={!!session || send.isPending}
                 value={problem}
                 onChange={(e) => setProblem(e.target.value)}
               >
-                <option value="">课程学习（不限定题目）</option>
+                <option value="">自由问答（不限定题目）</option>
                 {problems.data?.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
@@ -130,11 +160,12 @@ export default function Chat() {
                 ))}
               </select>
             </label>
-            <label>
+            <label hidden={!problem}>
               提示层级
               <select
                 aria-label="提示层级"
                 value={level}
+                disabled={send.isPending}
                 onChange={(e) => setLevel(Number(e.target.value))}
               >
                 {HINT_LEVELS.map((h) => (
@@ -146,6 +177,7 @@ export default function Chat() {
             </label>
           </div>
           {problems.error && <ErrorBox error={problems.error} />}
+          {courses.error && <ErrorBox error={courses.error} />}
           <div className="messages">
             {history.isLoading ? (
               <Loading />
@@ -163,33 +195,24 @@ export default function Chat() {
                           ? "模型辅助反馈"
                           : "规则反馈"}
                     </Badge>
-                    <p>{m.content}</p>
+                    <AnswerText text={m.content} />
                     {m.role === "assistant" && (
                       <CourseSources
                         retrieval={m.evidence?.course_materials}
                         citations={m.evidence?.course_citations}
                       />
                     )}
-                    {m.role === "assistant" && m.evidence && (
-                      <details>
-                        <summary>本条提示参考的证据</summary>
-                        <pre>{JSON.stringify(m.evidence, null, 2)}</pre>
-                      </details>
-                    )}
+                    {m.role === "assistant" && m.evidence?.submission_id && <p className="fine">参考了你的最近一次公开评测。<Link to="/report" className="text-link">查看学习记录 →</Link></p>}
                   </div>
                 </article>
               ))
             ) : (
               <Empty>
                 <Bot size={42} />
-                <h2>一起拆解问题</h2>
-                <p>告诉我你的思路，或提交后询问“下一步该检查哪里”。</p>
+                <h2>{problem ? "一起拆解问题" : "从一个问题开始"}</h2>
+                <p>{problem ? "告诉我你的思路，或提交后询问下一步该检查哪里。" : "无需先做题。可以问概念、要示例，也可以聊课程之外的问题。"}</p>
                 <div className="tags">
-                  {[
-                    "帮我理解这道题的思路",
-                    "我应该检查哪些边界？",
-                    "如何复习相关知识？",
-                  ].map((text) => (
+                  {(problem ? ["帮我理解这道题的思路", "我应该检查哪些边界？", "如何复习相关知识？"] : ["用简单例子解释 while 循环", "如何安排一周的编程学习？", "推荐几种缓解学习疲劳的方法"]).map((text) => (
                     <button
                       className="secondary"
                       key={text}
@@ -202,13 +225,14 @@ export default function Chat() {
               </Empty>
             )}
             {send.isPending && (
-              <p className="muted">正在依据评测证据组织提示…</p>
+              <p className="stream-progress" role="status">{progress || "正在检索可用资料并组织回答…"}</p>
             )}
           </div>
           {send.error && <ErrorBox error={send.error} />}
           {send.data?.warning && (
             <div className="notice">{send.data.warning}</div>
           )}
+          <label className="stream-toggle"><input type="checkbox" checked={streaming} disabled={send.isPending} onChange={e => setStreaming(e.target.checked)} />实时接收生成状态（回答核对后展示）</label>
           <form
             className="chat-compose"
             onSubmit={(e) => {
@@ -221,6 +245,7 @@ export default function Chat() {
               placeholder="描述你的思路或困惑…"
               value={message}
               maxLength={4000}
+              disabled={send.isPending}
               onChange={(e) => setMessage(e.target.value)}
             />
             <button

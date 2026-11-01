@@ -44,7 +44,7 @@ it("opens the compact account menu with settings and a working sign out", async 
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  expect(await screen.findByText("学习首页")).toBeInTheDocument();
+  expect(await within(await screen.findByRole("main")).findByText("学习首页")).toBeInTheDocument();
   const menu = document.querySelector(".mobile-account") as HTMLElement;
   const trigger = within(menu).getByLabelText("账户菜单");
   await userEvent.click(trigger);

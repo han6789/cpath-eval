@@ -1,0 +1,212 @@
+/** test_mock: workspace interaction and protected writes, not AI/Judge0 acceptance. */
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import CurriculumManager from "../pages/teacher/CurriculumManager";
+import PublicationCheck, { localPublicationFindings } from "../pages/teacher/PublicationCheck";
+import { authoringDraftKey, storeAuthoringDraft } from "../pages/teacher/authoringDrafts";
+import { api, post, put } from "../api";
+import { toWriteContent, type Lesson, type LessonBlock } from "../lessonTypes";
+import type { CourseEdition } from "../curriculumTypes";
+import { testMockCatalog } from "./catalogFixture";
+
+vi.mock("../api", () => ({ api: vi.fn(), post: vi.fn(), put: vi.fn() }));
+vi.mock("../CourseSources", () => ({ downloadMaterial: vi.fn() }));
+const text = (value: string) => ({ text: value, origin: "teacher" as const, citation_ids: [], note: "" });
+const blocks: LessonBlock[] = [
+  { id: "objective", type: "objective", body: text("原始学习目标") },
+  { id: "explanation", type: "explanation", body: text("教师讲解") },
+  { id: "code", type: "code", language: "c", code: text("int a = 1;"), explanation: text("变量声明"), execution_status: "not_run" },
+  { id: "pitfall", type: "pitfall", mistake: text("赋值与比较混淆"), correction: text("区分 = 与 =="), counterexample: null },
+  { id: "check", type: "check", activity_id: "activity", mode: "open_response", prompt: text("结果是什么？"), teacher_notes: "test_mock 教师私有批注" },
+];
+function lesson(id: string): Lesson { return { version: "lesson-content.v1", section_id: id, content_revision: 3, active_generation_id: null, title: `${id} 正文`, knowledge_ids: ["k"], relation_refs: [], citations: [], blocks: structuredClone(blocks), resource_links: [{ kind: "problem", target_id: "p" }], resource_gaps: [], generations: [], last_edit: null }; }
+function edition(status: CourseEdition["status"] = "draft"): CourseEdition {
+  const base = { description: "test_mock", position: 0, knowledge_type: "概念" as const, is_demo: false, source: { kind: "manual" as const, locator: "教师来源" } };
+  return { id: "v9", course_id: "c", number: 9, revision: 3, status, origin: "teacher", current: false, base_id: "v8", reviews: [], curriculum: { version: "course-ontology.v2", nodes: [
+    { ...base, id: "ch", kind: "Chapter", parent_id: "c", name: "第一章" },
+    { ...base, id: "one", kind: "Section", parent_id: "ch", name: "第一小节" },
+    { ...base, id: "two", kind: "Section", parent_id: "ch", position: 1, name: "第二小节" },
+    { ...base, id: "k", kind: "KnowledgePoint", parent_id: "one", name: "变量知识点" },
+  ], relations: [], resources: [{ kind: "problem", target_id: "p", knowledge_ids: ["k"], visibility: "student", source: base.source }], lessons: [lesson("one"), lesson("two")] } };
+}
+const dialogDescriptors = { showModal: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal"), close: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close") };
+beforeAll(() => {
+  if (!dialogDescriptors.showModal) Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, writable: true, value() {} });
+  if (!dialogDescriptors.close) Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, writable: true, value() {} });
+});
+afterAll(() => { for (const name of ["showModal", "close"] as const) { const descriptor = dialogDescriptors[name]; if (descriptor) Object.defineProperty(HTMLDialogElement.prototype, name, descriptor); else Reflect.deleteProperty(HTMLDialogElement.prototype, name); } });
+beforeEach(() => {
+  vi.mocked(api).mockReset(); vi.mocked(post).mockReset(); vi.mocked(put).mockReset();
+  vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) { this.setAttribute("open", ""); });
+  vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function (this: HTMLDialogElement) { this.removeAttribute("open"); });
+});
+function mount(child: React.ReactNode) { return render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{child}</QueryClientProvider></MemoryRouter>); }
+function server(initial: CourseEdition) {
+  let current = structuredClone(initial);
+  vi.mocked(api).mockImplementation(async path => {
+    if (path === "/teacher/curriculum/courses") return [{ id: "c", title: "真实课程 test_mock", published_id: "v8" }] as never;
+    if (path === "/teacher/courses/c/editions") return [{ id: "v8", number: 8, status: "published" }, { id: current.id, number: 9, status: current.status }] as never;
+    if (path === "/teacher/course-editions/v9") return structuredClone(current) as never;
+    if (path === "/teacher/courses/c/resource-catalog") return [{ kind: "problem", id: "p", title: "关联编程题", knowledge_ids: ["k"] }] as never;
+    if (path.startsWith("/teacher/materials?")) return [] as never;
+    if (path === "/teacher/course-management") return [{ id: "c", student_count: 2, number: 8, published_id: "v8" }] as never;
+    const catalog = testMockCatalog(path, current.curriculum.nodes);
+    if (catalog) return catalog as never;
+    throw new Error(`Unexpected test_mock API: ${path}`);
+  });
+  vi.mocked(put).mockImplementation(async (path, body) => {
+    const payload = body as { revision: number; content_revision: number; content: ReturnType<typeof toWriteContent> };
+    if (path.endsWith("/lesson")) {
+      if (payload.revision !== current.revision || payload.content_revision !== 3) throw Object.assign(new Error("真实版本冲突 test_mock"), { status: 409 });
+      current = { ...current, revision: current.revision + 1, curriculum: { ...current.curriculum, version: "course-ontology.v2", lessons: (current.curriculum.version === "course-ontology.v2" ? current.curriculum.lessons : []).map(l => path.includes(`/sections/${l.section_id}/`) ? { ...l, ...payload.content, blocks: payload.content.blocks as LessonBlock[], content_revision: l.content_revision + 1 } : l) } };
+      return structuredClone(current) as never;
+    }
+    throw new Error(path);
+  });
+  return { current: () => current, advance: () => { current.revision += 1; } };
+}
+const workspace = (initialWorkspace = "lessons") => <CurriculumManager studio initialCourseId="c" initialEditionId="v9" initialWorkspace={initialWorkspace} initialSectionId="one" />;
+
+it("test_mock: V9 stays read-only and V8 is identified as the student version", async () => {
+  server(edition("approved")); mount(workspace());
+  expect(await screen.findByText(/学生正式版：V8/)).toHaveTextContent("V9 审核通过");
+  expect(screen.getByRole("button", { name: "编辑小节正文" })).toBeDisabled();
+  const outline = screen.getByRole("navigation", { name: "教师课程目录" });
+  expect(within(outline).getByRole("button", { name: /第一小节/ })).toHaveAttribute("aria-current", "page");
+  await userEvent.click(screen.getByRole("button", { name: "学生视角预览" }));
+  const preview = screen.getByLabelText("小节学生视图预览");
+  expect(within(preview).queryByText("test_mock 教师私有批注")).not.toBeInTheDocument();
+  expect(put).not.toHaveBeenCalled(); expect(post).not.toHaveBeenCalled();
+});
+
+it("test_mock: publish cancel sends nothing, explicit acknowledgment sends the exact revision once", async () => {
+  const row = edition("approved"); server(row);
+  vi.mocked(post).mockResolvedValue({ ...row, revision: 4, status: "published", current: true } as never);
+  mount(workspace("release"));
+  await userEvent.click(await screen.findByRole("button", { name: "发布审核通过的版本" }));
+  let dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("button", { name: "确认发布第 9 版" })).toBeDisabled();
+  expect(post).not.toHaveBeenCalled();
+  await userEvent.click(within(dialog).getByRole("button", { name: "取消，保持当前正式版" }));
+  expect(post).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "发布审核通过的版本" }));
+  dialog = screen.getByRole("dialog");
+  await userEvent.click(within(dialog).getByRole("checkbox"));
+  await userEvent.click(within(dialog).getByRole("button", { name: "确认发布第 9 版" }));
+  await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith("/teacher/course-editions/v9/publish", { revision: 3 }));
+});
+
+it("test_mock: switching versions clears stale write notices and node property fields", async () => {
+  const row = edition("approved"); server(row);
+  const eight = structuredClone(row); eight.id = "v8"; eight.number = 8; eight.revision = 7; eight.status = "published"; eight.current = true; eight.curriculum.nodes[0].description = "V8 原始章节说明";
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => path === "/teacher/course-editions/v8" ? eight as never : read(path, options));
+  vi.mocked(post).mockResolvedValue({ ...row, revision: 4, status: "published", current: true } as never);
+  mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "发布审核通过的版本" }));
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("checkbox"));
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认发布第 9 版" }));
+  await screen.findByText(/上次操作已保存到服务器：第 9 版/);
+  await userEvent.click(within(screen.getByRole("navigation", { name: "教师课程目录" })).getByRole("button", { name: "第一章" }));
+  expect(screen.getByLabelText("课程节点说明")).toHaveValue("test_mock");
+  await userEvent.selectOptions(screen.getByLabelText("课程版本与历史"), "v8");
+  await screen.findByText(/当前工作区：V8 已发布/);
+  expect(screen.queryByText(/上次操作已保存到服务器：第 9 版/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText("课程节点说明")).toHaveValue("");
+  await userEvent.click(within(screen.getByRole("navigation", { name: "教师课程目录" })).getByRole("button", { name: "第一章" }));
+  expect(screen.getByLabelText("课程节点说明")).toHaveValue("V8 原始章节说明");
+  expect(screen.queryByText("存在未保存内容")).not.toBeInTheDocument();
+});
+
+it("test_mock: switching sections retains an unsaved lesson and saving uses both original revisions", async () => {
+  const state = server(edition()); mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  await userEvent.clear(screen.getByLabelText("学习目标文本")); await userEvent.type(screen.getByLabelText("学习目标文本"), "修改后的学习目标");
+  expect(screen.getByRole("button", { name: "保存草稿" })).toBeDisabled();
+  const outline = screen.getByRole("navigation", { name: "教师课程目录" });
+  await userEvent.click(within(outline).getByRole("button", { name: /第二小节/ }));
+  await userEvent.click(within(outline).getByRole("button", { name: /第一小节/ }));
+  expect(screen.getByLabelText("学习目标文本")).toHaveValue("修改后的学习目标"); expect(put).not.toHaveBeenCalled();
+  await userEvent.type(screen.getByLabelText("正文保存理由"), "教师核实并修订");
+  await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(put).mock.calls[0][1]).toMatchObject({ revision: 3, content_revision: 3, content: { blocks: [expect.objectContaining({ id: "objective", body: expect.objectContaining({ text: "修改后的学习目标" }) }), ...blocks.slice(1).map(b => expect.objectContaining({ id: b.id }))] } });
+  expect(state.current().revision).toBe(4);
+});
+
+it("test_mock: restored old drafts keep their captured revision and a 409 retains local input", async () => {
+  const row = edition(); row.revision = 4; server(row);
+  const draft = toWriteContent(lesson("one")); draft.title = "未保存的旧正文";
+  storeAuthoringDraft(authoringDraftKey("c", "v9", "one"), { draft, draftVersion: { edition: 3, content: 3 }, reason: "恢复旧输入" });
+  mount(workspace()); await userEvent.click(await screen.findByRole("button", { name: "恢复本地正文" }));
+  await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+  await screen.findByText(/请求未得到可确认结果；课程、版本/);
+  expect(vi.mocked(put).mock.calls[0][1]).toMatchObject({ revision: 3, content_revision: 3 });
+  expect(screen.getByLabelText("小节标题")).toHaveValue("未保存的旧正文");
+  expect(put).toHaveBeenCalledTimes(1);
+});
+
+it("test_mock: pending AI proposal cannot silently replace adopted teacher content", async () => {
+  const row = edition();
+  if (row.curriculum.version !== "course-ontology.v2") throw new Error("fixture");
+  row.curriculum.lessons[0].generations = [{ id: "g", request_id: "request", request_fingerprint: "test_mock", version: "lesson-generation.v1", edition_id: "v9", section_id: "one", input_edition_revision: 3, base_edition_id: "v8", previous_content_revision: 3, created_by: "teacher", created_at: "2026-10-31", model: "test_mock", prompt_version: "test_mock", inputs: [], context_fingerprint: "test_mock", materials_fingerprint: "test_mock", teaching_focus: "", knowledge_ids: ["k"], resource_refs: [], disposition: "pending", candidate: { title: "AI候选", knowledge_ids: ["k"], relation_refs: [], citations: [], blocks: structuredClone(blocks), resource_links: [], warnings: [] } }];
+  server(row); mount(workspace());
+  expect(await screen.findByRole("button", { name: "编辑小节正文" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: /AI 提案与历史/ }));
+  expect(screen.getByRole("button", { name: /采纳为正式正文/ })).toBeDisabled();
+  expect(post).not.toHaveBeenCalled();
+  expect(localPublicationFindings(row).find(f => f.title === "知识候选与正文提案")?.state).toBe("blocked");
+});
+
+it("test_mock: publication checks distinguish historic verification from current validation", async () => {
+  const row = edition("approved"); server(row); mount(<PublicationCheck edition={row} dirty={false} />);
+  const item = (await screen.findByRole("heading", { name: "题目真实评测验证" })).closest("li")!;
+  await waitFor(() => expect(item).toHaveTextContent("0 道有发布时验证标记"));
+  expect(item).toHaveTextContent("无法确认");
+  expect(item).not.toHaveTextContent("已核对");
+});
+
+it("test_mock: failed live checks are unknown and never claim zero students or ready materials", async () => {
+  const row = edition("approved"); server(row);
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path.startsWith("/teacher/materials?") || path === "/teacher/course-management") throw new Error("test_mock 无权读取检查数据");
+    return read(path, options);
+  });
+  mount(<PublicationCheck edition={row} dirty={false} />);
+  await screen.findAllByRole("alert");
+  const materials = screen.getByRole("heading", { name: "学生资料可用性" }).closest("li")!;
+  const access = screen.getByRole("heading", { name: "学生访问权限" }).closest("li")!;
+  expect(materials).toHaveTextContent("无法确认"); expect(materials).not.toHaveTextContent("已核对");
+  expect(access).toHaveTextContent("无法确认"); expect(access).not.toHaveTextContent("0 位");
+});
+
+it("test_mock: missing body is blocked rather than reported complete", () => {
+  const row = edition("approved");
+  if (row.curriculum.version !== "course-ontology.v2") throw new Error("fixture");
+  row.curriculum.lessons = [];
+  const finding = localPublicationFindings(row).find(f => f.title === "小节正文");
+  expect(finding?.state).toBe("blocked"); expect(finding?.detail).toContain("0/2");
+});
+
+it("test_mock: concurrent server revision change requires read and explicit adoption, with no automatic replay", async () => {
+  const state = server(edition()); mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  await userEvent.type(screen.getByLabelText("学习目标文本"), "未保存补充");
+  await userEvent.type(screen.getByLabelText("正文保存理由"), "并发冲突检查");
+  state.advance();
+  await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+  await screen.findByText(/请求未得到可确认结果；课程、版本/);
+  expect(screen.getByLabelText("学习目标文本")).toHaveValue("原始学习目标未保存补充");
+  await userEvent.click(screen.getByRole("button", { name: "核对服务器版本" }));
+  await screen.findByText(/服务器第 9 版 · 草稿 · 修订号 4/);
+  expect(put).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole("button", { name: "采用服务器版本（替换本地草稿）" }));
+  await waitFor(() => expect(screen.queryByLabelText("学习目标文本")).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", { name: "恢复本地正文" })).not.toBeInTheDocument();
+  expect(sessionStorage.getItem(authoringDraftKey("c", "v9", "one"))).toBeNull();
+  expect(put).toHaveBeenCalledTimes(1);
+});

@@ -123,6 +123,7 @@ export type GenerationRecord = {
 
 export type Lesson = {
   version: "lesson-content.v1";
+  authoring_mode?: "ai_assisted" | "teacher";
   section_id: string;
   content_revision: number;
   active_generation_id: string | null;

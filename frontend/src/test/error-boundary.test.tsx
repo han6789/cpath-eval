@@ -13,6 +13,13 @@ afterEach(() => {
 });
 
 describe("ErrorBoundary", () => {
+  it("recovers on a route reset without requiring a whole page reload", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const view = render(<ErrorBoundary resetKey="/old"><Bomb fail /></ErrorBoundary>);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    view.rerender(<ErrorBoundary resetKey="/new"><Bomb fail={false} /></ErrorBoundary>);
+    expect(screen.getByText("正常内容")).toBeInTheDocument();
+  });
   it("shows a readable fallback with the error message instead of a white screen", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(

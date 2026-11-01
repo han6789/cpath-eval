@@ -31,6 +31,17 @@ class Publication(BaseModel):
     knowledge_ids: list[str] = Field(default_factory=list, max_length=40)
 
 
+class RetrievalPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/teacher/courses/{course_id}/retrieval-preview")
+def preview_retrieval(course_id: str, payload: RetrievalPreview, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    course_access(db, user, course_id)
+    return ok(retrieve(db, user, query=payload.query, course_scope=[course_id]).model_dump())
+
+
 def managed(db, user, id):
     doc = require(db, CourseDocument, id)
     course_access(db, user, doc.course_id)

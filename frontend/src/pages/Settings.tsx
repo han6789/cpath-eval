@@ -18,7 +18,7 @@ export default function Settings({ onChanged }: { onChanged: () => void }) {
   return (
     <>
       <PageTitle
-        eyebrow="ACCOUNT & SERVICES"
+        eyebrow="账户管理"
         title="账户与运行信息"
         description="管理账户密码，了解当前服务模式。"
       />
@@ -68,7 +68,7 @@ export default function Settings({ onChanged }: { onChanged: () => void }) {
                 <dt>图谱后端</dt>
                 <dd>
                   {health.data.graph_backend === "sql"
-                    ? "SQL 图谱开发模式"
+                    ? "课程知识图谱"
                     : "Neo4j"}
                 </dd>
                 <dt>Judge0</dt>

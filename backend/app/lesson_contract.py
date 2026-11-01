@@ -271,6 +271,7 @@ class GenerationRecord(Contract):
 
 class Lesson(Contract):
     version: Literal["lesson-content.v1"] = "lesson-content.v1"
+    authoring_mode: Literal["ai_assisted", "teacher"] = "ai_assisted"
     section_id: StableId
     content_revision: int = Field(ge=0)
     active_generation_id: StableId | None = None
@@ -304,10 +305,15 @@ class Lesson(Contract):
         else:
             if not self.blocks:
                 raise ValueError("已采纳正文不得为空")
-            if not self.active_generation_id:
+            if self.authoring_mode == "teacher":
+                if self.active_generation_id or any(g.disposition == "adopted" for g in self.generations) or not self.last_edit:
+                    raise ValueError("教师自编正文必须保留教师修订记录，不得携带模型生成记录")
+                if any(text.origin not in {"teacher", "textbook_quote"} for _, text in block_texts(self.blocks)):
+                    raise ValueError("教师自编正文只能标注教师编写或逐字教材引用")
+            elif not self.active_generation_id:
                 raise ValueError("已采纳正文必须保留活动生成记录")
             active = next((g for g in self.generations if g.id == self.active_generation_id), None)
-            if not active or active.disposition != "adopted":
+            if self.authoring_mode != "teacher" and (not active or active.disposition != "adopted"):
                 raise ValueError("活动生成记录不存在或未被采纳")
             if block_types(self.blocks) != REQUIRED_BLOCK_TYPES:
                 raise ValueError("正文必须包含目标、讲解、代码、易错点和理解检查五类内容")

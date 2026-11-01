@@ -11,6 +11,7 @@ from app.db import get_db
 from app.models import (
     AuthSession,
     ChatSession,
+    ChatMessage,
     Course,
     GraphEdge,
     GraphNode,
@@ -547,9 +548,10 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
 @router.get("/learning/knowledge/{id}/history")
 def knowledge_history(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.models import ProblemKnowledge, ProjectKnowledge, ProjectWork
+    from app.services import course_scope
 
     node = require(db, GraphNode, id)
-    if node.kind != "KnowledgePoint":
+    if node.kind != "KnowledgePoint" or id not in course_scope.knowledge_ids(db, user):
         raise HTTPException(404, "知识点不存在")
     submissions = list(
         db.scalars(
@@ -616,6 +618,10 @@ def sessions(user: User = Depends(current_user), db: Session = Depends(get_db)):
         )
     )
     bindings = lesson_context_map(db, [row.id for row in rows])
+    first_messages = {}
+    for message in db.scalars(select(ChatMessage).where(ChatMessage.session_id.in_([r.id for r in rows]))
+                             .order_by(ChatMessage.created_at)):
+        first_messages.setdefault(message.session_id, message)
     return ok(
         [
             {
@@ -623,6 +629,7 @@ def sessions(user: User = Depends(current_user), db: Session = Depends(get_db)):
                 "problem_id": row.problem_id,
                 "created_at": row.created_at,
                 "lesson_context": bindings.get(row.id),
+                "course_id": (first_messages[row.id].evidence or {}).get("course_id") if row.id in first_messages else None,
             }
             for row in rows
         ]

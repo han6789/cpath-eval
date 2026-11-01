@@ -20,6 +20,7 @@ import {
   Bot,
 } from "lucide-react";
 import { api, ApiError, post, statusLabel } from "../api";
+import { scopedHref } from "../app/navigation";
 import {
   Badge,
   Empty,
@@ -46,6 +47,9 @@ import SubmissionResult from "./SubmissionResult";
 import { SelfTestResult, Waiting } from "./ExecutionStatus";
 import WorkbenchTutor from "./WorkbenchTutor";
 import ProblemPicker from "../components/ProblemPicker";
+import QuestionTypeNav from "../components/QuestionTypeNav";
+import ObjectivePractice from "./ObjectivePractice";
+import { QUESTION_KINDS, type ExerciseKind, type QuestionKind } from "../questions";
 import type { TutorAnalysis } from "./WorkbenchTutor";
 import {
   pollAssessment,
@@ -185,6 +189,10 @@ export default function Practice() {
       client.setQueryData(["submission", s.id], s);
       // 仅在题目确属来源小节时保留经过验证的来源参数（I4 §5）。
       const next = new URLSearchParams();
+      if (!courseSource && params.get("course")) {
+        next.set("course", params.get("course")!);
+        if (params.get("edition")) next.set("edition", params.get("edition")!);
+      }
       if (courseSource && sourceAssociated)
         for (const [key, value] of new URLSearchParams(buildCourseSourceQuery(courseSource)))
           next.set(key, value);
@@ -227,13 +235,18 @@ export default function Practice() {
   if (!id) {
     if (courses.isLoading) return <Loading />;
     if (courses.error) return <ErrorBox error={courses.error} />;
+    const selectedType = params.get("type") || "programming";
+    const exerciseKind: ExerciseKind = Object.prototype.hasOwnProperty.call(QUESTION_KINDS, selectedType) ? selectedType as ExerciseKind : "programming";
     return <>
-      <PageTitle eyebrow="PRACTICE MAKES PROGRESS" title="编程练习"
+      <PageTitle eyebrow="PRACTICE MAKES PROGRESS" title={exerciseKind === "programming" ? "编程练习" : `${QUESTION_KINDS[exerciseKind]}练习`}
         description="搜索真实题目，依据知识标签、难度和自己的评测记录选择练习。" />
-      <ProblemPicker role={me?.role === "student" ? "student" : "teacher"}
+      <QuestionTypeNav value={exerciseKind} onChange={kind => { const next = new URLSearchParams(params); next.set("type", kind); next.delete("question"); next.delete("attempt"); navigate(`/practice?${next}`); }} />
+      {exerciseKind !== "programming" ? <ObjectivePractice key={`${params.get("course")}:${exerciseKind}`} kind={exerciseKind as QuestionKind} courses={courses.data ?? []} /> : <ProblemPicker role={me?.role === "student" ? "student" : "teacher"}
+        initialCourseId={params.get("course") || undefined}
+        onCourseChange={courseId => navigate(scopedHref("/practice", { courseId: courseId || undefined, editionId: courseId === params.get("course") ? params.get("edition") || undefined : undefined }), { replace: true })}
         courses={courses.data ?? []} showSectionFilter
         selection={[]} onChange={() => undefined} searchLabel="搜索题目"
-        onOpen={p => navigate(`/practice/${encodeURIComponent(p.id)}`)} />
+        onOpen={p => navigate(scopedHref(`/practice/${encodeURIComponent(p.id)}`, { courseId: p.course_id, editionId: p.course_id === params.get("course") ? params.get("edition") || undefined : undefined }))} />}
     </>;
   }
   if (problem.isLoading) return <Loading />;
@@ -289,10 +302,10 @@ export default function Practice() {
               <Bot size={17} />
               AI 学伴
             </button>
-            <button className="secondary" onClick={() => navigate("/courses")}>
+            <button className="secondary" onClick={() => navigate(courseSource && sourceAssociated ? scopedHref(`/courses/${encodeURIComponent(courseSource.from_course)}/chapters`, { editionId: courseSource.from_edition }) : scopedHref("/courses", { courseId: params.get("course") || undefined, editionId: params.get("edition") || undefined }))}>
               课程目录
             </button>
-            <button className="secondary" onClick={() => navigate("/practice")}>
+            <button className="secondary" onClick={() => navigate(scopedHref("/practice", { courseId: courseSource && sourceAssociated ? courseSource.from_course : params.get("course") || undefined, editionId: courseSource && sourceAssociated ? courseSource.from_edition : params.get("edition") || undefined }))}>
               返回题目库
             </button>
           </div>

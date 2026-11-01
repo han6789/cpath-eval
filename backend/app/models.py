@@ -198,6 +198,43 @@ class ProblemDraft(Record, Base):
     )
 
 
+class ObjectiveQuestion(Record, Base):
+    """Private objective content; published rows are immutable and student DTOs are projections."""
+
+    __tablename__ = "objective_questions"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    question_type: Mapped[str] = mapped_column(String(20), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[dict] = mapped_column(JSON)
+    source_type: Mapped[str] = mapped_column(String(40), default="teacher_authored")
+    create_request_id: Mapped[str] = mapped_column(String(120))
+    create_hash: Mapped[str] = mapped_column(String(64))
+    __table_args__ = (
+        UniqueConstraint("created_by", "create_request_id"),
+        CheckConstraint("question_type in ('single_choice','multiple_choice','true_false','fill_blank')"),
+        CheckConstraint("status in ('draft','published')"),
+        CheckConstraint("revision >= 0"),
+    )
+
+
+class ObjectiveAttempt(Record, Base):
+    """Deterministic practice grade, independent of OJ submissions/mastery evidence."""
+
+    __tablename__ = "objective_attempts"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    question_id: Mapped[str] = mapped_column(ForeignKey("objective_questions.id"), index=True)
+    question_revision: Mapped[int] = mapped_column(Integer)
+    request_id: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_id"),
+        CheckConstraint("question_revision >= 0"),
+    )
+
+
 class ProblemValidation(Record, Base):
     """Judge0 verification report; never creates Submission or learner evidence."""
 

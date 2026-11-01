@@ -7,6 +7,7 @@ import Chat from "../pages/Chat";
 import { api, post } from "../api";
 
 vi.mock("../api", () => ({ api: vi.fn(), post: vi.fn() }));
+vi.mock("../tutorStream", () => ({ streamTutorMessage: vi.fn(async request => (await import("../api")).post("/chat", request)) }));
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -72,4 +73,24 @@ it("does not send another user's draft when the current user has none", async ()
   await user.click(screen.getByRole("button", { name: "发送" }));
   await waitFor(() => expect(post).toHaveBeenCalled());
   expect(vi.mocked(post).mock.calls[0][1]).not.toHaveProperty("current_code");
+});
+
+it("test_mock: separates lesson-bound sessions and sends ordinary questions without problem context", async () => {
+  vi.mocked(api).mockImplementation(async url => {
+    if (url === "/chat/sessions") return [
+      { id: "lesson", created_at: "2026-10-27", problem_id: null, lesson_context: { course_id: "c" } },
+      { id: "ordinary", created_at: "2026-10-27", problem_id: null, lesson_context: null },
+    ] as never;
+    if (url === "/learning/path") return null as never;
+    return [] as never;
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><Chat /></MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByRole("button", { name: /自由问答/ })).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: /自由问答/ })).toHaveLength(1);
+  await userEvent.type(screen.getByLabelText("发送给学伴的消息"), "怎样缓解学习疲劳？");
+  await userEvent.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({ problem_id: null, message: "怎样缓解学习疲劳？" });
+  expect(vi.mocked(post).mock.calls[0][1]).not.toHaveProperty("lesson_context");
 });

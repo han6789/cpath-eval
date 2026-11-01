@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { scopedHref } from "../../app/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
 import { getCourseStructure, getLearningSummary } from "../../studentLearning";
@@ -10,6 +11,8 @@ import type { User } from "../../types";
 // 章节目录：真实发布结构；搜索只过滤显示，不改顺序/进度分母；命中小节显示祖先路径。
 export default function CourseChapters() {
   const { courseId } = useParams();
+  const [params] = useSearchParams();
+  const expectedEdition = params.get("edition");
   const client = useQueryClient();
   const me = client.getQueryData<User>(["me"]);
   const [keyword, setKeyword] = useState("");
@@ -23,8 +26,8 @@ export default function CourseChapters() {
     retry: false,
   });
   const summaryQuery = useQuery({
-    queryKey: ["course-learning", me?.id, courseId, null],
-    queryFn: ({ signal }) => getLearningSummary(courseId!, null, { signal }),
+    queryKey: ["course-learning", me?.id, courseId, expectedEdition],
+    queryFn: ({ signal }) => getLearningSummary(courseId!, expectedEdition, { signal }),
     enabled: !!courseId,
     retry: false,
     staleTime: 30000,
@@ -42,6 +45,8 @@ export default function CourseChapters() {
       </Panel>
     );
   const structure = structureQuery.data!;
+  if (expectedEdition && structure.status === "published" && structure.edition_id !== expectedEdition)
+    return <Panel title="课程版本已变化"><p>当前链接的课程版本已失效，请重新进入当前发布版本。</p><Link className="primary" to={`/courses/${courseId}/chapters`}>查看当前目录</Link></Panel>;
   if (structure.status === "legacy_compatibility")
     return (
       <Panel title={structure.title}>
@@ -95,7 +100,7 @@ export default function CourseChapters() {
   return (
     <>
       <nav className="lesson-breadcrumb" aria-label="课程位置">
-        <Link to={`/courses/${courseId}`}>{structure.title}</Link>
+        <Link to={scopedHref(`/courses/${courseId}`, { editionId: params.get("edition") || structure.edition_id || undefined })}>{structure.title}</Link>
         <span>/</span>
         <strong>章节目录</strong>
       </nav>
@@ -130,7 +135,7 @@ export default function CourseChapters() {
             {summaryQuery.data
               ? ` · 已阅 ${summaryQuery.data.totals.read_sections}/${summaryQuery.data.totals.sections}（当前可学习 ${summaryQuery.data.totals.available_sections}）`
               : summaryQuery.error
-                ? " · 学习进度暂不可用（后端联调依赖）"
+                ? " · 学习进度暂不可用，请稍后重试"
                 : ""}
           </small>
         </div>

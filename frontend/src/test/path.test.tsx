@@ -162,6 +162,7 @@ describe("persisted learning path", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("认知负荷上限")).toHaveValue("3"),
     );
+    await userEvent.click(screen.getByText("高级选项：不用模型时的规则规划"));
     await userEvent.click(screen.getByRole("button", { name: "重新规划路径" }));
     expect(await screen.findByText("更新后的诊断题")).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith("/learning/path", {

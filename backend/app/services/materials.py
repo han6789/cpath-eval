@@ -37,7 +37,9 @@ class Retrieval(BaseModel):
 
 
 def document_public(db, document):
-    count = len(list(db.scalars(select(DocumentChunk.id).where(DocumentChunk.document_id == document.id))))
+    chunks = list(db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == document.id)))
+    count = len(chunks)
+    vector_count = sum(bool(c.vector) for c in chunks)
     return {
         **{
             k: getattr(document, k)
@@ -56,6 +58,16 @@ def document_public(db, document):
         "chunk_count": count,
         "embedding_space": document.embedding_space,
         "content_revision": document.content_hash,
+        "processing": {
+            "upload": "complete",
+            "parse": "complete",
+            "chunk": "complete" if count else "empty",
+            "embedding": "complete" if vector_count == count and count else "pending",
+            "index": "complete" if document.status == "indexed" and vector_count == count and count
+            and document.embedding_space == space(get_settings()) else "pending",
+            "vector_count": vector_count,
+            "error": document.error,
+        },
     }
 
 

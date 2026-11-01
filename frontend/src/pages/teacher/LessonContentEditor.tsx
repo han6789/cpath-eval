@@ -1,6 +1,6 @@
 // I3 小节教学内容编辑器（契约 §3–§6）：生成提案、处置、正文编辑与学生视图预览。
 // 送审/审核/发布复用 CurriculumManager 既有流程；本组件不另建发布状态机。
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { isUncertainWrite } from "../../writeOutcome";
@@ -8,6 +8,8 @@ import { Badge, Empty, ErrorBox, Loading } from "../../components";
 import KnowledgePicker from "../../components/KnowledgePicker";
 import ProblemPicker from "../../components/ProblemPicker";
 import { outlineFromNodes } from "../../catalogSearch";
+import { authoringDraftKey, clearAuthoringDraft, readAuthoringDraft, storeAuthoringDraft } from "./authoringDrafts";
+import { BookOpen, Eye, FileText, Link2, Network, Sparkles } from "lucide-react";
 import LessonContentPreview, { AttributedView } from "./LessonContentPreview";
 import type { CourseDocument } from "../../types";
 import type {
@@ -200,8 +202,7 @@ function TeacherBlockView({
       {block.type === "code" && (
         <>
           <p className="fine">
-            语言 C · execution_status {block.execution_status}
-            （示例只读展示，不声称编译或评测通过）
+            C 语言示例仅展示，不声称编译或评测通过，运行结果请在编程练习中核对。
           </p>
           <AttributedView field="代码" text={block.code} citations={citations} />
           <AttributedView field="解释" text={block.explanation} citations={citations} />
@@ -247,6 +248,8 @@ export default function LessonContentEditor({
   onEdition,
   onWrite,
   onRecovered,
+  studio = false,
+  onDirtyChange,
 }: {
   edition: CourseEdition;
   curriculum: Curriculum;
@@ -260,6 +263,8 @@ export default function LessonContentEditor({
     run: () => Promise<CourseEdition>,
   ) => Promise<CourseEdition>;
   onRecovered?: () => void;
+  studio?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const lesson =
     readLessons(curriculum).find(l => l.section_id === section.id) ?? null;
@@ -275,6 +280,19 @@ export default function LessonContentEditor({
   const [showPreview, setShowPreview] = useState(false);
   const [resolveReason, setResolveReason] = useState("");
   const [attempt, setAttempt] = useState<WriteAttempt | null>(null);
+  const [area, setArea] = useState<"body" | "ai">("body");
+  const [editArea, setEditArea] = useState("blocks");
+  const [activeBlock, setActiveBlock] = useState(0);
+  const localKey = authoringDraftKey(edition.course_id, edition.id, section.id);
+  type LocalDraft = { draft: LessonWriteContent; draftVersion: { edition: number; content: number }; reason: string };
+  const [restorable, setRestorable] = useState(() => studio ? readAuthoringDraft<LocalDraft>(localKey) : null);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const dirtyCallback = useRef(onDirtyChange); dirtyCallback.current = onDirtyChange;
+  useEffect(() => { dirtyCallback.current?.(mode === "edit" && !!draft); }, [mode, draft]);
+  useEffect(() => () => dirtyCallback.current?.(false), []);
+  useEffect(() => {
+    if (studio && draft && draftVersion && mode === "edit") setStorageFailed(!storeAuthoringDraft(localKey, { draft, draftVersion, reason: saveReason }));
+  }, [studio, localKey, draft, draftVersion, mode, saveReason]);
 
   // —— 生成输入 ——
   const [docIds, setDocIds] = useState<string[]>([]);
@@ -282,6 +300,7 @@ export default function LessonContentEditor({
   const [genKpIds, setGenKpIds] = useState<string[]>([]);
   const [genResourceKeys, setGenResourceKeys] = useState<string[]>([]);
   const [focus, setFocus] = useState("");
+  const [chunkFilter, setChunkFilter] = useState("");
 
   // —— 引文新增 ——
   const [citeDocId, setCiteDocId] = useState("");
@@ -293,7 +312,7 @@ export default function LessonContentEditor({
   );
   const documents = useQuery({
     queryKey: ["lesson-materials", edition.course_id],
-    enabled: editable,
+    enabled: editable || studio,
     queryFn: () =>
       api<CourseDocument[]>(
         `/teacher/materials?course_id=${encodeURIComponent(edition.course_id)}`,
@@ -424,13 +443,13 @@ export default function LessonContentEditor({
   const save = useMutation({
     retry: false,
     mutationFn: async () => {
-      if (!lesson || !draft || !draftVersion) throw new Error("没有可保存的正文。");
+      if (!draft || !draftVersion) throw new Error("没有可保存的正文。");
       const reason = saveReason.trim();
       if (!reason) throw new Error("保存正文前请填写修改理由（1..1000 字）。");
       setAttempt({ stage: "保存小节内容", requestId: null, uncertain: false });
       return onWrite("保存小节内容", () =>
-        put<CourseEdition>(
-          `/teacher/course-editions/${edition.id}/sections/${section.id}/lesson`,
+        (lesson ? put<CourseEdition> : post<CourseEdition>)(
+          `/teacher/course-editions/${edition.id}/sections/${section.id}/${lesson ? "lesson" : "teacher-lesson"}`,
           {
             revision: draftVersion.edition,
             content_revision: draftVersion.content,
@@ -446,6 +465,7 @@ export default function LessonContentEditor({
       setDraft(null);
       setDraftVersion(null);
       setSaveReason("");
+      clearAuthoringDraft(localKey); setRestorable(null);
       onEdition(row);
     },
     onError: markUncertain,
@@ -466,7 +486,13 @@ export default function LessonContentEditor({
     setDraft(toWriteContent(lesson));
     setDraftVersion({ edition: edition.revision, content: lesson.content_revision });
     setSaveReason("");
-    setMode("edit");
+    setMode("edit"); setShowPreview(false); setActiveBlock(0); setEditArea("blocks");
+  };
+  const startManual = () => {
+    setDraft({ title: section.name, knowledge_ids: knowledgePoints.filter(n => n.parent_id === section.id).slice(0, 10).map(n => n.id),
+      relation_refs: [], citations: [], blocks: [], resource_links: [] });
+    setDraftVersion({ edition: edition.revision, content: 0 });
+    setSaveReason("教师自编小节正文"); setMode("edit");
   };
 
   const draftIssues = useMemo(() => {
@@ -609,7 +635,11 @@ export default function LessonContentEditor({
       : [];
 
   return (
-    <div className="lesson-editor">
+    <div className={`lesson-editor${studio ? " author-lesson-editor" : ""}`}>
+      {studio && <header className="author-lesson-toolbar"><div><span className="studio-overline">LESSON / 小节内容</span><h2>{section.name}</h2><p className="fine">V{edition.number} · 正文 {lesson ? `r${lesson.content_revision}` : "尚未编写"} · {mode === "edit" ? "本地未保存" : edition.status === "published" ? "正式版本，只读" : "当前版本已保存内容"}</p></div><div className="author-lesson-actions">{mode === "edit" && <><label className="author-toolbar-reason">修改说明（必填）<input aria-label="正文保存理由" value={saveReason} maxLength={1000} disabled={writing} onChange={e => setSaveReason(e.target.value)} placeholder="说明本节修改依据" /></label><button className="primary" disabled={!!draftIssues.length || !saveReason.trim() || writing} onClick={() => save.mutate()}>{save.isPending ? "正在保存正文…" : "保存本节正文"}</button></>}<button className="secondary" disabled={!hasContent && !draft} onClick={() => { setArea("body"); setShowPreview(v => !v); }}><Eye size={15} />{showPreview ? "返回正文" : "学生视角预览"}</button>{mode === "view" && <button className="primary" disabled={!canEdit} onClick={() => { setArea("body"); startEdit(); }}>编辑小节正文</button>}</div><nav className="tabs"><button className={area === "body" ? "active" : ""} onClick={() => setArea("body")}><BookOpen size={15} />正文内容</button><button className={area === "ai" ? "active" : ""} onClick={() => setArea("ai")}><Sparkles size={15} />AI 提案与历史{pending ? " · 待处置" : ""}</button></nav></header>}
+      {studio && restorable?.draft?.blocks && <div className="notice"><p>发现本标签页未保存的正文。基线：课程 r{restorable.draftVersion?.edition} / 正文 r{restorable.draftVersion?.content}。恢复不会自动套用新修订号。</p><button className="secondary" disabled={!editable || writing} onClick={() => { setDraft(restorable.draft); setDraftVersion(restorable.draftVersion); setSaveReason(restorable.reason || ""); setMode("edit"); setRestorable(null); setArea("body"); }}>恢复本地正文</button><button className="secondary" onClick={() => { clearAuthoringDraft(localKey); setRestorable(null); }}>舍弃正文恢复副本</button></div>}
+      {studio && storageFailed && <p className="notice" role="alert">本地恢复副本保存失败，请先保存正文再离开。</p>}
+      <div className="author-editor-center">
       <p className="fine">
         小节：<strong>{section.name}</strong>（{section.id}）
         {!hasContent &&
@@ -625,10 +655,12 @@ export default function LessonContentEditor({
 
       {!lesson && !editable && <Empty>本节暂无教学内容，且仅草稿可生成。</Empty>}
 
+      <div hidden={studio && area !== "ai"}>
       {/* —— 生成提案 —— */}
       {editable && !pending && (
         <section className="lesson-generate">
           <h4>生成教学内容提案（AI 依据真实教材选块）</h4>
+          {studio && mode === "edit" && <p className="notice">请先保存或舍弃本地正文，再生成新提案。</p>}
           <p className="fine">
             每次选择 1..2 份已解析教材与 1..8 个原文片段（合计 ≤8000 字符）、1..10
             个本课知识点、0..12 个资源引用，发送给当前配置的 DeepSeek，可能按量计费。
@@ -672,8 +704,10 @@ export default function LessonContentEditor({
                   </label>
                   {checked && (
                     <div className="lesson-chunk-list">
+                      <input aria-label={`筛选生成片段 ${doc.filename}`} placeholder="搜索小节名称或原文…" value={chunkFilter} onChange={e => setChunkFilter(e.target.value)} />
+                      <div className="extraction-chunks">
                       {!chunkData[doc.id] && <Loading />}
-                      {chunkData[doc.id]?.chunks.map(c => {
+                      {chunkData[doc.id]?.chunks.filter(c => !chunkFilter || `${c.chapter} ${c.locator} ${c.content}`.toLowerCase().includes(chunkFilter.toLowerCase())).map(c => {
                         const picked = (chunkSel[doc.id] ?? []).includes(c.id);
                         return (
                           <label key={c.id} className="fine">
@@ -696,6 +730,7 @@ export default function LessonContentEditor({
                           </label>
                         );
                       })}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -750,7 +785,7 @@ export default function LessonContentEditor({
             </p>
             <button
               className="primary"
-              disabled={!genReady || selectedChars > 8000 || writing}
+              disabled={!genReady || selectedChars > 8000 || writing || (studio && mode === "edit")}
               onClick={() => generate.mutate()}
             >
               {generate.isPending ? "正在生成并校验提案…" : "生成内容提案"}
@@ -822,6 +857,8 @@ export default function LessonContentEditor({
         </div>
       )}
 
+      {studio && <section className="author-generation-history"><h3>真实生成记录</h3><p className="fine">历史提案与当前正文分别保留；展开仅查看，不会再次调用模型或覆盖正文。</p>{!lesson?.generations.length && <Empty>本节没有生成记录。</Empty>}{lesson?.generations.filter(g => g.disposition !== "pending").map(g => <details key={g.id}><summary><Badge tone={g.disposition === "adopted" ? "mint" : undefined}>{DISPOSITION_LABELS[g.disposition]}</Badge> {g.model} · {g.created_at}</summary><p className="fine">request_id {g.request_id} · {g.reason || "未提供处置理由"}</p><p className="fine">输入来源：{g.inputs.map(i => `${documents.data?.find(d => d.id === i.document_id)?.filename || i.document_id}（${i.chunk_ids.length} 块）`).join("、")}</p>{g.candidate ? g.candidate.blocks.map(b => <TeacherBlockView key={b.id} block={b} citations={g.candidate!.citations} />) : <p className="fine">接口未保留此历史提案的内容，只能查看生成与处置记录。</p>}</details>)}</section>}
+      </div>
       {/* —— 结果待确认（定向回读） —— */}
       {attempt?.uncertain && (
         <div className="notice" role="status">
@@ -857,6 +894,7 @@ export default function LessonContentEditor({
               <button
                 className="secondary"
                 onClick={() => {
+                  clearAuthoringDraft(localKey); setRestorable(null);
                   onEdition(check.data);
                   setDraft(null);
                   setDraftVersion(null);
@@ -884,6 +922,7 @@ export default function LessonContentEditor({
         </div>
       )}
 
+      <div hidden={studio && area !== "body"}>
       {/* —— 活动正文（教师查看） —— */}
       {hasContent && lesson && mode === "view" && (
         <div className="lesson-active">
@@ -902,14 +941,14 @@ export default function LessonContentEditor({
           <p className="fine">
             关联知识点：{lesson.knowledge_ids.map(nameOf).join("、") || "（无）"}
           </p>
-          {lesson.blocks.map(block => (
+          {(!studio || !showPreview) && lesson.blocks.map(block => (
             <TeacherBlockView
               key={block.id}
               block={block}
               citations={lesson.citations}
             />
           ))}
-          <h4>正文来源与缺口</h4>
+          <div hidden={studio}><h4>正文来源与缺口</h4>
           <ul className="fine">
             {lesson.citations.map(c => (
               <li key={c.id}>
@@ -955,7 +994,7 @@ export default function LessonContentEditor({
               </li>
             ))}
           </ul>
-          <button
+          </div><div hidden={studio}><button
             className="secondary"
             disabled={!canEdit}
             title={
@@ -974,7 +1013,7 @@ export default function LessonContentEditor({
           <button className="secondary" onClick={() => setShowPreview(v => !v)}>
             {showPreview ? "收起学生视图预览" : "预览学生视图"}
           </button>
-          {showPreview && (
+          </div>{showPreview && (
             <LessonContentPreview
               title={lesson.title}
               blocks={lesson.blocks}
@@ -991,6 +1030,8 @@ export default function LessonContentEditor({
         </div>
       )}
 
+      {!lesson && mode === "view" && <div className="notice"><p>也可以直接编写教师正文。内容将明确标注来源，并随课程审核发布。</p>
+        <button className="secondary" disabled={!editable || writing} onClick={startManual}>从空白编写小节</button></div>}
       {/* —— 正文编辑（写 DTO，本地草稿） —— */}
       {mode === "edit" && draft && (
         <div className="lesson-edit">
@@ -998,7 +1039,8 @@ export default function LessonContentEditor({
             正在编辑本地草稿（未保存）：保存时校验
             revision/content_revision 两层版本；成功前当前活动正文保持不变。
           </p>
-          <label>
+          {studio && <nav className="author-edit-tabs tabs">{[["blocks", "正文内容块"], ["knowledge", "知识与关系"], ["citations", "引用来源"], ["resources", "关联资源"]].map(([id, label]) => <button key={id} className={editArea === id ? "active" : ""} onClick={() => { setEditArea(id); setShowPreview(false); }}>{label}</button>)}</nav>}
+          <div hidden={studio && (editArea !== "blocks" || showPreview)}><label>
             小节标题
             <input
               aria-label="小节标题"
@@ -1007,7 +1049,7 @@ export default function LessonContentEditor({
               onChange={e => setDraft({ ...draft, title: e.target.value })}
             />
           </label>
-          <KnowledgePicker role="teacher" key={`${edition.id}:${section.id}:content`}
+          </div><div hidden={studio && (editArea !== "knowledge" || showPreview)}><KnowledgePicker role="teacher" key={`${edition.id}:${section.id}:content`}
             courses={[{ id: edition.course_id, title: "当前课程" }]} initialCourseId={edition.course_id} allowCourseChange={false}
             outline={outlineFromNodes(curriculum.nodes)} draftScope={{ edition_id: edition.id, expected_revision: edition.revision }}
             disabled={!editable || writing} maxSelection={10} searchLabel="正文关联知识点"
@@ -1059,8 +1101,10 @@ export default function LessonContentEditor({
             )}
           </fieldset>
 
+          </div><div hidden={studio && (editArea !== "blocks" || showPreview)}>
+          {studio && <nav className="author-block-tabs" aria-label="正文内容块">{draft.blocks.map((b, i) => <button key={b.id} className={activeBlock === i ? "active" : ""} onClick={() => setActiveBlock(i)}>{i + 1} · {BLOCK_LABELS[b.type]}</button>)}</nav>}
           {draft.blocks.map((block, index) => (
-            <fieldset key={block.id} className="lesson-block-editor">
+            <fieldset key={block.id} className="lesson-block-editor" hidden={studio && index !== Math.min(activeBlock, draft.blocks.length - 1)}>
               <legend>
                 {BLOCK_LABELS[block.type]}
                 <span className="fine"> · 块 ID {block.id}</span>
@@ -1239,7 +1283,7 @@ export default function LessonContentEditor({
             ))}
           </p>
 
-          <fieldset>
+          </div><div hidden={studio && (editArea !== "citations" || showPreview)}><fieldset>
             <legend className="fine">
               引文（新增引文必须来自本课真实原文片段；quote 为逐字子串，区间由服务器复核）
             </legend>
@@ -1369,7 +1413,7 @@ export default function LessonContentEditor({
             )}
           </fieldset>
 
-          <fieldset>
+          </div><div hidden={studio && (editArea !== "resources" || showPreview)}><fieldset>
             <legend className="fine">关联资源（0..12 条，引用本版真实资源）</legend>
             <ul className="fine">
               {draft.resource_links.map(r => (
@@ -1455,7 +1499,7 @@ export default function LessonContentEditor({
             </label>
           </fieldset>
 
-          <p className="fine">
+          </div><div className={studio ? "author-save-bar" : undefined}><p className="fine">
             已编辑 {draft.blocks.length} 块；代码文本上限 {CODE_MAX}
             字符，普通文本上限 {TEXT_MAX} 字符。
           </p>
@@ -1488,7 +1532,7 @@ export default function LessonContentEditor({
               ))}
             </ul>
           )}
-          <label>
+          {!studio && <label>
             保存理由（必填，1..1000 字，写入内容历史）
             <textarea
               aria-label="正文保存理由"
@@ -1497,7 +1541,7 @@ export default function LessonContentEditor({
               disabled={writing}
               onChange={e => setSaveReason(e.target.value)}
             />
-          </label>
+          </label>}
           <button
             className="primary"
             disabled={!!draftIssues.length || !saveReason.trim() || writing}
@@ -1509,16 +1553,20 @@ export default function LessonContentEditor({
             className="secondary"
             disabled={writing}
             onClick={() => {
+              if (studio && !window.confirm("确认放弃本节未保存修改？")) return;
               setMode("view");
               setDraft(null);
               setSaveReason("");
+              clearAuthoringDraft(localKey); setRestorable(null);
             }}
           >
             放弃本地修改
           </button>
-          {save.error && <ErrorBox error={save.error} />}
+          {save.error && <ErrorBox error={save.error} />}</div>
         </div>
       )}
+      </div></div>
+      {studio && <aside className="author-lesson-properties"><span className="studio-overline">CONTEXT / 小节属性</span><h3><Network size={16} />关联知识点</h3><ul>{(draft?.knowledge_ids || lesson?.knowledge_ids || knowledgePoints.filter(k => k.parent_id === section.id).map(k => k.id)).map(id => <li key={id}>{nameOf(id)}</li>)}</ul><h3><Link2 size={16} />知识关系</h3><ul>{(draft?.relation_refs || lesson?.relation_refs || []).map(r => <li key={`${r.source}:${r.target}:${r.kind}`}>{nameOf(r.source)} → {nameOf(r.target)}<small>{curriculum.relations.find(x => x.source === r.source && x.target === r.target && x.kind === r.kind)?.reason || r.kind}</small></li>)}</ul><h3><FileText size={16} />资料来源</h3>{(draft?.citations || lesson?.citations || []).map(c => <details key={c.id}><summary>{documents.data?.find(d => d.id === c.source.reference_id)?.filename || c.source.reference_id} · {c.source.locator}</summary><blockquote>{c.source.quote}</blockquote><small>资料版本 {(c.source.revision || "").slice(0, 12)} · 引用 ID {c.id}</small></details>)}{!(draft?.citations || lesson?.citations || []).length && <p className="fine">当前正文暂无引文。</p>}<h3><BookOpen size={16} />关联资源</h3><ul>{(draft?.resource_links || lesson?.resource_links || []).map(r => <li key={`${r.kind}:${r.target_id}`}>{resourceTitle(r)}<small>{curriculum.resources.find(x => x.kind === r.kind && x.target_id === r.target_id)?.visibility === "student" ? "课程学生范围" : "未绑定或仅教师范围"}</small></li>)}</ul>{lesson?.resource_gaps.map((g, i) => <p className="fine" key={i}>{GAP_KIND_LABELS[g.kind]}缺口：{g.reason}</p>)}<details><summary>正文程序检查</summary>{submitBlockers.length ? <ul>{submitBlockers.map((s, i) => <li key={i}>{s}</li>)}</ul> : <p className="fine">{hasContent ? "本地可校验项满足；发布时仍由服务器复核。" : "尚无已采纳正文。"}</p>}</details><p className="fine">AI 只生成提案；教师明确采纳才会替换本节正文。当前正式课程保持不变。</p></aside>}
     </div>
   );
 }

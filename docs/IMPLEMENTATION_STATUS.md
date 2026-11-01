@@ -1,5 +1,34 @@
 # 实施进度
 
+## I4 剩余真实集成验收：四项按范围通过，双正文切节样本阻塞（2026-10-27，未提交/未推送）
+
+- 起点仍为 `master / 0b19717`，原4项未提交变更保留；本轮只追加两份验收文档，不改业务代码。以既有0010隔离库的只读backup建立全新副本，未执行迁移；真实FastAPI/生产页面与真实Edge（后续故障场景为独立无头Edge）联调，无mock业务响应。
+- **PASS：OJ往返**。隔离学生从4.2进入真实关联problem-005，经Monaco编辑后正式提交 `a7e6910a4c144ea89f3765ec30d3a397`；实际Judge0/C GCC9.2.0返回 **runtime_error、pass_ratio=0.75、judge_mode=judge0**。返回原节显示运行异常及真实学习状态，摘要latest与提交一致；本人200、另一账号404，公开结果无隐藏用例ID。本次只验数据流，不将非AC改写为通过，不重提凑AC，运行异常原因未进一步排查。
+- **PASS：未知写结果**。上游真实PUT成功到revision14后截断原响应体，页面提示待确认；点击核对只发GET，确认已保存，revision仍14，浏览器PUT数量前后相同，无盲目重复写。首次直接断连接未触发未知状态的探测保留，不作为通过证据。
+- **PASS：撤回与权限丢失**。正常教师API撤回资料后学生正文200/unavailable；真实浏览器清空正文、引用、输入及学伴区域，恢复后旧输入为空。隔离副本SQL撤销真实选课记录后摘要/正文404、浏览器同样清除失效内容；目前没有选课撤销API，明确记录故障注入方法，不冒充管理API联调。原资料发布状态/映射及选课原行均已恢复。
+- **PASS（限定范围）：切节迟到PUT**。真实旧节PUT成功到15后暂扣响应，切到正文待补for节再释放原200；代理确认实际送达，新节404状态未被旧正文、学伴或保存标记覆盖。**BLOCKED：两个均有正文的小节切换**，隔离样本只有1节正文，不编造第二节内容；其他旧GET/长期离线/再次并发冲突变体仍**待验收**。
+- 本轮前隔离学习证据为0，结束Submission=1/MasteryEvidence=1/KnowledgeState=2，仅来自上述真实Judge0正式评测；阅读、网络故障、撤回和权限试验不造成绩。没有宿主机运行、额外提交、模型调用或模型/路径调整worker；未连接或迁移开发库，不修改.env。
+- 证据见[本轮汇总](../outputs/i4-remaining-20261027/results.json)及[I4验收记录](I4_INTEGRATION_ACCEPTANCE.md)：分项结果、实际网络记录、故障代理上游200/截断/延迟释放记录、API返回、浏览器快照和截图。只有本次实际完成的场景记PASS；正式LessonTutor接入和真实DeepSeek/Embedding小节问答仍待实施/验收，完整I4与部署未放行。
+
+## I4 位置冲突修复阶段补验历史（2026-10-27，后续真实场景见上节）
+
+- 本次文档补记起点为 `master / 0b19717`；工作区已有位置同步修复、新回归测试及两份未提交验收文档。本次只更新本文和[I4集成验收记录](I4_INTEGRATION_ACCEPTANCE.md)，不修改修复代码或测试，不提交、推送、合并或同步worktree。
+- 根因：saveMine在GET后调用setServerRev，紧接的buildPayload仍捕获旧React闭包revision，导致GET12后PUT11。修复改为显式使用本次GET的revision构造请求，保留本地block/offset/勾选，成功后消费PUT新revision；失败不使用缓存旧data写入，迟到响应不跨节覆盖，旧GET不得回退覆盖新PUT结果。
+- **PASS（修复后自动化，test_mock）**：新增6项位置恢复回归，覆盖11→GET12→PUT12→13及继续消费13、本地offset、GET失败、再次冲突、切节后迟到GET与PUT。专项 **3文件/43 passed**，完整Vitest **31文件/209 passed/0 failed**；TypeScript、生产构建（Vite 9.84s）和diff检查通过。保留已有大chunk提示；没有删减原测试。
+- **PASS（真实隔离环境/Edge）**：初始revision11，另一会话写到12；浏览器旧11写入收到预期409，点击保存本地后 **GET12→PUT12成功200→返回13**。本地代码块位置、offset和已阅标记保留，刷新后按服务器正确恢复位置与1个已阅标记，390px证据保留。使用隔离教师账号的学生视角接口，无网络mock、模型调用或正式评测；三类学生学习证据仍为0。原始证据见[本次浏览器记录](../outputs/i4-position-fix-20261027/browser-acceptance.json)及同目录测试日志、请求/响应、快照和截图。
+- **修复阶段当时结论**：位置冲突恢复阻塞项已解决；当时剩余集成检查尚未全部完成，完整I4仍**待验收**。当时真实DeepSeek/Embedding、真实Judge0及完整OJ浏览器往返、真实断网/未知结果/再次并发冲突/切节迟到响应、浏览器撤回与权限丢失等均**待验收**，不把自动化覆盖写成真实场景通过。之后完成的真实场景见上节；LessonTutor正式接入及其端到端仍待实施/验收。
+- 修复阶段未改后端、数据库结构或.env，没有迁移；开发库、.env及原验收文档当时哈希不变。下节是首次失败的历史记录，当前状态以本文顶部最新补验和验收文档为准；该次文档整理没有重新连接数据库或调用外部服务。
+
+## I4 首次综合集成验收历史：浏览器冲突恢复阻塞（2026-10-27，后续已解决）
+
+- 实际 fetch 核对三个工作区均干净，主分支 `b93a4da`、后端 `5807314`、前端 `ad59a1d` 与远程一致；共同基线为 `b93a4da`。依次以 `--no-ff` 本地合并为 **59aa5b6、0b19717**，无冲突；本轮未新增或修复业务代码，未修改共享聊天类型。
+- 后端合并后全量 **393 passed / 0 failed / 1 warning（282.66s）**；两分支合并后再次全量 **393 passed / 0 failed / 1 warning（204.53s）**。Ruff通过；前端完整 **30文件 / 203 passed / 0 failed**，TypeScript、生产构建和diff检查通过。自动化外部适配为test_mock，不能代表真实模型、Judge0或完整I4验收。
+- 全新隔离库实际连续升级 **0008→0009→0010**，原33张业务表逐行摘要一致（不含alembic_version）；三张新增表为空，schema就绪、integrity_check及foreign_key_check通过。另从带标记的历史隔离库备份出独立真实API验收副本，仅迁移该副本；开发库未连接/迁移，开发库主文件和.env前后SHA-256一致。
+- **26项真实HTTP/SQL检查通过**：当前发布正文、摘要、连续写入新revision、重放、CAS409、非法块422、重新登录位置、用户隔离、401/404、旧版409、小节请求拒绝及真实DOCX下载hash。无真实模型调用、无学生正式提交，Submission/MasteryEvidence/KnowledgeState仍为0。
+- 真实Edge通过课程入口/目录/正文、两次逐块确认及刷新恢复，390px正文基本可用，小节学伴仍为待正式接入；随后真实多窗口冲突恢复**失败**：GET已返回progress_revision=12，但点击“以服务器进度保存我的勾选”仍发送revision=11，收到409。定位为 `frontend/src/pages/courses/usePositionSync.ts` 的saveMine先setState后立即使用旧buildPayload闭包。不得以203项mock测试通过替代该真实失败。
+- **停止点**：未推送master，未快进同步两个特性worktree，未修改业务语义或删减测试；本地master停在 `0b19717`（相对本次origin/master领先8个提交）。两个特性分支/worktree仍为 `5807314`、`ad59a1d`。本节及[I4集成验收记录](I4_INTEGRATION_ACCEPTANCE.md)留作未提交文档变更，等待确认后修复再验。
+- 首次验收时因该冲突阻塞未放行；后续已完成本问题修复及真实补验，见上节。DeepSeek/Embedding/Judge0真实服务、完整OJ浏览器往返、真实断网/迟到响应及小节学伴端到端仍**待验收**，不由本次单项修复自动判定通过。
+
 ## V1 第二阶段 I4 小节学伴后端（2026-10-27）
 
 - 基线为 `feature/v1-backend / 6fd5d85`；本轮实现与测试提交为 **cf8bed0**。未修改前端、模型表、迁移、Judge0、评分、掌握度、路径或构建产物，未迁移/连接开发数据库。
@@ -385,3 +414,73 @@ Judge0共45次结果GET、41次观察到排队、0次采样到Processing（不�
 - 新增 14 项隔离测试（`test_mock` 模型/Embedding，临时 SQLite）：跨课上传/PUT 与发布版成员基线；重复上传复用（同课同hash异名、异课）及并发唯一冲突 409；发布版引用文档的撤回/改映射/再发布；纯目录(outline)输出 502 且不建草稿、含知识点的 outline 通过；同词多处引文取首个精确 span 并可送审，locator/chunk/span/修订不匹配分别 422/409（含 DB `updated_at` ISO 兼容路径）；同 `event_key` 重排选块复用且保留 `in_review` 状态、发布后基线变化 409；模型等待期间另一请求先落库时经课程锁与二次查询收敛为同一草稿（模型可被调用两次）、资料 hash/块内容/课程基线变化返回 409 且不落半批。
 - **PASS（隔离）**：Miniconda `cpatheval`，backend 全量 `python -m pytest -k "not schema_0006_0007_head_preserves_rows_and_readiness" -o addopts="" -q` → **311 passed / 1 deselected**；契约指定四文件回归 80 passed / 1 deselected；Ruff `check app seed tests` PASS。保留既有 Starlette/httpx 弃用提示。
 - **NOT RUN / 未解决**：未运行迁移保留用例、未连接开发库、未执行 bootstrap/seed/迁移；未调用真实 DeepSeek/Embedding/Judge0/Neo4j，未做浏览器或真实单章端到端。并发用例是进程内服务层模拟，不承诺多进程/SQLite 争锁或模型 exactly-once。SQLite 下 `SourceRef.revision` 使用 API 返回的带时区 `updated_at` 与 `curriculum.source_valid` 的 naive `isoformat()` 不一致（PostgreSQL 应一致）；`services/curriculum.py` 属 Codex 单一编辑范围，本轮未改。
+
+
+## 第一阶段：工程基线修复（2026-10-30，未提交/未推送）
+
+- **范围与保护**：以 `master / 0b19717b8704f97c26b1bb9f28b68df5281ff5ea` 开始，本地领先已知 origin/master 8 个提交。核对全部 7 个 worktree 和分支，其他 6 个 worktree 干净且未改动。原有 41 个已修改文件和 27 个未跟踪文件均先在独立临时目录备份并记录 SHA-256；只在原有 schemas.py、routes.py 和本文件内容之上追加本轮必要变更，其他已有修改保留。不执行 reset、clean、rebase、强推、提交、推送或合并；不修改 .env，不修改前端、RAG、Judge0、掌握度或路径算法，不运行演示初始化。
+- **请求兼容性**：ChatInput 仅在 course_id 为 None 时省略该新增字段，保留全部旧字段及其原默认值；非空课程范围仍参与序列化和指纹。没有用 exclude_none/exclude_unset 改写旧请求，也没有降低旧测试断言。覆盖缺省和显式 null、普通 Chat 和 guided 的旧序列化、旧 guided 指纹/持久化回复重放、同 ID 改内容或课程仍 409、重放不追加消息或再次调用模型、旧普通会话历史续聊和 TutorContext revision。普通 Chat 原本不具备的请求幂等机制未在本阶段扩展。
+- **课程权限**：教师 overview、学生详情、CSV 的提交查询按 Problem.course_id 限定教师可管理课程，知识状态取学生可见状态与教师课程知识范围的交集；保持管理员、另一教师、空班级与学生角色限制。知识历史接口增加课程/当前发布知识可见性检查，外课、已移出发布范围或退课后的节点返回 404。全部使用现有课程授权服务，不修改学习算法。
+- **回归证据**：新增两个测试文件共 16 项。修复前 14 项失败、2 项通过，成功复现原缺陷；修复后连同原有小节学伴测试 24 项通过。最终完整 Pytest 为 **417 passed / 1 warning，296.29s**；Ruff、git diff --check 通过。原有失败的 test_lesson_projection_size_and_old_contract_compatibility 原断言保持不变并通过。模型响应均明确为隔离 test_mock，不能当作真实 AI 服务验收。
+- **前端保护性检查**：未修改任何前端文件；完整 Vitest **33 files / 215 passed**，TypeScript 检查与 Vite 构建通过。构建输出至系统临时目录，没有覆盖原 dist。保留已有测试夹具 duplicate key / undefined query 提示及大 chunk 警告，不在本轮扩展修复。
+- **真实数据库状态**：只读查询实际开发库 `backend/cpatheval.db`，仍为 **0008**；代码单一 head 为 **0010**。未迁移、stamp、初始化或修改开发库。前后 .env SHA-256 均为 `01a0663a53d0c0d31ce4f4cc7aa060e0a1ba6b4ae97719015b2f17434e9617b7`，开发库 SHA-256 均为 `711eeb56222361ae3412c56caca3fe629c9126151db99ed0cc97a72e8d799607`。
+- **迁移验证**：全新空白库真实执行 0008→0009→0010；另从开发库通过 mode=ro SQLite backup 建立全新隔离副本，执行相同升级。没有导入演示数据。副本原有 **33 张业务表、2614 行**在两个升级节点的完整行内容摘要与列清单均保持一致；新增 problem_drafts、problem_validations、course_learning_progress 为空。逐项核对新增表的列类型/nullable、主键、唯一约束、外键、检查约束、索引与 SQLAlchemy 模型一致，schema_status.ready=true、integrity_check=ok、foreign_key_check 为空。
+- **真实启动与核心 API**：以禁用 .env 加载、无外部服务凭据的独立 Uvicorn 进程启动隔离后端，未注入应用 dependency override 或网络 mock。完成 **33 项真实 HTTP 检查**：0008 的 health/auth 503、0010 的健康状态、401/403/404/422 边界、课程、题库、知识/图谱、学习状态/路径/报告、历史、项目、教师概览/CSV/学生详情、草稿表读取和退出失效。资料列表缺少必填 course_id 返回 422，补充参数后 200。对复制的既有教师/学生仅签发临时验收会话，不新增账号、不重置密码；会话在验收后移除，HTTP 副本全部业务表行摘要恢复到迁移后状态。未通过密码登录或真实 AI/Embedding/Judge0 调用冒充这些检查；密码登录由完整 API 测试套件覆盖。
+- **证据与剩余限制**：[数据库与 HTTP 明细](../outputs/engineering-baseline-20261030-n28hwq_h/database-validation.json)、[隔离验证脚本](../outputs/engineering-baseline-20261030-n28hwq_h/verify_database.py)、[初始文件清单](../outputs/engineering-baseline-20261030-n28hwq_h/baseline.json)。独立副本、初始文件备份保留在 `C:/Users/30269/AppData/Local/Temp/cpatheval-stage1-n28hwq_h`。实际开发库继续为 0008，因此当前代码直接连接它仍会被结构检查拒绝；本轮不宣称真实开发环境已部署或外部服务/完整课程业务链已验收。不进入下一阶段。
+
+
+## 第三阶段 3.1：前端布局与路由（2026-10-30，未提交/未推送）
+
+建立教师/学生独立布局与嵌套路由，复用现有真实业务页；教师旧 workspace 链接兼容，课程/版本上下文、切课隔离及 OJ 来源保留。原 215 项前端用例保留，新增 20 项，合计 235 项通过；TypeScript/Vite build、完整 422 项 Pytest、Ruff 应用范围及 diff 检查通过。
+
+浏览器使用第二阶段真实演示数据的内存副本，磁盘开发库、演示库、.env 和后端代码均未改动。已验教师旧链接/版本刷新、学生小节/OJ/聊天导航及 390px 布局；双课边界属于 test_mock 回归，本轮未重验 AI/Embedding/Judge0 执行。范围、截图、完整文件清单和剩余问题见 [3.1 验收记录](STAGE31_FRONTEND_SHELL_ACCEPTANCE_20261030.md)。停止在 3.1，等待下一阶段指令。
+
+
+## 2026-10-30：第三阶段 3.2 教师资料与知识工作台
+
+- 在已有 3.1 工作区上实现独立资料列表/上传、真实原文侧面板、片段抽取、候选审核、已发布图谱及课程/小节编排定位；保留原接口、来源校验、整批候选处置与审核发布流程。
+- 隔离副本真实检查原课 4 份资料（13 块 / 13 向量）、历史抽取来源及已发布 24 知识点 / 9 关系；真实检索预览返回来源。私有临时验收课真实上传 2 块并索引、AI 生成 1 章 / 6 知识点 / 1 关系、教师核对整批保存后进入编排。桌面与 390px 已实际操作。
+- **未全链路通过：原含正文 V8 课程新增抽取时，LLM HTTP 200 后应用返回 409，候选未保存。** 基线复制并追加节点触发旧正文生成上下文校验；本轮没有改后端或绕过保护。前端显示真实失败、保留片段并提供历史审核入口，不自动重复调用。私有空课程的成功不替代此阻断验收。
+- 两次 deepseek-flash、两次 BAAI/bge-m3 均真实 HTTP 200；usage 保守成本估算约 0.01853 元，低于授权 2 元。没有再次调用 Judge0、伪造学习成绩或重建原全部向量。
+- 验收：Vitest 246 项（原 235 + 新 11）通过；TypeScript 与 build 通过；完整 Pytest 422 项通过；Ruff app/tests/seed/tools 与 git diff --check 通过。保留已有大包、弃用及部分测试 fixture 重复 key 提示。
+- 开发数据库、源演示数据库及 .env 未修改；仅使用 outputs/stage32-workbench-20261030/workbench.db，无迁移、无提交推送合并。详细文件、截图路径、API 结果和未验收范围见 [3.2 验收记录](STAGE32_TEACHER_KNOWLEDGE_WORKBENCH_20261030.md)。
+
+
+## 2026-10-30：3.2 原 V8 正文课程新增知识抽取 409 修复
+
+- 已定位为 I2/I3 集成实现错误，而非前端基线传递错误或真实并发冲突：抽取服务自动扩展既有资料 ResourceBinding.knowledge_ids，改变了继承正文的生成上下文；原 V8 六节正文在修改前均可通过完整指纹校验。
+- 最小修复仅在 course_extraction.py：正文生成记录引用的旧资料绑定保持不变，新节点/关系保留原文出处，返回关联需教师明确处理的警告；未放宽材料、上下文、发布基线、审核或发布校验。新文档和未被正文引用的映射继续原逻辑。前端成果未修改。
+- 新增 test_extraction_with_lessons.py 的 6 项回归；同一成功用例在修复前代码中复现原 409。相关后端 36 项、完整 Pytest 428 项、Ruff app/tests/seed/tools、git diff --check 通过；前端 246 项及 TypeScript/build 通过。
+- 新隔离库 outputs/stage32-extraction-fix-20261030/acceptance.db 上，原演示 V8 真实 AI 抽取 201，V9 候选 172e8fce2d874678b318ccdad6d4e6ea；逐字核对后 5 节点合并、1 关系保留，候选保存、送审和审核均 200，当前为 approved/revision=3，未发布。发布指针仍为 V8，六节正文及活动生成记录完整保留。
+- 真正旧发布版、旧材料、旧审核修订号及实际小节上下文变更仍 409；未审核送审仍 422。新增真实 deepseek-flash 仅 1 次，本次 usage 保守估算 0.009648 元，连同上轮累计 0.028178 元，低于授权 2 元；未调用 Embedding/Judge0。
+- 未修改开发数据库、.env 或旧演示源库，无迁移，无提交、推送、合并。完整请求/响应、日志、原因差异、测试结果及语义边界见 [V8 抽取修复验收](STAGE32_EXTRACTION_V8_FIX_20261030.md)。本轮未开展 3.3。
+
+
+## 2026-10-31：3.3-A 代表性页面视觉重构
+
+- 实际读取 LearnHouse DashboardHome/DashLeftMenu、Open edX CourseOutline/CoursewareContainer，并检查仓库界面图；采用深色空间导航、中性内容画布、课程封面、按章目录与真实进度分层。React/Vite/TypeScript 无迁移、无新增依赖。
+- 新建设计 token 与 Studio 组件，完成教师首页、资料与知识构建工作台、学生课程首页及小节学习的布局与交互改造；保留真实 API、原五类正文、引用、版本、权限、保存和候选审核发布保护。
+- 第二阶段真实课程的隔离副本实测：4 份资料/13 块/4 份索引就绪、原文行号和搜索、V9 候选来源、审核到编排回跳、V8 学生目录与五类正文、既有 AI 历史及来源、目录跳转/后退/刷新。桌面及 390px 无页面横向溢出。未执行新上传/生成/审核写入/发布/评测；模型、Embedding、Judge0 新调用为 0，不把历史记录展示当作本轮服务生成验收。
+- 完整 Vitest 250 项（保留原 246 + 新 4）、TypeScript/生产构建、完整 Pytest 428 项、Ruff app/tests/seed/tools 和 git diff --check 通过；保留既有大 chunk、Starlette/httpx 弃用及 favicon 404 提示。
+- .env、开发数据库、三个源演示库和后端代码未变；仅 UI 副本可记录学习位置，无迁移、无提交推送合并。完整修改清单、设计对应关系、规范及边界见 [3.3-A 设计与验收](STAGE33A_UI_DESIGN_20261031.md)。前后及移动截图对照为 outputs/stage33a-ui-20261030/visual-review.html。其他业务页面布局尚待逐页迁移，本轮停止在样板范围。
+
+
+## 2026-10-31：3.3-B 教师课程编辑与发布工作台
+
+- 沿用 3.3-A Studio token，整合顶部版本/保存/发布、左侧章节小节知识点目录、中间结构或逐块正文编辑、右侧知识/来源/资源属性；保留既有 API、I3 提案、候选审核、引用与版本恢复通道。按用户后续要求仅以 2560×1600 作为本轮桌面验收分辨率。
+- 本地未保存正文可跨小节保留及刷新后明确恢复，旧 revision/content_revision 不自动升级；结构与正文写入互斥，离开提醒、409 保留输入、回读及明确采用服务器流程保留。修复切换版本残留节点属性与旧成功提示的问题。
+- 真实隔离库 authoring.db 上查看 V8/V9 与历史 AI 提案；六节 V8 正文各五类内容均可读且只读。新建 V10 草稿，正文保存 200（正文 r3→r4），结构保存 200，另一请求更新后旧保存真实 409，核对与明确采用服务器成功。两个学生仍读 V8，指定 V9/V10 均 409。V8/V9 整行记录与源库一致，正式指针不变。
+- 发布核对读取真实资料、资源、分页题目验证标记与选课统计。18 题有历史发布验证标记，但当前验证指纹与每名学生对未发布版资源准入不能可靠确认，页面显示“无法确认”。显式确认弹窗取消后无发布请求；未执行 V9 最终发布，新 AI/Embedding/Judge0 调用为 0。
+- 完整 Vitest 260 项（保留原 250 + 新 10）、TypeScript/生产构建、完整 Pytest 428 项、Ruff app/tests/seed/tools、git diff --check 通过；保留现有大 chunk、弃用与 favicon 提示。
+- 后端、学生端、题目管理、.env、开发库及源演示库未修改，无迁移、提交、推送、合并。详细文件、实际操作与未验收边界见 [3.3-B 验收记录](STAGE33B_TEACHER_AUTHORING_20261031.md)，截图入口 outputs/stage33b-authoring-20261031/visual-review.html。
+
+
+## 2026-10-31：3.4-A 多题型题库管理
+
+- 先审计原 ProblemDraft/TestCase/Judge0/Practice，再增量加入单选、多选、判断、填空及客观作答独立记录。复用课程权限、知识点、原编程编辑和真实评测，未改变原掌握度、路径或评分算法。
+- 教师题型入口、独立编辑器、草稿/明确发布/发布后只读/复制新草稿；客观题 JSON 与编程用例 JSON 均先真实服务器预览检查，再明确确认保存。前者只新增草稿，后者只追加旧编程草稿且使旧验证失效。学生统一练习入口保留原 OJ，并支持四类客观题的后端确定性判分、提交后答案解析和本人结果回读。
+- 仅从3.3B源库只读backup到 outputs/stage34a-question-bank-20261031/question-bank.db，验证0010→0011；所有旧表全行一致，新表初始为空。开发库及全部源演示库未迁移、未修改，.env未变。代码要求0011，开发库仍0008，不能声称可直接使用新题库。
+- 真实浏览器2560×1600：教师手工创建并发布1题，真实JSON导入4种题共4题，再逐题显式发布；编程JSON从1例追加至4例。标准解真实Judge0验证4/4；仅在本轮副本新建、审核发布V11绑定新题，V8/V9原记录及六节正文保留，源库正式版本仍V8。
+- 两个学生真实HTTP与浏览器验证：四题型均100，多选漏选0、填空部分正确50；学生编程API及Monaco正式提交两次均真实Judge0 Accepted/100，共12个真实用例执行（含标准解4例）。无LLM或Embedding新增调用，无宿主机执行，无mock服务冒充验收。未发布404、教师私有403、他人作答404、旧版409、提交前答案隔离和隐藏用例保护通过。
+- 全量Pytest457（原428+新29）、Ruff app/tests/seed/tools、全量Vitest270（原260+新10）、TypeScript与生产构建、git diff --check通过；未修改原测试。保留既有大chunk与Starlette/httpx弃用提示。
+- 客观题目前发布到课程题库，不写课程正文resource_link，不纳入原编程掌握度/路径/学情报告，已发布题修改需复制新草稿；未扩展考试计次、限时、撤回、删除。完整修改清单、真实API结果与边界见 [3.4-A验收记录](STAGE34A_QUESTION_BANK_ACCEPTANCE_20261031.md)。

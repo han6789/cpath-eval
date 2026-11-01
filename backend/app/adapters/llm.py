@@ -1,3 +1,5 @@
+import json
+
 import httpx
 
 
@@ -12,11 +14,41 @@ def complete(
     json_output: bool = False,
     max_output_tokens: int = 1000,
     timeout_seconds: int = 30,
+    on_delta=None,
 ) -> str:
     try:
         body = {"model": settings.llm_model, "messages": messages, "temperature": 0.3, "max_tokens": max_output_tokens}
         if json_output:
             body["response_format"] = {"type": "json_object"}
+        if on_delta is not None:
+            body["stream"] = True
+            pieces, finished = [], False
+            with httpx.stream(
+                "POST", settings.llm_base_url.rstrip("/") + "/chat/completions",
+                headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                json=body, timeout=timeout_seconds,
+            ) as response:
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    chunk = json.loads(data)
+                    for choice in chunk.get("choices", []):
+                        reason = choice.get("finish_reason")
+                        if reason in {"length", "content_filter"}:
+                            raise ValueError("incomplete response")
+                        finished |= reason == "stop"
+                        delta = choice.get("delta", {}).get("content")
+                        if delta:
+                            pieces.append(delta)
+                            on_delta(delta)
+            text = "".join(pieces)
+            if not finished or not text:
+                raise ValueError("incomplete stream")
+            return text
         response = httpx.post(
             settings.llm_base_url.rstrip("/") + "/chat/completions",
             headers={"Authorization": f"Bearer {settings.llm_api_key}"},

@@ -56,14 +56,25 @@ def course_access(db, user, course_id):
         raise HTTPException(403, "不能管理其他教师的课程资源")
 
 
+def report_submissions(db, user):
+    # A student can also attend another teacher's course. Class membership
+    # grants access to that learner, not to all of their submissions.
+    return select(Submission).join(Problem).where(Problem.course_id.in_(course_scope.course_ids(db, user)))
+
+
+def report_states(db, user, student_id):
+    visible = course_scope.knowledge_ids(db, user)
+    return [state for state in states(db, student_id) if state["knowledge_id"] in visible]
+
+
 @router.get("/overview")
 def overview(user: User = Depends(teacher), db: Session = Depends(get_db)):
     students = allowed_students(db, user)
-    rows = list(db.scalars(select(Submission).where(Submission.user_id.in_(students))))
+    rows = list(db.scalars(report_submissions(db, user).where(Submission.user_id.in_(students))))
     errors = Counter(d["error_pattern"] for s in rows for d in s.diagnostics)
     learners = []
     for id in sorted(students):
-        observed = [s for s in states(db, id) if s["observations"]]
+        observed = [s for s in report_states(db, user, id) if s["observations"]]
         learners.append(
             {
                 **user_public(db.get(User, id)),
@@ -92,7 +103,7 @@ def student_detail(id: str, user: User = Depends(teacher), db: Session = Depends
     return ok(
         {
             "user": user_public(db.get(User, id)),
-            "states": states(db, id),
+            "states": report_states(db, user, id),
             "submissions": [
                 {
                     "id": s.id,
@@ -103,7 +114,8 @@ def student_detail(id: str, user: User = Depends(teacher), db: Session = Depends
                     "diagnostics": s.diagnostics,
                 }
                 for s in db.scalars(
-                    select(Submission).where(Submission.user_id == id).order_by(Submission.created_at.desc()).limit(100)
+                    report_submissions(db, user)
+                    .where(Submission.user_id == id).order_by(Submission.created_at.desc()).limit(100)
                 )
             ],
         }
@@ -121,7 +133,7 @@ def export(user: User = Depends(teacher), db: Session = Depends(get_db)):
         return "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
 
     for id in sorted(allowed_students(db, user)):
-        for s in states(db, id):
+        for s in report_states(db, user, id):
             writer.writerow(
                 [
                     safe(id),

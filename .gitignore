@@ -50,4 +50,5 @@ runs/
 *.db-wal
 test-results/
 playwright-report/
+.playwright-cli/
 *.tsbuildinfo

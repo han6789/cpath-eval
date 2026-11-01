@@ -47,6 +47,14 @@ def save(
     return ok(lesson_content.save(db, user, edition_id, section_id, payload))
 
 
+@router.post("/teacher/course-editions/{edition_id}/sections/{section_id}/teacher-lesson", status_code=201)
+def create_teacher_lesson(
+    edition_id: str, section_id: str, payload: SaveLessonRequest,
+    user: User = Depends(teacher), db: Session = Depends(get_db),
+):
+    return ok(lesson_content.create_teacher_lesson(db, user, edition_id, section_id, payload))
+
+
 @router.get("/courses/{course_id}/sections/{section_id}/lesson")
 def read(
     course_id: str,

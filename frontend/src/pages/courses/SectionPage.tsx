@@ -1,8 +1,11 @@
+import { Sparkles, BookOpen } from "lucide-react";
+import { LearningOutline } from "../../components/Studio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
 import { ApiError, api, statusLabel } from "../../api";
+import { scopedHref } from "../../app/navigation";
 import { downloadMaterial } from "../../CourseSources";
 import { getCourseStructure, getStudentLesson } from "../../studentLearning";
 import { courseSourceSectionHref, parseCourseSourceParams } from "../../studentLearningTypes";
@@ -341,11 +344,11 @@ export default function SectionPage() {
     : null;
 
   return (
-    <>
+    <div className="studio-reading-page">
       <nav className="lesson-breadcrumb" aria-label="课程位置">
-        <Link to={`/courses/${courseId}`}>{structure.title}</Link>
+        <Link to={scopedHref(`/courses/${courseId}`, { editionId: activeEdition || undefined })}>{structure.title}</Link>
         <span>/</span>
-        <Link to={`/courses/${courseId}/chapters`}>章节目录</Link>
+        <Link to={scopedHref(`/courses/${courseId}/chapters`, { editionId: activeEdition || undefined })}>章节目录</Link>
         <span>/</span>
         <strong>{sectionName}</strong>
         {structure.number !== null && <Badge>第 {structure.number} 版</Badge>}
@@ -360,9 +363,11 @@ export default function SectionPage() {
           {restoreNotice}
         </p>
       )}
-      <div className="lesson-layout">
+      <header className="studio-reading-heading"><div><span className="studio-overline">LESSON {String(index + 1).padStart(2, "0")} / {sections.length} · 小节学习</span><h1>{lesson.title}</h1></div><a className="studio-ai-link" href="#lesson-tutor"><Sparkles size={17} />本节 AI 学伴</a></header>
+      <div className="lesson-layout studio-reading-layout">
+        <LearningOutline structure={structure} courseId={courseId!} sectionId={sectionId!} readSectionIds={position.summary?.sections.filter(s => s.reading_state === "read").map(s => s.section_id)} />
         <div className="lesson-main">
-          <h2>{lesson.title}</h2>
+          <p className="studio-reading-label"><BookOpen size={15} />课程正文 <span>阅读、思考，再动手练习</span></p>
           <div className="lesson-meta">
             <Badge>正文修订 r{lessonRead.content_revision}</Badge>
             {position.view.status === "saving" && <Badge tone="amber">位置保存中…</Badge>}
@@ -385,7 +390,7 @@ export default function SectionPage() {
               <Badge tone="amber">位置写入结果待确认</Badge>
             )}
             {position.summaryError && (
-              <small className="muted">学习摘要暂不可用（后端联调依赖 I4 §6）</small>
+              <small className="muted">暂时无法读取学习进度，请稍后重试。</small>
             )}
           </div>
           {position.view.status === "conflict" && (
@@ -416,7 +421,7 @@ export default function SectionPage() {
             blocks={lesson.blocks}
             citations={lesson.citations}
             readBlockIds={new Set(position.view.readBlockIds)}
-            canMarkRead
+            canMarkRead={position.view.progressRevision !== null}
             onMarkRead={position.markRead}
             onAskTutor={(blockId, answer) => {
               const block = lesson.blocks.find((b) => b.id === blockId);
@@ -429,7 +434,6 @@ export default function SectionPage() {
             }}
             tutorBusyId={null}
           />
-          <LessonTutor pendingPrompt={tutorPrompt} onConsumed={() => setTutorPrompt(null)} />
           <div className="lesson-nav">
             {prev ? (
               <Link
@@ -454,7 +458,12 @@ export default function SectionPage() {
           </div>
         </div>
         <aside className="lesson-side">
+          <LessonTutor key={`${courseId}:${lessonRead.edition_id}:${sectionId}:${lessonRead.content_revision}`}
+            context={{ course_id: courseId!, edition_id: lessonRead.edition_id, section_id: sectionId!, content_revision: lessonRead.content_revision }}
+            blocks={lesson.blocks} pendingPrompt={tutorPrompt} onConsumed={() => setTutorPrompt(null)} />
+
           <Panel title="练习与资源（本节关联）">
+            <p><Link className="text-link" to={`/practice?course=${encodeURIComponent(courseId!)}&edition=${encodeURIComponent(lessonRead.edition_id)}&section=${encodeURIComponent(sectionId!)}&type=single_choice`}>本节客观题练习 →</Link></p>
             {downloadError && <ErrorBox error={downloadError} />}
             <ul className="lesson-resources">
               {practiceResources.map((r) => {
@@ -557,6 +566,6 @@ export default function SectionPage() {
           </Panel>
         </aside>
       </div>
-    </>
+    </div>
   );
 }

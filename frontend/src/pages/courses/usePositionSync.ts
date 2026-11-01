@@ -62,6 +62,10 @@ export function usePositionSync({
   const writeSeq = useRef(0);
   const revAtWrite = useRef<number | null>(null);
   const localConfirmed = useRef<string[]>([]);
+  const localWrite = useRef<LearningPositionWrite | null>(null);
+  const preserveLocal = useRef(false);
+  const recovering = useRef(false);
+  const latestRevision = useRef<number | null>(null);
   const cursorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCursorWrite = useRef(0);
 
@@ -72,11 +76,20 @@ export function usePositionSync({
     setReconcileNotice(null);
     setConflict(null);
     setStatus("idle");
-  }, [sectionId, enabled]);
+    localWrite.current = null;
+    localConfirmed.current = [];
+    preserveLocal.current = false;
+    recovering.current = false;
+    latestRevision.current = null;
+    if (cursorTimer.current) clearTimeout(cursorTimer.current);
+  }, [courseId, editionId, sectionId, contentRevision, enabled]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || preserveLocal.current) return;
     if (summary) {
+      // A GET started before the successful PUT may notify observers later.
+      if (latestRevision.current !== null && summary.progress_revision < latestRevision.current) return;
+      latestRevision.current = summary.progress_revision;
       setServerRev(summary.progress_revision);
       setLastWriteId(summary.last_write_id);
       setServerPosition(summary.position);
@@ -91,16 +104,16 @@ export function usePositionSync({
       setStatus("no-summary");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [summary, enabled]);
+  }, [summary, enabled, courseId, editionId, sectionId, contentRevision]);
 
   const buildPayload = useCallback(
-    (blockId: string, offsetRatio: number, reads: string[]): LearningPositionWrite | null => {
-      if (serverRev === null || editionId === null || contentRevision === null) return null;
+    (blockId: string, offsetRatio: number, reads: string[], revision = serverRev): LearningPositionWrite | null => {
+      if (revision === null || editionId === null || contentRevision === null) return null;
       writeSeq.current += 1;
       return {
         version: "course-position-write.v1",
         edition_id: editionId,
-        revision: serverRev,
+        revision,
         write_id: `w-${Date.now().toString(36)}-${writeSeq.current}`.slice(0, 80),
         section_id: sectionId,
         content_revision: contentRevision,
@@ -114,6 +127,9 @@ export function usePositionSync({
 
   const write = useCallback(
     (payload: LearningPositionWrite) => {
+      localWrite.current = { ...payload, read_block_ids: [...payload.read_block_ids] };
+      localConfirmed.current = [...payload.read_block_ids];
+      preserveLocal.current = true;
       if (inflight.current) {
         queued.current = payload;
         return;
@@ -123,12 +139,16 @@ export function usePositionSync({
       setReconcileNotice(null);
       const myEpoch = epoch.current;
       revAtWrite.current = payload.revision;
-      localConfirmed.current = payload.read_block_ids;
       let ok = false;
       putLearningPosition(courseId, payload)
         .then((result) => {
           ok = true;
           if (myEpoch !== epoch.current) return;
+          latestRevision.current = result.progress_revision;
+          if (localWrite.current?.write_id === payload.write_id) {
+            localWrite.current = null;
+            preserveLocal.current = false;
+          }
           setServerRev(result.progress_revision);
           setLastWriteId(result.last_write_id);
           setServerPosition(result.position);
@@ -175,10 +195,11 @@ export function usePositionSync({
   // 游标：防抖 1s、最多每 5s 一次；同一次停留取最新位置。
   const saveCursor = useCallback(
     (blockId: string, offsetRatio: number) => {
-      if (serverRev === null) return;
+      if (serverRev === null || preserveLocal.current || recovering.current) return;
       if (cursorTimer.current) clearTimeout(cursorTimer.current);
       cursorTimer.current = setTimeout(() => {
         cursorTimer.current = null;
+        if (preserveLocal.current || recovering.current) return;
         if (Date.now() - lastCursorWrite.current < 5000) return;
         lastCursorWrite.current = Date.now();
         const payload = buildPayload(blockId, offsetRatio, readSet);
@@ -201,6 +222,8 @@ export function usePositionSync({
       const local = localConfirmed.current;
       const adopted = local.every((id) => serverReads.includes(id));
       if (adopted) {
+        localWrite.current = null;
+        preserveLocal.current = false;
         setReadSet(serverReads);
         setStatus("synced");
         setConflict(null);
@@ -229,6 +252,8 @@ export function usePositionSync({
     setLastWriteId(data.last_write_id);
     setServerPosition(data.position);
     const sec = data.sections.find((s) => s.section_id === sectionId);
+    localWrite.current = null;
+    preserveLocal.current = false;
     setReadSet(sec?.read_block_ids ?? []);
     setStatus("synced");
     setConflict(null);
@@ -238,35 +263,52 @@ export function usePositionSync({
 
   // 冲突后：先读取服务器 revision，再串行保存本地勾选（用户显式选择）。
   const saveMine = useCallback(async () => {
-    const { data } = await summaryQuery.refetch();
-    if (!data) return;
-    setServerRev(data.progress_revision);
-    setLastWriteId(data.last_write_id);
-    const payload = buildPayload(
-      serverPosition?.section_id === sectionId && serverPosition?.block_id
-        ? serverPosition.block_id
-        : sectionId,
-      serverPosition?.section_id === sectionId ? serverPosition.offset_ratio : 0,
-      localConfirmed.current,
-    );
-    setConflict(null);
-    if (payload) write(payload);
-  }, [buildPayload, sectionId, serverPosition, summaryQuery, write]);
+    const pending = localWrite.current;
+    if (!enabled || !pending || recovering.current || inflight.current) return;
+    const myEpoch = epoch.current;
+    recovering.current = true;
+    preserveLocal.current = true;
+    if (cursorTimer.current) clearTimeout(cursorTimer.current);
+    try {
+      const { data, isError } = await summaryQuery.refetch();
+      if (myEpoch !== epoch.current) return;
+      // React Query can retain old data when refetch fails. Never write from it.
+      if (isError || !data) {
+        setReconcileNotice("读取服务器进度失败，本地勾选和阅读位置已保留，请重试。");
+        return;
+      }
+      const section = data.sections.find((row) => row.section_id === sectionId);
+      if (data.course_id !== courseId || data.edition_id !== editionId ||
+          section?.availability !== "available" || section.content_revision !== contentRevision) {
+        setReconcileNotice("课程或小节内容已变化，本地修改已保留，请重新核对当前版本。");
+        return;
+      }
+      // Both the CAS revision and local cursor are explicit inputs, independent
+      // of asynchronous React state updates or the refetched server cursor.
+      const payload = buildPayload(pending.block_id, pending.offset_ratio,
+        pending.read_block_ids, data.progress_revision);
+      setServerRev(data.progress_revision);
+      setLastWriteId(data.last_write_id);
+      if (payload) write(payload);
+    } catch {
+      if (myEpoch === epoch.current)
+        setReconcileNotice("读取服务器进度失败，本地勾选和阅读位置已保留，请重试。");
+    } finally {
+      if (myEpoch === epoch.current) recovering.current = false;
+    }
+  }, [buildPayload, contentRevision, courseId, editionId, enabled, sectionId, summaryQuery, write]);
 
   // 未知结果后经核对仍未保存：用核对后的 revision 重试（用户显式触发）。
   const retrySave = useCallback(() => {
-    const payload = buildPayload(
-      serverPosition?.section_id === sectionId && serverPosition?.block_id
-        ? serverPosition.block_id
-        : sectionId,
-      0,
-      localConfirmed.current,
-    );
+    const pending = localWrite.current;
+    if (!pending) return;
+    const payload = buildPayload(pending.block_id, pending.offset_ratio, pending.read_block_ids);
     if (payload) write(payload);
-  }, [buildPayload, sectionId, serverPosition, write]);
+  }, [buildPayload, write]);
 
   useEffect(
     () => () => {
+      epoch.current += 1;
       if (cursorTimer.current) clearTimeout(cursorTimer.current);
     },
     [],

@@ -8,6 +8,11 @@ import ProblemPicker from "../../components/ProblemPicker";
 import { outlineFromNodes } from "../../catalogSearch";
 import CandidateReview from "./CandidateReview";
 import LessonContentEditor from "./LessonContentEditor";
+import AuthoringOutline from "./AuthoringOutline";
+import PublicationCheck, { PublishConfirmation } from "./PublicationCheck";
+import { authoringDraftKey, clearAuthoringDraft, clearAuthoringEditionDrafts, readAuthoringDraft, storeAuthoringDraft, useAuthoringLeaveProtection } from "./authoringDrafts";
+import { CheckCircle2, FileText, Layers, Link2, ShieldCheck } from "lucide-react";
+import "./authoringWorkspace.css";
 import type {
   CourseEdition,
   Curriculum,
@@ -42,12 +47,14 @@ const kinds = {
   ErrorPattern: "错误模式",
 };
 
-export default function CurriculumManager({ initialEditionId, initialCourseId }: { initialEditionId?: string; initialCourseId?: string }) {
+export default function CurriculumManager({ initialEditionId, initialCourseId, onScopeChange, initialWorkspace, initialSectionId, studio = false, onPositionChange }: { initialEditionId?: string; initialCourseId?: string; onScopeChange?: (courseId: string, editionId?: string) => void; initialWorkspace?: string; initialSectionId?: string; studio?: boolean; onPositionChange?: (workspace: string, sectionId?: string) => void }) {
   const client = useQueryClient();
   const [selectedCourse, setSelectedCourse] = useState(initialCourseId || "");
   const [edition, setEdition] = useState<CourseEdition | null>(null);
   const [content, setContent] = useState<Curriculum | null>(null);
   const [reviewReason, setReviewReason] = useState("");
+  const [workspace, setWorkspace] = useState(["structure", "lessons", "resources", "release"].includes(initialWorkspace || "") ? initialWorkspace! : "structure");
+  const [structureArea, setStructureArea] = useState("nodes");
   const [nodeId, setNodeId] = useState("");
   const [kind, setKind] = useState<CurriculumNode["kind"]>("Chapter");
   const [parent, setParent] = useState("");
@@ -64,8 +71,27 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
   const [visibility, setVisibility] = useState<"student" | "teacher">(
     "student",
   );
-  const [lessonSectionId, setLessonSectionId] = useState("");
+  const [lessonSectionId, setLessonSectionId] = useState(initialSectionId || "");
   const [lessonReloadKey, setLessonReloadKey] = useState(0);
+  const [confirmPublish, setConfirmPublish] = useState(false);
+  const [lessonDirty, setLessonDirty] = useState<Record<string, boolean>>({});
+  const [visitedSections, setVisitedSections] = useState<string[]>(initialSectionId ? [initialSectionId] : []);
+  type StructureDraft = { revision: number; content: Curriculum; form?: { nodeId: string; kind: CurriculumNode["kind"]; parent: string; name: string; description: string; position: number; note: string } };
+  const [restoreStructure, setRestoreStructure] = useState<StructureDraft | null>(null);
+  const [draftStorageFailed, setDraftStorageFailed] = useState(false);
+  const structureDirty = !!edition && !!content && JSON.stringify(content) !== JSON.stringify(edition.curriculum);
+  const currentFormNode = content?.nodes.find(n => n.id === nodeId);
+  const nodeFormDirty = studio && (currentFormNode ? name !== currentFormNode.name || description !== currentFormNode.description || parent !== (currentFormNode.parent_id || "") || position !== currentFormNode.position || (currentFormNode.source.kind === "manual" && note !== currentFormNode.source.locator) : !!name.trim() || !!description.trim());
+  const unsaved = structureDirty || nodeFormDirty || Object.values(lessonDirty).some(Boolean);
+  useAuthoringLeaveProtection(studio && unsaved);
+  useEffect(() => { if (initialWorkspace && ["structure", "lessons", "resources", "release"].includes(initialWorkspace)) setWorkspace(initialWorkspace); }, [initialWorkspace]);
+  useEffect(() => { if (initialSectionId) setLessonSectionId(initialSectionId); }, [initialSectionId]);
+  useEffect(() => {
+    if (studio && (structureDirty || nodeFormDirty) && edition && content) setDraftStorageFailed(!storeAuthoringDraft(authoringDraftKey(edition.course_id, edition.id), { revision: edition.revision, content, form: { nodeId, kind, parent, name, description, position, note } }));
+  }, [studio, structureDirty, nodeFormDirty, edition, content, nodeId, kind, parent, name, description, position, note]);
+  const confirmScopeChange = () => !studio || !unsaved || window.confirm("当前有未保存内容。切换课程或版本后可恢复本标签页草稿，但仍需先核对旧修订。确认切换吗？");
+  const moveWorkspace = (next: string, sectionId = lessonSectionId) => { setWorkspace(next); onPositionChange?.(next, sectionId || undefined); };
+  const selectSection = (id: string) => { setLessonSectionId(id); setVisitedSections(ids => ids.includes(id) ? ids : [...ids, id]); onPositionChange?.("lessons", id); setWorkspace("lessons"); };
   const courses = useQuery({
     queryKey: ["curriculum-courses"],
     queryFn: () =>
@@ -100,6 +126,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
     if (row.course_id !== activeCourse.current) return;
     setEdition(row);
     setContent(structuredClone(row.curriculum));
+    onScopeChange?.(row.course_id, row.id);
     client.invalidateQueries({ queryKey: ["course-editions", course] });
     client.invalidateQueries({ queryKey: ["curriculum-courses"] });
     client.invalidateQueries({ queryKey: ["course-structure"] });
@@ -119,7 +146,10 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
     }
   };
   const written = ({ row, scope: requestScope }: { row: CourseEdition; scope: string }) => {
-    if (requestScope === activeScope.current) remember(row);
+    if (requestScope === activeScope.current) {
+      clearAuthoringDraft(authoringDraftKey(row.course_id, row.id));
+      remember(row);
+    }
   };
   const create = useMutation({
     retry: false,
@@ -128,14 +158,38 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
       return write({ scope, course, stage: "新建草稿", baseline, beforeIds: editions.data?.map(e => e.id) }, () =>
         post<CourseEdition>(`/teacher/courses/${course}/editions`, { expected_edition_id: baseline }));
     },
-    onSuccess: written,
+    onSuccess: result => {
+      written(result);
+      if (result.scope === activeScope.current) {
+        editNode(undefined, true); setLessonDirty({}); setVisitedSections([]); setRestoreStructure(null);
+        setFrom(""); setTo(""); setRelationReason(""); setResourceKey("");
+      }
+    },
   });
   const load = useMutation({
     retry: false,
-    mutationFn: async (id: string) => ({ row: await api<CourseEdition>(`/teacher/course-editions/${id}`), scope }),
-    onSuccess: written,
+    mutationFn: async (id: string) => {
+      const row = await api<CourseEdition>(`/teacher/course-editions/${id}`);
+      if (row.course_id !== course) throw new Error("所选版本不属于当前课程，请重新选择课程版本。");
+      return { row, scope };
+    },
+    onSuccess: result => {
+      if (result.scope !== activeScope.current) return;
+      remember(result.row);
+      editNode(undefined, true); setFrom(""); setTo(""); setRelationReason(""); setResourceKey(""); setVisibility("student");
+      action.reset(); lessonWrite.reset(); create.reset(); setReviewReason(""); setConfirmPublish(false);
+      setRecovery(null); verify.reset();
+      setLessonDirty({}); setVisitedSections(initialSectionId ? [initialSectionId] : []);
+      const local = studio ? readAuthoringDraft<StructureDraft>(authoringDraftKey(result.row.course_id, result.row.id)) : null;
+      setRestoreStructure(local?.content?.nodes && Number.isInteger(local.revision) && result.row.status === "draft" ? local : null);
+    },
   });
-  useEffect(() => { if (initialEditionId) load.mutate(initialEditionId); }, [initialEditionId]);
+  useEffect(() => {
+    if (initialCourseId && initialCourseId !== selectedCourse) { setSelectedCourse(initialCourseId); setEdition(null); setContent(null); setLessonDirty({}); setVisitedSections([]); setRestoreStructure(null); editNode(undefined, true); }
+  }, [initialEditionId, initialCourseId]);
+  useEffect(() => {
+    if (initialEditionId && initialEditionId !== edition?.id && (!initialCourseId || initialCourseId === course)) load.mutate(initialEditionId);
+  }, [initialEditionId, initialCourseId, course]);
   const action = useMutation({
     retry: false,
     mutationFn: async (
@@ -211,7 +265,8 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
     !!currentRecovery;
   const editable = edition?.status === "draft" && !busy;
   const provenance = () => ({ kind: "manual" as const, locator: note.trim() });
-  const editNode = (n?: CurriculumNode) => {
+  const editNode = (n?: CurriculumNode, force = false) => {
+    if (!force && nodeFormDirty && !window.confirm("节点属性尚未应用到草稿。确认放弃这些属性输入并选择其他节点吗？")) return;
     setNodeId(n?.id || "");
     setKind(n?.kind || "Chapter");
     setParent(n?.parent_id || "");
@@ -248,16 +303,28 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
       ...content,
       nodes: [...content.nodes.filter((x) => x.id !== n.id), n],
     });
-    editNode();
+    editNode(undefined, true);
   };
   const lessonSections =
     content?.nodes.filter((n) => n.kind === "Section") ?? [];
   const lessonSection =
-    lessonSections.find((s) => s.id === lessonSectionId) ?? null;
+    lessonSections.find((s) => s.id === lessonSectionId) ?? (studio ? lessonSections[0] : null) ?? null;
+  useEffect(() => {
+    if (studio && lessonSection?.id) setVisitedSections(ids => ids.includes(lessonSection.id) ? ids : [...ids, lessonSection.id]);
+  }, [studio, lessonSection?.id, edition?.id]);
+  const publishedCourse = courses.data?.find(c => c.id === course);
+  const publishedNumber = editions.data?.find(e => e.id === publishedCourse?.published_id)?.number;
+  const selectedNode = content?.nodes.find(n => n.id === nodeId);
+  const chooseNode = (node: CurriculumNode) => {
+    if (node.kind === "Section") selectSection(node.id);
+    else { editNode(node); setStructureArea("nodes"); moveWorkspace("structure"); }
+  };
   return (
-    <>
-      <Panel title="课程编排 · 草稿、审核与版本化发布">
-        <p className="muted">
+    <div className={studio ? "authoring-workbench" : undefined}>
+      <Panel title={studio ? undefined : "课程编排 · 草稿、审核与版本化发布"} className={studio ? "author-topbar" : ""}>
+        {studio && <div className="author-top-heading"><div><span className="studio-overline">COURSE STUDIO / 课程编辑与发布</span><h2>{publishedCourse?.title || "选择教学课程"}</h2><p>学生正式版：{publishedNumber ? `V${publishedNumber}` : publishedCourse?.published_id ? "已发布（版本号待确认）" : "尚未发布"} · 当前工作区：{edition ? `V${edition.number} ${labels[edition.status]}` : "请选择版本"}</p></div><span className={`author-save-state ${unsaved ? "dirty" : ""}`} role="status">{busy ? "正在处理 / 核对中" : unsaved ? "存在未保存内容" : edition ? `服务器已保存 · r${edition.revision}` : "尚未打开版本"}</span></div>}
+        <div className={studio ? "author-version-selectors" : undefined}>
+        <p className="muted" hidden={studio}>
           编排和候选只保存在草稿。送审后锁定内容；审核通过后再明确发布，学生与
           AI 才读取新结构。旧版本和评测记录保留。
         </p>
@@ -269,10 +336,13 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
             value={course}
             disabled={busy}
             onChange={(e) => {
+              if (!confirmScopeChange()) return;
+              setLessonDirty({}); setVisitedSections([]); setRestoreStructure(null);
               setSelectedCourse(e.target.value);
+              onScopeChange?.(e.target.value);
               setEdition(null);
               setContent(null);
-              editNode();
+              editNode(undefined, true);
               setLessonSectionId("");
               setRecovery(null);
               verify.reset();
@@ -291,7 +361,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
         <button
           className="primary"
           disabled={!course || busy}
-          onClick={() => create.mutate()}
+          onClick={() => { if (confirmScopeChange()) create.mutate(); }}
         >
           基于当前课程新建草稿
         </button>
@@ -301,7 +371,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
             aria-label="课程版本与历史"
             value={edition?.id || ""}
             disabled={busy}
-            onChange={(e) => e.target.value && load.mutate(e.target.value)}
+            onChange={(e) => { if (e.target.value && confirmScopeChange()) { setRestoreStructure(null); load.mutate(e.target.value); } }}
           >
             <option value="">选择版本</option>
             {editions.data?.map((v) => (
@@ -311,6 +381,9 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
             ))}
           </select>
         </label>
+        </div>
+        {restoreStructure && <div className="notice"><p>发现本标签页未保存的课程结构，基线修订 r{restoreStructure.revision}。恢复后仍按旧修订保存，不会绕过版本冲突。</p><button className="secondary" onClick={() => { setContent(restoreStructure.content); setEdition(row => row ? { ...row, revision: restoreStructure.revision } : row); const f = restoreStructure.form; if (f) { setNodeId(f.nodeId); setKind(f.kind); setParent(f.parent); setName(f.name); setDescription(f.description); setPosition(f.position); setNote(f.note); } setRestoreStructure(null); }}>恢复本地课程结构</button><button className="secondary" onClick={() => { clearAuthoringDraft(authoringDraftKey(course, edition!.id)); setRestoreStructure(null); }}>舍弃结构恢复副本</button></div>}
+        {draftStorageFailed && <p className="notice" role="alert">浏览器无法保留刷新恢复副本，请先保存服务器草稿再离开。</p>}
         {[
           courses.error,
           editions.error,
@@ -338,6 +411,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
               <p>服务器第 {row.number} 版 · {labels[row.status]} · 修订号 {row.revision} · {row.current ? "当前有效" : "非当前指针"}</p>
               <details><summary>查看服务器课程内容</summary><pre>{JSON.stringify(row.curriculum, null, 2)}</pre></details>
               <button className="secondary" disabled={verify.data.length !== 1} onClick={() => {
+                clearAuthoringEditionDrafts(row.course_id, row.id);
                 remember(row); setRecovery(null); verify.reset(); action.reset(); create.reset(); lessonWrite.reset();
                 setLessonReloadKey(k => k + 1);
               }}>采用服务器版本（替换本地草稿）</button>
@@ -348,8 +422,8 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
           }}>保留本地输入，结束核对</button>
         </div>}
         {edition && (
-          <>
-            <Badge>
+          <div className={studio ? "author-transition-actions" : undefined}>
+            <div hidden={studio}><Badge>
               第 {edition.number} 版 · {labels[edition.status]}
               {edition.current ? " · 当前有效" : ""}
             </Badge>
@@ -360,18 +434,18 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                 : "教师编排"}{" "}
               · 修订号 {edition.revision}
             </p>
-            {edition.status === "draft" && (
+            </div>{edition.status === "draft" && (
               <>
                 <button
                   className="secondary"
-                  disabled={busy}
+                  disabled={busy || (studio && (nodeFormDirty || Object.values(lessonDirty).some(Boolean)))}
                   onClick={() => action.mutate("save")}
                 >
                   保存草稿
                 </button>
                 <button
                   className="primary"
-                  disabled={busy}
+                  disabled={busy || (studio && (nodeFormDirty || Object.values(lessonDirty).some(Boolean)))}
                   onClick={() => action.mutate("submit")}
                 >
                   保存并送审
@@ -407,13 +481,13 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
             )}
             {edition.status === "approved" && (
               <>
-                <p className="fine">
+                <details hidden={studio} className="author-release-explanation" open={!studio}><summary>发布保护与资料可见性说明</summary><p className="fine">
                   发布是显式动作：确认当前目录、来源与资源指纹一致后才会写入当前指针；审核通过不会自动发布，旧发布版与学习记录保留。涉及原件对学生可见时，请先在资料工作台完成索引并“发布资料”，再以新草稿把资源访问范围改为“课程学生”并重新送审发布（两层发布）。
                 </p>
-                <button
+                </details><button
                   className="primary"
-                  disabled={busy}
-                  onClick={() => action.mutate("publish")}
+                  disabled={busy || (studio && unsaved)}
+                  onClick={() => studio ? setConfirmPublish(true) : action.mutate("publish")}
                 >
                   发布审核通过的版本
                 </button>
@@ -443,20 +517,35 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                 旧版本与学习记录保留。若要把新原件开放给学生，请按资料工作台的两层发布步骤操作。
               </p>
             )}
-            {edition.reviews.map((r, i) => (
+            <div hidden={studio}>{edition.reviews.map((r, i) => (
               <p className="fine" key={i}>
                 {r.approved ? "通过" : "驳回"}：{r.reason}
               </p>
-            ))}
-          </>
+            ))}</div>
+          </div>
         )}
       </Panel>
-      {edition?.curriculum.extraction && <CandidateReview key={edition.id + ":" + edition.revision} edition={edition} onResolved={row => {
+      {studio && nodeFormDirty && <p className="notice">节点属性尚未应用到草稿。请先点击“更新草稿节点”或“添加到草稿”，再保存课程。</p>}
+      {action.isSuccess && action.data.row.id === edition?.id && action.data.row.revision === edition.revision && <div className="notice" role="status">上次操作已保存到服务器：第 {action.data.row.number} 版 · {labels[action.data.row.status]} · 修订 {action.data.row.revision}。本地后续编辑仍需保存。</div>}
+      {edition?.curriculum.extraction && <details hidden={studio && workspace !== "release"} className={studio ? "author-candidates" : undefined} open={!studio && edition.status === "draft" && edition.curriculum.extraction.nodes.some(n => n.resolution === "pending")}>
+        <summary>AI 候选 · 原文核对与处理记录</summary><CandidateReview key={edition.id + ":" + edition.revision} edition={edition} onResolved={row => {
         if (row.id === activeEdition.current) remember(row);
-      }} />}
-      {content && (
+      }} /></details>}
+      {content && edition?.course_id === course && (
         <>
-          <div className="two-columns">
+          <div className="tabs page-tabs author-workspace-tabs" aria-label="课程编辑区域">
+            {[["structure", "目录与知识关系"], ["lessons", "AI 小节教学内容"], ["resources", "练习与资料关联"], ...(studio ? [["release", "审核与发布检查"]] : [])].map(([id, label]) =>
+              <button key={id} className={workspace === id ? "active" : ""} onClick={() => moveWorkspace(id)}>{label}</button>)}
+          </div>
+          <p className="fine">当前版本：{content.nodes.filter(n => n.kind === "Chapter").length} 章 · {content.nodes.filter(n => n.kind === "Section").length} 节 · {content.nodes.filter(n => n.kind === "KnowledgePoint").length} 个知识点 · {content.relations.length} 条关系。切换编辑区域保留本地输入；离开教师工作台前请保存。</p>
+          {studio && <div className="author-context-strip"><span><Layers size={14} />{content.nodes.filter(n => n.kind === "Chapter").length} 章</span><span><FileText size={14} />{lessonSections.length} 小节</span><span><Link2 size={14} />{content.resources.length} 资源绑定</span><span><ShieldCheck size={14} />{edition?.status === "published" ? "发布版只读" : edition?.status === "draft" ? "草稿编辑后需要重新审核" : "内容锁定，等待审核 / 发布"}</span></div>}
+          <div className={studio ? "author-workspace-grid" : undefined}>
+          {studio && <AuthoringOutline curriculum={content} sectionId={workspace === "lessons" ? lessonSection?.id || "" : ""} nodeId={workspace === "structure" ? nodeId : ""} disabled={busy} onSelect={chooseNode} onNew={() => { editNode(); moveWorkspace("structure"); }} />}
+          <div className={studio ? "author-workspace-main" : undefined}>
+          <div hidden={workspace !== "structure"}>
+          {studio && <nav className="tabs author-structure-tabs"><button className={structureArea === "nodes" ? "active" : ""} onClick={() => setStructureArea("nodes")}>章节与知识点属性</button><button className={structureArea === "relations" ? "active" : ""} onClick={() => setStructureArea("relations")}>先修与知识关系</button></nav>}
+          <div className={studio ? "author-structure-columns" : "two-columns"}>
+            <div hidden={studio && structureArea !== "nodes"}>
             <Panel title="章、节与知识点">
               <label>
                 选择节点
@@ -475,13 +564,13 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                   ))}
                 </select>
               </label>
-              <KnowledgePicker key={`${edition!.id}:node`} role="teacher"
+              <details className="author-node-search" open={!studio}><summary>跨章节搜索知识点</summary><KnowledgePicker key={`${edition!.id}:node`} role="teacher"
                 courses={[{ id: course, title: "当前课程" }]} initialCourseId={course} allowCourseChange={false}
                 outline={outlineFromNodes(content.nodes)} draftScope={{ edition_id: edition!.id, expected_revision: edition!.revision }}
                 disabled={busy} maxSelection={1} searchLabel="搜索课程知识点"
                 selection={nodeId && kind === "KnowledgePoint" ? [{ id: nodeId, name }] : []}
                 onChange={items => editNode(content.nodes.find(n => n.id === items[0]?.id))} />
-              <p className="fine">搜索读取服务器草稿；新增或修改本地节点后请先保存草稿。</p>
+              <p className="fine">搜索读取服务器草稿；新增或修改本地节点后请先保存草稿。</p></details>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -596,7 +685,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                 。移除节点后须处理其子节点、关系和资源引用；送审会核验。
               </p>
             </Panel>
-            <Panel title="类型化关系与必要先修">
+            </div><div hidden={studio && structureArea !== "relations"}><Panel title="类型化关系与必要先修">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -713,8 +802,10 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                 ))}
               </ul>
             </Panel>
+          </div></div>
           </div>
-          <Panel title="关联真实资源与访问权限">
+          <div hidden={workspace !== "resources"}>
+          <Panel title="关联真实资源与访问权限" className="author-resources-panel">
             <p className="fine">
               练习、项目、知识卡和资料必须真实存在，并与本版知识点对应。私有答案请选择仅教师；课程文档仍需先在资料工作台索引。此处不会生成题目或用例。
             </p>
@@ -826,8 +917,10 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
               ))}
             </ul>
           </Panel>
-          <Panel title="小节教学内容 · 生成、编辑与学生视图预览">
-            <p className="fine">
+          </div>
+          <div hidden={workspace !== "lessons"}>
+          <Panel title={studio ? undefined : "小节教学内容 · 生成、编辑与学生视图预览"} className={studio ? "author-lessons-panel" : ""}>
+            <p className="fine" hidden={studio}>
               为单个 Section 生成 AI 教学提案（依据真实教材选块），教师采纳并编辑后，
               随整版课程走既有送审/审核/发布流程；本面板不单独发布小节，生成结果不会直接覆盖已发布版本。
             </p>
@@ -838,13 +931,13 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
               </p>
             ) : (
               <>
-                <label>
+                <label hidden={studio}>
                   选择小节
                   <select
                     aria-label="选择小节"
                     value={lessonSection?.id ?? ""}
                     disabled={busy}
-                    onChange={(e) => setLessonSectionId(e.target.value)}
+                    onChange={(e) => studio ? selectSection(e.target.value) : setLessonSectionId(e.target.value)}
                   >
                     <option value="">请选择小节</option>
                     {lessonSections.map((s) => (
@@ -854,27 +947,34 @@ export default function CurriculumManager({ initialEditionId, initialCourseId }:
                     ))}
                   </select>
                 </label>
-                {lessonSection && (
-                  <LessonContentEditor
-                    key={`${edition!.id}:${lessonSection.id}:${lessonReloadKey}`}
+                {studio && structureDirty && <p className="notice">课程结构或资源存在本地修改。请先“保存草稿”，再编辑正文，避免两类写入互相覆盖。</p>}
+                {(studio ? lessonSections.filter(s => visitedSections.includes(s.id) || s.id === lessonSection?.id) : lessonSection ? [lessonSection] : []).map(section => <div key={`${edition!.id}:${section.id}:${lessonReloadKey}`} hidden={section.id !== lessonSection?.id}><LessonContentEditor
+                    key={`${edition!.id}:${section.id}:${lessonReloadKey}`}
                     edition={edition!}
                     curriculum={content}
-                    section={lessonSection}
+                    section={section}
+                    studio={studio}
+                    onDirtyChange={dirty => setLessonDirty(previous => previous[section.id] === dirty ? previous : { ...previous, [section.id]: dirty })}
                     catalog={catalog.data ?? []}
-                    editable={editable}
-                    busy={busy}
+                    editable={editable && (!studio || (!structureDirty && !nodeFormDirty))}
+                    busy={busy || (studio && (structureDirty || nodeFormDirty))}
                     onEdition={row => { if (row.id === activeEdition.current) remember(row); }}
                     onRecovered={() => { setRecovery(null); verify.reset(); lessonWrite.reset(); }}
                     onWrite={async (stage, run) =>
                       (await lessonWrite.mutateAsync({ stage, run })).row
                     }
-                  />
-                )}
+                  /></div>)}
               </>
             )}
           </Panel>
+          </div>
+          {studio && workspace === "release" && edition && <><PublicationCheck edition={edition} dirty={unsaved} /><details className="author-candidates"><summary>审核意见与版本历史</summary><p>版本来源：{edition.origin} · 基于 {edition.base_id || "初始目录"} · 修订 r{edition.revision}</p>{edition.reviews.map((r, i) => <p key={i}>{r.approved ? "审核通过" : "驳回"}：{r.reason}</p>)}<p className="fine">学生资料需要索引、发布资料及课程学生资源绑定分别通过；当前版本的正式来源与资源指纹由发布 API 再次校验。</p></details></>}
+          </div>
+          {studio && workspace === "structure" && <aside className="author-properties"><span className="studio-overline">PROPERTIES / 属性</span><h3>{selectedNode?.name || "课程编排"}</h3><p className="fine">{selectedNode?.description || "从目录选择章或知识点编辑属性；选择小节进入正文工作台。"}</p><h4>来源依据</h4><p className="fine">{selectedNode ? `${selectedNode.source.kind} · ${selectedNode.source.locator}` : "节点和关系保留原始来源，不因改名自动改写。"}</p>{selectedNode?.source.quote && <blockquote>{selectedNode.source.quote}</blockquote>}<h4>保存与审核</h4><p className="fine">{structureDirty ? "当前结构有未保存修改。" : "结构与服务器读取版本一致。"} 保存不等于审核通过，审核通过不等于正式发布。</p><button className="secondary" onClick={() => moveWorkspace("release")}><CheckCircle2 size={15} />查看发布核对</button></aside>}
+          </div>
         </>
       )}
-    </>
+      {studio && confirmPublish && edition && <PublishConfirmation edition={edition} busy={busy} onCancel={() => setConfirmPublish(false)} onConfirm={() => { setConfirmPublish(false); action.mutate("publish"); }} />}
+    </div>
   );
 }

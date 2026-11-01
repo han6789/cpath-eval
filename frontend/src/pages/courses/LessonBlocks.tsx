@@ -104,7 +104,7 @@ export default function LessonBlocks({
                   text={block.explanation}
                   citationsById={citationsById}
                 />
-                <p className="fine">代码示例仅展示，不在此页面运行（execution_status: not_run）。</p>
+                <p className="fine">代码示例仅展示，不在此页面运行。可进入关联编程练习运行与验证。</p>
               </>
             )}
             {block.type === "pitfall" && (

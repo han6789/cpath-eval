@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_serializer, model_validator
 
 from app.course_contract import StableId
 
@@ -51,6 +51,7 @@ class ChatInput(BaseModel):
     context_version: Literal["tutor-context.v1"] = "tutor-context.v1"
     session_id: str | None = None
     problem_id: str | None = None
+    course_id: StableId | None = None
     lesson_context: LessonContextInput | None = Field(default=None, exclude=True)
     current_code: str | None = Field(default=None, max_length=30000)
     expected_path_id: str | None = None
@@ -66,6 +67,15 @@ class ChatInput(BaseModel):
     activity_revision: int | None = Field(default=None, ge=0)
     request_id: str | None = Field(default=None, min_length=8, max_length=80)
     teaching_action: Literal["start", "answer", "hint", "explain"] = "start"
+
+    @model_serializer(mode="wrap")
+    def serialize_compatible_request(self, handler):
+        data = handler(self)
+        # v1 guided hashes include every legacy default. Omit only the new,
+        # unbound course field; exclude_none/exclude_unset would change v1 hashes.
+        if self.course_id is None:
+            data.pop("course_id", None)
+        return data
 
     @model_validator(mode="after")
     def analysis_source(self):
@@ -83,6 +93,8 @@ class ChatInput(BaseModel):
         elif self.activity_id or self.request_id or self.activity_revision is not None:
             raise ValueError("活动字段仅用于引导式教学")
         if self.lesson_context is not None:
+            if self.course_id is not None:
+                raise ValueError("小节课程范围由 lesson_context 提供")
             if self.guided:
                 raise ValueError("小节问答不能启用引导式教学")
             if self.problem_id is not None:

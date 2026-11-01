@@ -27,7 +27,7 @@ type ReportData = {
 };
 export default function Report() {
   const [filter, setFilter] = useState(""),
-    [observedOnly, setObservedOnly] = useState(false),
+    [observedOnly, setObservedOnly] = useState(true),
     [selected, setSelected] = useState("");
   const history = useQuery({
     queryKey: ["knowledge-history", selected],
@@ -119,7 +119,11 @@ export default function Report() {
         description="通过提交历史理解进步，区分已经观测的证据和仍然未知的部分。"
       />
       <div className="notice">{data.data_note}</div>
-      <div className="two-columns">
+      {!data.trend.length && <Panel title="从第一次真实练习开始">
+        <p>目前没有正式提交记录。阅读位置会保存在课程中；完成练习并得到有效评测后，这里才会出现分数、趋势与知识证据。</p>
+        <div className="tags"><Link className="primary" to="/courses">进入课程学习</Link><Link className="secondary" to="/practice">选择编程练习</Link></div>
+      </Panel>}
+      {!!data.trend.length && <div className="two-columns">
         <Panel title="客观评分趋势">
           {trendOption ? (
             <Chart option={trendOption} />
@@ -134,7 +138,7 @@ export default function Report() {
             <Empty>尚无错误诊断记录。</Empty>
           )}
         </Panel>
-      </div>
+      </div>}
       <Panel title="知识点掌握明细">
         <div className="filter-bar">
           <input
@@ -166,6 +170,7 @@ export default function Report() {
               </tr>
             </thead>
             <tbody>
+              {!rows.length && <tr><td colSpan={7}>当前筛选下没有学习证据。未观测知识点不会显示为成绩；可取消“只看有提交证据的知识点”查看待学内容。</td></tr>}
               {rows.map((s) => (
                 <tr key={s.knowledge_id}>
                   <td>

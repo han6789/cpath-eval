@@ -356,9 +356,10 @@ def _check_generation_inputs(db, row, record, *, full_context=True):
 
 def _check_publish_dependencies(db, row, data, lesson, *, check_context=True):
     active = next((g for g in lesson.generations if g.id == lesson.active_generation_id), None)
-    if not active or active.disposition != "adopted":
+    if lesson.authoring_mode != "teacher" and (not active or active.disposition != "adopted"):
         raise HTTPException(422, "活动正文缺少已采纳的生成记录")
-    _check_generation_inputs(db, row, active, full_context=check_context)
+    if active:
+        _check_generation_inputs(db, row, active, full_context=check_context)
     for document_id, revision in _dependency_documents(lesson).items():
         binding = next(
             (r for r in data.resources if r.kind == "document" and r.target_id == document_id),
@@ -410,9 +411,10 @@ def _check_lesson(db, row, data, lesson, *, publishing, links=True, check_contex
         if {b.type for b in lesson.blocks} != REQUIRED_TYPES:
             raise HTTPException(422, "已采纳正文必须包含目标、讲解、代码、易错点和理解检查五类")
         active = next((g for g in lesson.generations if g.id == lesson.active_generation_id), None)
-        if not active or active.disposition != "adopted":
+        if lesson.authoring_mode != "teacher" and (not active or active.disposition != "adopted"):
             raise HTTPException(422, "已采纳正文必须保留活动生成记录")
-        _check_generation_inputs(db, row, active, full_context=check_context)
+        if active:
+            _check_generation_inputs(db, row, active, full_context=check_context)
     for link in lesson.resource_links if links else []:
         _check_resource_link(db, row, data, link, lesson.knowledge_ids)
     pending = [g for g in lesson.generations if g.disposition == "pending"]
@@ -886,6 +888,39 @@ def _read_blocks(content: LessonContentWrite):
     return blocks
 
 
+def create_teacher_lesson(db, user, edition_id, section_id, request: SaveLessonRequest):
+    """Explicit manual authoring, never a fabricated model generation/adoption."""
+    row = curriculum.own(db, user, edition_id)
+    curriculum.lock(db, row.course_id)
+    db.refresh(row)
+    _ensure_rows(row, request)
+    data = parse_curriculum(row.payload)
+    _section(data, section_id)
+    payload = data.model_dump()
+    payload["version"] = "course-ontology.v2"
+    payload.setdefault("lessons", [])
+    if request.content_revision != 0 or any(item["section_id"] == section_id for item in payload["lessons"]):
+        raise HTTPException(409, "本节已有正文或提案，请核对后使用原内容编辑流程")
+    content = request.content
+    try:
+        lesson = Lesson(
+            authoring_mode="teacher", section_id=section_id, content_revision=1,
+            title=content.title, knowledge_ids=content.knowledge_ids, relation_refs=content.relation_refs,
+            citations=content.citations, blocks=_read_blocks(content), resource_links=content.resource_links,
+            resource_gaps=compute_gaps(data, content.resource_links),
+            last_edit=LastEdit(actor_id=user.id, at=_now(), reason=request.reason, edition_revision=row.revision + 1),
+        )
+    except ValidationError:
+        raise HTTPException(422, "教师自编正文须包含五类内容，标注教师编写或真实逐字引文，不得冒充AI生成") from None
+    payload["lessons"].append(lesson.model_dump())
+    result = _build_v2(payload)
+    validate_lesson_references(db, row, result)
+    row.payload = result.model_dump()
+    row.revision += 1
+    db.commit()
+    return curriculum.public(db, row)
+
+
 def save(db, user, edition_id, section_id, request: SaveLessonRequest):
     row = curriculum.own(db, user, edition_id)
     curriculum.lock(db, row.course_id)
@@ -896,7 +931,7 @@ def save(db, user, edition_id, section_id, request: SaveLessonRequest):
     lesson = _lesson(data, section_id)
     if not lesson:
         raise HTTPException(404, "小节内容不存在")
-    if lesson.content_revision == 0 or not lesson.active_generation_id:
+    if lesson.content_revision == 0 or (lesson.authoring_mode != "teacher" and not lesson.active_generation_id):
         raise HTTPException(409, "尚无已采纳正文，请先采纳内容提案")
     if any(g.disposition == "pending" for g in lesson.generations):
         raise HTTPException(409, "存在待确认提案，请先采纳或舍弃")
@@ -908,6 +943,7 @@ def save(db, user, edition_id, section_id, request: SaveLessonRequest):
     blocks = _read_blocks(content)
     try:
         updated = Lesson(
+            authoring_mode=lesson.authoring_mode,
             section_id=section_id,
             content_revision=lesson.content_revision + 1,
             active_generation_id=lesson.active_generation_id,
@@ -1002,7 +1038,7 @@ def _dependency_available(db, row, data, lesson):
         if any(text.origin == "inference" for text in _texts(lesson.blocks)):
             return False
         active = next((g for g in lesson.generations if g.id == lesson.active_generation_id), None)
-        if not active or active.disposition != "adopted":
+        if lesson.authoring_mode != "teacher" and (not active or active.disposition != "adopted"):
             return False
         _check_lesson(db, row, data, lesson, publishing=True, links=False, check_context=False)
     except (HTTPException, ValidationError, ValueError):

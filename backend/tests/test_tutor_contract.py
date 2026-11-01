@@ -97,6 +97,44 @@ def business_snapshot(factory):
         }
 
 
+@pytest.mark.parametrize(
+    ("question", "answer"),
+    [
+        ("用例子解释 while", "while 先判断条件，再执行循环体。\n```c\nint i = 0;\nwhile (i < 3) { i++; }\n```"),
+        ("学习累了如何休息？", "可以暂时离开屏幕，散步或做伸展，再安排短时学习。"),
+    ],
+)
+def test_free_chat_answers_without_assessment_and_accepts_examples(client, headers, factory, monkeypatch, question, answer):
+    """test_mock provider: free conversation keeps the existing DTO/evidence rules."""
+    h = headers()
+    before = business_snapshot(factory)
+
+    def responder(url, body):
+        prompt = body["messages"][0]["content"]
+        assert "普通自由问答" in prompt and "不要求有评测记录" in prompt
+        return response(url, json.dumps({
+            "version": "tutor-feedback.v1", "status": "insufficient_evidence", "hypotheses": [],
+            "feedback": {"level": 1, "text": answer}, "suggested_actions": [],
+            "course_answer_status": "insufficient", "course_citations": [],
+        }))
+
+    enable_model(monkeypatch, responder)
+    result = client.post("/api/v1/chat", headers=h, json={"message": question}).json()["data"]
+    assert result["mode"] == "llm" and answer in result["content"]
+    assert "未引用课程教材" in result["content"]
+    assert result["evidence"]["validated_output"]["hypotheses"] == []
+    assert "lesson_context" not in result["evidence"]
+    assert business_snapshot(factory) == before
+
+
+def test_free_chat_model_unavailable_is_explicit_not_an_assessment_refusal(client, headers, factory):
+    """No model configured by the isolated test fixture; no replacement AI claim."""
+    result = client.post("/api/v1/chat", headers=headers(), json={"message": "解释 while"}).json()["data"]
+    assert result["mode"] == "rules"
+    assert "当前模型服务未提供可用回答" in result["content"]
+    assert "不要求先提交代码" in result["content"]
+
+
 def test_current_code_assessment_state_path_and_no_hidden_data(client, factory, prepared, monkeypatch):
     h, submission_id, evidence_id = prepared
     captured = []

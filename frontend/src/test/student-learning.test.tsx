@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError, api, post, put } from "../api";
+import { streamTutorMessage } from "../tutorStream";
 import { downloadMaterial } from "../CourseSources";
 import Courses from "../pages/courses/Courses";
 import CourseHome from "../pages/courses/CourseHome";
@@ -21,7 +22,8 @@ vi.mock("../api", async (original) => ({
   post: vi.fn(),
   put: vi.fn(),
 }));
-vi.mock("../CourseSources", () => ({ downloadMaterial: vi.fn() }));
+vi.mock("../CourseSources", async original => ({ ...(await original<object>()), downloadMaterial: vi.fn() }));
+vi.mock("../tutorStream", () => ({ streamTutorMessage: vi.fn() }));
 
 const nodeSource = { kind: "manual", locator: "教材第4章" } as const;
 const blockSource = { kind: "manual", locator: "教材第4章" } as const;
@@ -182,6 +184,8 @@ function positionResult(body: any) {
 function installMock() {
   vi.mocked(api).mockImplementation(async (path) => {
     const url = path as string;
+    if (url === "/chat/sessions") return [] as never;
+    if (url === "/chat/sessions/lesson-session") return [{ role: "assistant", mode: "rules", content: "请解释终止条件", evidence: {} }] as never;
     if (url === "/courses")
       return [{ id: "c1", title: "C 语言程序设计", description: "C 基础" }] as never;
     if (url === "/courses/c1/structure")
@@ -427,16 +431,24 @@ describe("小节学习页", () => {
     expect(screen.getByText(/先修：for 循环/)).toBeInTheDocument();
   });
 
-  it("小节学伴暂停临时发送：草稿保留、按钮禁用且不请求 /chat", async () => {
+  it("test_mock: 理解检查保留回答，按正式小节合同发送，不混入代码或OJ上下文", async () => {
+    vi.mocked(streamTutorMessage).mockResolvedValue({ session_id: "lesson-session", content: "请解释终止条件", mode: "rules", evidence: {} } as never);
     const user = userEvent.setup();
     renderAt("/courses/c1/sections/s2?edition=ed-1");
     const answer = await screen.findByLabelText("我的回答（形成性检查，不计分）");
     await user.type(answer, "while 先判断再执行");
     await user.click(screen.getByRole("button", { name: "请学伴反馈本条理解检查" }));
-    expect(await screen.findByText(/小节学伴待正式接入/)).toBeInTheDocument();
-    const draft = screen.getByLabelText(/我的回答（形成性检查，暂存本页，不计分）/);
-    expect(draft).toHaveValue("while 先判断再执行");
-    expect(screen.getByRole("button", { name: "请学伴反馈本条理解检查（待接入）" })).toBeDisabled();
+    const draft = screen.getByLabelText("发送给本节学伴的消息");
+    expect(draft).toHaveValue("关于“while 与 for 的区别是什么？”，我的回答是：while 先判断再执行");
+    expect(post).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(streamTutorMessage).toHaveBeenCalled());
+    expect(vi.mocked(streamTutorMessage).mock.calls.at(-1)?.[0]).toEqual({
+      context_version: "tutor-context.v1", session_id: null, problem_id: null, expected_path_id: "path-1", hint_level: 3,
+      message: "关于“while 与 for 的区别是什么？”，我的回答是：while 先判断再执行",
+      lesson_context: { course_id: "c1", edition_id: "ed-1", section_id: "s2", content_revision: 2, block_id: "b5" },
+    });
+    expect(await screen.findByText("请解释终止条件")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -466,11 +478,10 @@ describe("小节学习页", () => {
   });
 
   it("摘要未成功读取时不发起猜测写入", async () => {
-    const user = userEvent.setup();
     renderAt("/courses/c1/sections/s2?edition=ed-1");
     await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
-    await user.click(screen.getByRole("button", { name: "确认已阅读 学习目标" }));
-    await waitFor(() => expect(screen.getByText(/位置未同步（学习摘要不可用/)).toBeInTheDocument());
+    await screen.findByText("暂时无法读取学习进度，请稍后重试。");
+    expect(screen.queryByRole("button", { name: "确认已阅读 学习目标" })).not.toBeInTheDocument();
     expect(put).not.toHaveBeenCalled();
   });
 

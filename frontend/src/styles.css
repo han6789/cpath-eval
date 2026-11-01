@@ -1,5 +1,56 @@
 @import "tailwindcss";
 
+/* 教学演示主流程：保持区域紧凑，窄屏不挤压表单或图谱。 */
+[hidden] { display: none !important; }
+.pipeline-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 20px; }
+.pipeline-strip > div { padding: 16px; background: #eaf4ef; border: 1px solid #d3e5da; border-radius: 12px; }
+.pipeline-strip strong, .pipeline-strip span { display: block; }
+.pipeline-strip span { color: #597268; font-size: 12px; margin-top: 4px; }
+.workspace-extras, .advanced-planning { margin: 12px 0 20px; padding: 12px 16px; background: #fff; border: 1px solid #e5ebe7; border-radius: 10px; }
+.workspace-extras summary, .advanced-planning summary, .nav-extras summary { cursor: pointer; }
+.workspace-extras .tags { margin-top: 12px; }
+.nav-extras summary { color: #60766d; font-size: 12px; padding: 12px 16px; }
+.nav-extras { flex: 0 0 auto; }
+.nav-extras summary { white-space: nowrap; }
+.nav-extras a { display: flex; gap: 8px; align-items: center; padding: 8px 12px; color: #60766d; }
+.course-graph-canvas { height: 360px; width: 100%; min-width: 0; background: #f6faf8; border: 1px solid #e5ebe7; border-radius: 12px; margin-bottom: 16px; }
+.graph-source { padding: 12px; border-left: 3px solid #8bb9a7; background: #f6faf8; overflow-wrap: anywhere; }
+.graph-source blockquote { margin: 8px 0; white-space: pre-wrap; }
+.answer-text { min-width: 0; }
+.answer-text p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer-text pre { overflow-x: auto; max-width: 100%; padding: 14px; border-radius: 8px; background: #eef4f0; white-space: pre; }
+.material-upload-form { display: grid; gap: 12px; }
+.material-upload-form > label:first-child { max-width: 560px; }
+.material-dropzone { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 170px; padding: 22px; border: 2px dashed #91bba9; background: #f1f8f4; border-radius: 14px; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.material-dropzone:hover, .material-dropzone:focus-within { border-color: #0f766e; background: #e5f3eb; }
+.material-dropzone svg { color: #0f766e; }
+.material-dropzone strong { font-size: 17px; }
+.material-dropzone span { color: #627d6f; font-size: 12px; }
+.material-dropzone input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.upload-actions, .material-summary { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.material-summary { padding: 16px 0; margin-top: 12px; border-top: 1px solid #e5ebe7; }
+.material-summary > span { padding: 8px 18px; background: #f6f8f7; border-radius: 8px; color: #627d6f; }
+.material-summary strong { font-size: 22px; color: #0f766e; margin-right: 6px; }
+.material-help { margin-top: 16px; }
+.extraction-chunks { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; margin: 12px 0; padding: 8px 12px; border: 1px solid #e5ebe7; border-radius: 10px; background: #fafcfb; }
+.extraction-chunks details { padding: 7px 0; border-bottom: 1px solid #edf1ee; }
+.extraction-chunks pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.candidate-card { padding: 14px; margin: 12px 0; border: 1px solid #dfe8e2; border-radius: 10px; background: #fbfdfc; }
+.candidate-card select { margin-top: 10px; }
+@media (max-width: 700px) {
+  .pipeline-strip { grid-template-columns: 1fr; gap: 8px; }
+  .pipeline-strip > div { padding: 12px; }
+  .page-tabs { flex-wrap: wrap; }
+  .page-tabs button { white-space: normal; }
+  .course-graph-canvas { height: 300px; }
+}
+@media (max-width: 650px) {
+  .sidebar nav { align-items: flex-start; }
+  .sidebar nav .nav-extras { padding: 0; border: 0; }
+  .sidebar nav .nav-extras summary { padding: 8px; font-size: 10px; }
+  .tabs.teacher-workflow-tabs { display: none; }
+}
+
 @theme {
   --font-sans: "Segoe UI", "Microsoft YaHei", sans-serif;
 }

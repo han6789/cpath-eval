@@ -5,11 +5,16 @@ export type User = {
   role: "student" | "teacher" | "admin";
 };
 export const TUTOR_CONTEXT_VERSION = "tutor-context.v1" as const;
+export type LessonTutorContext = {
+  course_id: string; edition_id: string; section_id: string; content_revision: number; block_id: string;
+};
 // Backend ChatInput / TutorContext reject unknown contract versions.
 export type TutorRequest = {
   context_version: typeof TUTOR_CONTEXT_VERSION;
   session_id: string | null;
   problem_id: string | null;
+  course_id?: string | null;
+  lesson_context?: LessonTutorContext;
   message: string;
   hint_level: number;
   current_code?: string;
@@ -174,6 +179,9 @@ export type CourseDocument = {
   error: string;
   warnings: string[];
   embedding_space: string;
+  processing?: {
+    upload: string; parse: string; chunk: string; embedding: string; index: string; vector_count: number; error: string;
+  };
 };
 export type Knowledge = {
   id: string;

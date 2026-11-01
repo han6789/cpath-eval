@@ -17,6 +17,9 @@ import {
   useDebouncedValue,
 } from "../../components/pickerShared";
 import ProblemDraftEditor from "./ProblemDraftEditor";
+import QuestionTypeNav from "../../components/QuestionTypeNav";
+import ObjectiveQuestionBank from "./ObjectiveQuestionBank";
+import type { ExerciseKind } from "../../questions";
 import "./problemAuthoring.css";
 
 const PAGE_SIZE = 20;
@@ -31,13 +34,17 @@ function writeErrorState(e: unknown): { pending: boolean; message: string } {
 function DraftListSection({
   courses,
   onOpen,
+  initialCourseId = "",
+  onCourseChange,
 }: {
   courses: Course[];
   onOpen: (draftId: string) => void;
+  initialCourseId?: string;
+  onCourseChange?: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [courseId, setCourseId] = useState(
-    courses.length === 1 ? courses[0].id : "",
+    initialCourseId || (courses.length === 1 ? courses[0].id : ""),
   );
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
@@ -99,6 +106,7 @@ function DraftListSection({
           onChange={(id) => {
             setCourseId(id);
             setPage(1);
+            onCourseChange?.(id);
           }}
         />
         <label className="picker-field">
@@ -226,13 +234,17 @@ function CatalogSection({
   courses,
   onCreated,
   onCheckDrafts,
+  initialCourseId = "",
+  onCourseChange,
 }: {
   courses: Course[];
   onCreated: (draftId: string) => void;
   onCheckDrafts: () => void;
+  initialCourseId?: string;
+  onCourseChange?: (id: string) => void;
 }) {
   const [courseId, setCourseId] = useState(
-    courses.length === 1 ? courses[0].id : "",
+    initialCourseId || (courses.length === 1 ? courses[0].id : ""),
   );
   const [selection, setSelection] = useState<ProblemSelection[]>([]);
   const [creating, setCreating] = useState(false);
@@ -273,6 +285,7 @@ function CatalogSection({
         onChange={(id) => {
           setCourseId(id);
           setSelection([]);
+          onCourseChange?.(id);
         }}
       />
       <ProblemPicker
@@ -316,7 +329,9 @@ function CatalogSection({
   );
 }
 
-export default function ProblemAuthoring() {
+export default function ProblemAuthoring({ initialCourseId = "", onCourseChange }: { initialCourseId?: string; onCourseChange?: (id: string) => void } = {}) {
+  const [kind, setKind] = useState<ExerciseKind>("programming");
+  const [objectiveDirty, setObjectiveDirty] = useState(false);
   const [view, setView] = useState<"drafts" | "catalog">("drafts");
   const [openDraftId, setOpenDraftId] = useState<string | null>(null);
   const coursesQuery = useQuery({
@@ -337,6 +352,10 @@ export default function ProblemAuthoring() {
 
   return (
     <>
+      <p className="fine">选择题型后进入对应编辑器。编程题保留标准解和真实 Judge0 验证；客观题由服务器确定性判分。</p>
+      <QuestionTypeNav value={kind} onChange={next => { if (objectiveDirty && !window.confirm("存在未保存的客观题，确认切换题型？")) return; setObjectiveDirty(false); setKind(next); }} />
+      {kind !== "programming" && <ObjectiveQuestionBank key={`${initialCourseId}:${kind}`} kind={kind} courses={courses} initialCourseId={initialCourseId} onCourseChange={onCourseChange} onDirtyChange={setObjectiveDirty} />}
+      <div hidden={kind !== "programming"}>
       <div className="tabs page-tabs">
         <button
           type="button"
@@ -361,14 +380,17 @@ export default function ProblemAuthoring() {
           onClose={() => setOpenDraftId(null)}
         />
       ) : view === "drafts" ? (
-        <DraftListSection courses={courses} onOpen={setOpenDraftId} />
+        <DraftListSection courses={courses} onOpen={setOpenDraftId} initialCourseId={initialCourseId} onCourseChange={onCourseChange} />
       ) : (
         <CatalogSection
           courses={courses}
+          initialCourseId={initialCourseId}
+          onCourseChange={onCourseChange}
           onCreated={(draftId) => setOpenDraftId(draftId)}
           onCheckDrafts={() => setView("drafts")}
         />
       )}
+      </div>
     </>
   );
 }

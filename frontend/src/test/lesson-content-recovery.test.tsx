@@ -448,6 +448,7 @@ describe("课程编排工作台集成", () => {
       </MemoryRouter>,
     );
 
+    await userEvent.click(await screen.findByRole("button", { name: "AI 小节教学内容" }));
     await userEvent.selectOptions(
       await screen.findByLabelText("选择小节"),
       "sec-42",

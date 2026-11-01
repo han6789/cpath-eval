@@ -71,10 +71,14 @@ const blank = (): Draft => ({
 });
 export default function ResourceManager({
   kind,
+  initialCourseId,
+  onCourseChange,
 }: {
   kind: "problems" | "projects";
+  initialCourseId?: string;
+  onCourseChange?: (id: string) => void;
 }) {
-  if (kind === "problems") return <ProblemAuthoring />;
+  if (kind === "problems") return <ProblemAuthoring initialCourseId={initialCourseId} onCourseChange={onCourseChange} />;
   return <LegacyResourceManager kind={kind} />;
 }
 

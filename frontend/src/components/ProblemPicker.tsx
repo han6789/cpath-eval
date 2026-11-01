@@ -37,6 +37,7 @@ export type ProblemPickerProps = {
   maxSelection?: number;
   allowedIds?: readonly string[];
   onOpen?: (item: ProblemSearchItem) => void;
+  onCourseChange?: (courseId: string) => void;
 };
 
 const SCOPE_LABELS: Record<ProblemSearchItem["publication_scope"], string> = {
@@ -75,6 +76,7 @@ export default function ProblemPicker({
   maxSelection,
   allowedIds,
   onOpen,
+  onCourseChange,
 }: ProblemPickerProps) {
   const actor = useQueryClient().getQueryData<{id: string}>(["me"])?.id ?? "anonymous";
   const [courseId, setCourseId] = useState(
@@ -160,6 +162,7 @@ export default function ProblemPicker({
   }, [scopeRevision, page]);
 
   const changeCourse = (id: string) => {
+    onCourseChange?.(id);
     setCourseId(id);
     setSectionId("");
     setKnowledgeFilter([]);
