@@ -1,0 +1,500 @@
+{
+  "judge0_submission": {
+    "status": "PASS",
+    "id": "13698cc9c9644a12bf4d80de0ec49c4e",
+    "result": "accepted",
+    "score": 100.0,
+    "hidden_test_count": 1,
+    "public_test_count": 2,
+    "hidden_data_disclosed": false
+  },
+  "student_isolation:submissions": {
+    "status": "PASS",
+    "http_status": 404
+  },
+  "student_isolation:question-attempts": {
+    "status": "PASS",
+    "http_status": 404
+  },
+  "student_cannot_manage": {
+    "status": "PASS",
+    "http_status": 403
+  },
+  "paths": {
+    "status": "PASS",
+    "student_after_pass": {
+      "id": "b379edd1081045798049c3b1fab9e2cc",
+      "goals": [
+        "extract-47e4f9c35f837fe2a084dc842f412372",
+        "extract-72be2d1e303b9a733ebdc3d8142d3c29"
+      ],
+      "tasks": 0
+    },
+    "student2_without_evidence": {
+      "id": "cd0f164bce194739b06231b415c09f5b",
+      "goals": [
+        "extract-47e4f9c35f837fe2a084dc842f412372",
+        "extract-72be2d1e303b9a733ebdc3d8142d3c29"
+      ],
+      "tasks": 3,
+      "types": [
+        "knowledge",
+        "knowledge",
+        "exercise"
+      ]
+    }
+  },
+  "objective": {
+    "status": "PASS",
+    "student_correct_score": 100.0,
+    "student2_wrong_score": 0.0,
+    "replay_same_attempt": true,
+    "mastery_evidence_unchanged": true
+  },
+  "chat": {
+    "status": "PASS",
+    "assistant_messages": [
+      {
+        "mode": "llm",
+        "retrieved_sources": 5,
+        "validated_citations": 3,
+        "model_error": null
+      },
+      {
+        "mode": "llm",
+        "retrieved_sources": 5,
+        "validated_citations": 2,
+        "model_error": null
+      }
+    ],
+    "sessions": 1
+  },
+  "baseline": {
+    "branch": "feature/3.5b-workflow-acceptance",
+    "commit": "a51684156e33e79ac83dfec8126896996b820452"
+  },
+  "learning": {
+    "course_id": "ee7d19df-a505-4a67-ac0e-6949471a792b",
+    "edition_id": "d235885988324b00b978ea43c0ac652b",
+    "number": 2,
+    "sections": [
+      {
+        "section_id": "extract-bffbc1cee6001d15c397f971dacef5de",
+        "content_revision": 3,
+        "availability": "available",
+        "message": "已发布的小节内容。",
+        "block_ids": [
+          "lesson-block-2efafdb1f069d1f54cbe3a555067c746",
+          "lesson-block-a74ec757b7d772718fa2aed6fd5d4ee1",
+          "lesson-block-ecccb0cb69462f00433bd7707e723ebf",
+          "lesson-block-d0b06913a63f5876dae40a48b6f9f7c7",
+          "lesson-block-bfcf188d02693a180a30518d6a3c35d3",
+          "lesson-block-60ebb228553eb6e1d18e2e43e08d07fb",
+          "lesson-block-c92b342f91720dd81c5129c4f7bfe7d7",
+          "lesson-block-bee12afa3cdb719e94553314c9c347e5",
+          "lesson-block-9442f71b7624058776707bc6da7faa36"
+        ],
+        "read_block_ids": [
+          "lesson-block-2efafdb1f069d1f54cbe3a555067c746",
+          "lesson-block-a74ec757b7d772718fa2aed6fd5d4ee1",
+          "lesson-block-ecccb0cb69462f00433bd7707e723ebf",
+          "lesson-block-d0b06913a63f5876dae40a48b6f9f7c7",
+          "lesson-block-bfcf188d02693a180a30518d6a3c35d3",
+          "lesson-block-60ebb228553eb6e1d18e2e43e08d07fb",
+          "lesson-block-c92b342f91720dd81c5129c4f7bfe7d7",
+          "lesson-block-bee12afa3cdb719e94553314c9c347e5",
+          "lesson-block-9442f71b7624058776707bc6da7faa36"
+        ],
+        "reading_state": "read",
+        "previously_read": true
+      }
+    ],
+    "totals": {
+      "sections": 1,
+      "available_sections": 1,
+      "read_sections": 1
+    },
+    "knowledge": [
+      {
+        "knowledge_id": "extract-47e4f9c35f837fe2a084dc842f412372",
+        "mastery": 0.75,
+        "observations": 1,
+        "knowledge_status": "proficient",
+        "confidence_interval": [
+          0.3704,
+          1
+        ],
+        "data_source": "submission_evidence",
+        "has_pass_evidence": true
+      },
+      {
+        "knowledge_id": "extract-72be2d1e303b9a733ebdc3d8142d3c29",
+        "mastery": 0.75,
+        "observations": 1,
+        "knowledge_status": "proficient",
+        "confidence_interval": [
+          0.3704,
+          1
+        ],
+        "data_source": "submission_evidence",
+        "has_pass_evidence": true
+      }
+    ]
+  },
+  "teacher": {
+    "submission_count": 1,
+    "accepted_count": 1,
+    "objective": {
+      "attempt_count": 2,
+      "correct_count": 1,
+      "accuracy": 0.5,
+      "average_score": 50.0
+    },
+    "programming": {
+      "submission_count": 1,
+      "accepted_count": 1,
+      "pass_rate": 1.0,
+      "average_score": 100.0,
+      "judge0_count": 1
+    },
+    "progress": {
+      "learners": 1,
+      "courses": [
+        {
+          "course_id": "ee7d19df-a505-4a67-ac0e-6949471a792b",
+          "students": 1,
+          "tracked_sections": 1,
+          "read_sections": 1
+        }
+      ]
+    },
+    "students": [
+      {
+        "id": "student",
+        "observed_knowledge": 2,
+        "mean_mastery": 0.75,
+        "objective_attempts": 1,
+        "programming_submissions": 1,
+        "read_sections": 1
+      },
+      {
+        "id": "student2",
+        "observed_knowledge": 0,
+        "mean_mastery": null,
+        "objective_attempts": 1,
+        "programming_submissions": 0,
+        "read_sections": 0
+      }
+    ]
+  },
+  "external_calls": [
+    {
+      "model": "BAAI/bge-m3",
+      "endpoint": "https://api.siliconflow.cn/v1/embeddings",
+      "status": 200,
+      "seconds": 1.265,
+      "usage": {
+        "prompt_tokens": 3076,
+        "completion_tokens": 0,
+        "total_tokens": 3076
+      },
+      "reserved_cny": 0.012027,
+      "cumulative_reserved_cny": 0.012027,
+      "finish_reasons": []
+    },
+    {
+      "model": "BAAI/bge-m3",
+      "endpoint": "https://api.siliconflow.cn/v1/embeddings",
+      "status": 200,
+      "seconds": 0.891,
+      "usage": {
+        "prompt_tokens": 3161,
+        "completion_tokens": 0,
+        "total_tokens": 3161
+      },
+      "reserved_cny": 0.012382,
+      "cumulative_reserved_cny": 0.024409,
+      "finish_reasons": []
+    },
+    {
+      "model": "BAAI/bge-m3",
+      "endpoint": "https://api.siliconflow.cn/v1/embeddings",
+      "status": 200,
+      "seconds": 1.609,
+      "usage": {
+        "prompt_tokens": 3303,
+        "completion_tokens": 0,
+        "total_tokens": 3303
+      },
+      "reserved_cny": 0.012474,
+      "cumulative_reserved_cny": 0.036883,
+      "finish_reasons": []
+    },
+    {
+      "model": "BAAI/bge-m3",
+      "endpoint": "https://api.siliconflow.cn/v1/embeddings",
+      "status": 200,
+      "seconds": 0.688,
+      "usage": {
+        "prompt_tokens": 3723,
+        "completion_tokens": 0,
+        "total_tokens": 3723
+      },
+      "reserved_cny": 0.013015,
+      "cumulative_reserved_cny": 0.049898,
+      "finish_reasons": []
+    },
+    {
+      "model": "BAAI/bge-m3",
+      "endpoint": "https://api.siliconflow.cn/v1/embeddings",
+      "status": 200,
+      "seconds": 0.453,
+      "usage": {
+        "prompt_tokens": 952,
+        "completion_tokens": 0,
+        "total_tokens": 952
+      },
+      "reserved_cny": 0.002946,
+      "cumulative_reserved_cny": 0.052844,
+      "finish_reasons": []
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "status": 200,
+      "seconds": 21.735,
+      "usage": {
+        "prompt_tokens": 2258,
+        "completion_tokens": 4000,
+        "total_tokens": 6258,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4000
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 2258
+      },
+      "reserved_cny": 0.074214,
+      "cumulative_reserved_cny": 0.127058,
+      "finish_reasons": [
+        "length"
+      ]
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "status": 200,
+      "seconds": 4.906,
+      "usage": {
+        "prompt_tokens": 2233,
+        "completion_tokens": 1240,
+        "total_tokens": 3473,
+        "prompt_tokens_details": {
+          "cached_tokens": 1152
+        },
+        "prompt_cache_hit_tokens": 1152,
+        "prompt_cache_miss_tokens": 1081
+      },
+      "reserved_cny": 0.074316,
+      "cumulative_reserved_cny": 0.074316,
+      "finish_reasons": [
+        "stop"
+      ]
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "status": 200,
+      "seconds": 5.891,
+      "usage": {
+        "prompt_tokens": 2233,
+        "completion_tokens": 1442,
+        "total_tokens": 3675,
+        "prompt_tokens_details": {
+          "cached_tokens": 1152
+        },
+        "prompt_cache_hit_tokens": 1152,
+        "prompt_cache_miss_tokens": 1081
+      },
+      "reserved_cny": 0.074319,
+      "cumulative_reserved_cny": 0.275693,
+      "finish_reasons": [
+        "stop"
+      ]
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "status": 200,
+      "seconds": 4.89,
+      "usage": {
+        "prompt_tokens": 2489,
+        "completion_tokens": 876,
+        "total_tokens": 3365,
+        "prompt_tokens_details": {
+          "cached_tokens": 2176
+        },
+        "prompt_cache_hit_tokens": 2176,
+        "prompt_cache_miss_tokens": 313
+      },
+      "reserved_cny": 0.077448,
+      "cumulative_reserved_cny": 0.353141,
+      "finish_reasons": [
+        "stop"
+      ]
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "status": 200,
+      "seconds": 5.703,
+      "usage": {
+        "prompt_tokens": 2602,
+        "completion_tokens": 1352,
+        "total_tokens": 3954,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 2602
+      },
+      "reserved_cny": 0.079008,
+      "cumulative_reserved_cny": 0.432149,
+      "finish_reasons": [
+        "stop"
+      ]
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "status": 200,
+      "seconds": 8.454,
+      "usage": {
+        "prompt_tokens": 3359,
+        "completion_tokens": 1744,
+        "total_tokens": 5103,
+        "prompt_tokens_details": {
+          "cached_tokens": 2304
+        },
+        "prompt_cache_hit_tokens": 2304,
+        "prompt_cache_miss_tokens": 1055
+      },
+      "reserved_cny": 0.10722,
+      "cumulative_reserved_cny": 0.539369,
+      "finish_reasons": [
+        "stop"
+      ]
+    },
+    {
+      "model": "BAAI/bge-m3",
+      "endpoint": "https://api.siliconflow.cn/v1/embeddings",
+      "status": 200,
+      "seconds": 0.391,
+      "usage": {
+        "prompt_tokens": 271,
+        "completion_tokens": 0,
+        "total_tokens": 271
+      },
+      "reserved_cny": 0.000857,
+      "cumulative_reserved_cny": 0.540226,
+      "finish_reasons": []
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "stream": true,
+      "status": 200,
+      "usage": null,
+      "seconds": 5.0,
+      "reserved_cny": 0.068538,
+      "cumulative_reserved_cny": 0.608764
+    },
+    {
+      "model": "BAAI/bge-m3",
+      "endpoint": "https://api.siliconflow.cn/v1/embeddings",
+      "status": 200,
+      "seconds": 0.297,
+      "usage": {
+        "prompt_tokens": 292,
+        "completion_tokens": 0,
+        "total_tokens": 292
+      },
+      "reserved_cny": 0.000964,
+      "cumulative_reserved_cny": 0.609728,
+      "finish_reasons": []
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "stream": true,
+      "status": 200,
+      "usage": null,
+      "seconds": 4.625,
+      "reserved_cny": 0.07755,
+      "cumulative_reserved_cny": 0.687278
+    },
+    {
+      "model": "deepseek-chat",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "status": 200,
+      "usage": {
+        "prompt_tokens": 38,
+        "completion_tokens": 5,
+        "total_tokens": 43,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 38
+      },
+      "reserved_cny": 0.002034,
+      "purpose": "unchanged configured model compatibility probe"
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/v1/chat/completions",
+      "status": 200,
+      "seconds": 6.906,
+      "usage": {
+        "prompt_tokens": 1995,
+        "completion_tokens": 1335,
+        "total_tokens": 3330,
+        "prompt_tokens_details": {
+          "cached_tokens": 1280
+        },
+        "prompt_cache_hit_tokens": 1280,
+        "prompt_cache_miss_tokens": 715
+      },
+      "reserved_cny": 0.071835,
+      "cumulative_reserved_cny": 0.759113,
+      "finish_reasons": [
+        "stop"
+      ]
+    }
+  ],
+  "reserved_cost_cny": 0.761147,
+  "relation_extraction": {
+    "course_id": "stage35b-relation-check",
+    "edition_id": "fe41588c3cf44cd89ac0f64387d0818b",
+    "nodes": 12,
+    "relations": 2,
+    "relation_kinds": [
+      "SIMILAR_TO",
+      "SIMILAR_TO"
+    ],
+    "status": "PASS",
+    "review": {
+      "kept_nodes": 4,
+      "kept_relations": 1,
+      "dropped_relations": 1,
+      "published": false,
+      "students": 0
+    }
+  },
+  "protected_hashes": {
+    "..\\.env": "01a0663a53d0c0d31ce4f4cc7aa060e0a1ba6b4ae97719015b2f17434e9617b7",
+    "cpatheval.db": "711eeb56222361ae3412c56caca3fe629c9126151db99ed0cc97a72e8d799607"
+  }
+}

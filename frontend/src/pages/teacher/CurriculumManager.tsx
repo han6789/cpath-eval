@@ -899,6 +899,17 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                   )?.title || r.target_id}{" "}
                   · {r.visibility === "student" ? "学生可见" : "仅教师"}
                   {editable && (
+                    <select
+                      aria-label={`资源访问范围 ${catalog.data?.find(c => c.kind === r.kind && c.id === r.target_id)?.title || r.target_id}`}
+                      value={r.visibility}
+                      onChange={e => setContent({ ...content, resources: content.resources.map((binding, index) =>
+                        index === i ? { ...binding, visibility: e.target.value as "student" | "teacher" } : binding) })}
+                    >
+                      <option value="teacher">仅教师</option>
+                      <option value="student">课程学生</option>
+                    </select>
+                  )}
+                  {editable && (
                     <button
                       className="secondary"
                       onClick={() =>

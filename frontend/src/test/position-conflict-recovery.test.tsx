@@ -61,8 +61,7 @@ beforeEach(() => {
   });
 });
 
-function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -70,6 +69,19 @@ function mount() {
     courseId: "course", editionId: "edition", sectionId, contentRevision: 2, enabled: true,
   }), { wrapper, initialProps: { sectionId: "s1" } });
 }
+
+it("test_mock: leaving and reopening a lesson restores acknowledged reads within the summary cache freshness window", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 60000 } } });
+  const first = mount(client);
+  await waitFor(() => expect(first.result.current.view.progressRevision).toBe(11));
+  act(() => first.result.current.markRead("b2"));
+  await waitFor(() => expect(first.result.current.view.progressRevision).toBe(12));
+  first.unmount();
+  const reopened = mount(client);
+  await waitFor(() => expect(reopened.result.current.view.progressRevision).toBe(12));
+  expect(reopened.result.current.view.readBlockIds).toEqual(["b1", "b2"]);
+  expect(requests).toHaveLength(1);
+});
 
 async function conflict() {
   const hook = mount();

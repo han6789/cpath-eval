@@ -91,8 +91,8 @@ function mount(component: React.ReactNode) {
   return { ...view, client };
 }
 
-function teacherApi() {
-  let row = structuredClone(original);
+function teacherApi(initial = original) {
+  let row = structuredClone(initial);
   vi.mocked(api).mockImplementation(async (path) => {
     const catalogPage = testMockCatalog(path, original.curriculum.nodes);
     if (catalogPage) return catalogPage as never;
@@ -142,6 +142,19 @@ function teacherApi() {
   });
   return () => row;
 }
+
+it("test_mock: changing document access preserves candidate knowledge mappings and provenance until explicit save", async () => {
+  const initial = structuredClone(original);
+  initial.curriculum.resources = [{ kind: "document", target_id: "doc", knowledge_ids: ["k"],
+    visibility: "teacher", source: { kind: "document", reference_id: "doc", revision: "hash", locator: "第1页" } }];
+  const current = teacherApi(initial);
+  mount(<CurriculumManager studio initialCourseId="c" initialEditionId="edition-1" initialWorkspace="resources" />);
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "资源访问范围 doc" }), "student");
+  expect(put).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(current().curriculum.resources[0]).toEqual({ ...initial.curriculum.resources[0], visibility: "student" }));
+  expect(post).not.toHaveBeenCalled();
+});
 
 it("requires separate teacher save, review and publish actions and retains node IDs", async () => {
   const current = teacherApi();

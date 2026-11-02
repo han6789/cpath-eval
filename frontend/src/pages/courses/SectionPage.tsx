@@ -172,7 +172,7 @@ export default function SectionPage() {
       restoredRef.current = true;
       el.scrollIntoView?.({ block: "start" });
       if (!window.location.hash)
-        setRestoreNotice("已恢复上次阅读位置；阅读确认需重新逐块点击。");
+        setRestoreNotice("已恢复上次阅读位置；已阅状态以当前正文的服务器记录为准。");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lessonAvailable, position.view.serverPosition]);

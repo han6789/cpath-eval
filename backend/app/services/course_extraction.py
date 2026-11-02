@@ -27,6 +27,10 @@ PROMPT = """你是课程资料候选抽取器，仅输出符合 schema 的 JSON�
 名称必须是引文中的连续文字（忽略空白和大小写）；不能跨表格分隔符拼接列来命名。
 例如引文“第4章 | 循环结构”可命名为“循环结构”，不能命名为“第4章 循环结构”；需要全称时另引含连续全称的原句。
 key 使用简短 ASCII 稳定局部标识；Chapter.parent_key=null，Section 属于 Chapter，KnowledgePoint 属于章或节。
+这里的 Chapter 表示本批顶层目录，不要求原文含“第X章”字样。例如原文标题 Data Types 可作为
+Chapter(key="types", parent_key=null)；其下 Integral Types 可作为 Section(parent_key="types")，
+再将 int 作为 KnowledgePoint 归入该 Section。例子仅说明结构，实际名称和引文必须来自给定片段。
+输出前逐项核对：不能有 parent_key=null 的 Section；KnowledgePoint 不能作为其他节点的父级。
 父节点也必须在本次 nodes 中并有原文依据；没有可信结构时可使用原文标题作为章，不编造课程标题。
 知识点绝不能 parent_key=null；没有本批可引用父级的知识点应省略，不为凑全量输出孤立节点。
 必要先修 PREREQUISITE_OF 的原文必须明确说明必要依赖，不能把段落顺序或相关性当成先修。
@@ -34,7 +38,7 @@ key 使用简短 ASCII 稳定局部标识；Chapter.parent_key=null，Section �
 relations 的两个端点必须都是本批 KnowledgePoint，不能是 Chapter/Section；结构归属仅用 parent_key。
 说明中写“不建立此关系”时就不要输出该关系；不输出占位关系或以低置信度保留已知错误。
 confidence 只能表示抽取置信度，不能代替教师审核。warnings 明确未覆盖、资料不足及不确定性。
-输出不包含学生信息、分数、掌握度或数据库动作。中文名称和说明，简洁 JSON。
+输出不包含学生信息、分数、掌握度或数据库动作。名称保留所引原文语言，不翻译；说明使用中文，简洁 JSON。
 schema:
 """
 

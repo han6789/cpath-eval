@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -18,6 +19,12 @@ def complete(
 ) -> str:
     try:
         body = {"model": settings.llm_model, "messages": messages, "temperature": 0.3, "max_tokens": max_output_tokens}
+        # These bounded teaching replies need final content within their token budget.
+        # Current DeepSeek models otherwise spend that budget on reasoning by default.
+        if urlsplit(settings.llm_base_url).hostname == "api.deepseek.com" and settings.llm_model in {
+            "deepseek-chat", "deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro",
+        }:
+            body["thinking"] = {"type": "disabled"}
         if json_output:
             body["response_format"] = {"type": "json_object"}
         if on_delta is not None:

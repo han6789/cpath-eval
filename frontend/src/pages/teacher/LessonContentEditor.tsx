@@ -660,6 +660,7 @@ export default function LessonContentEditor({
       {editable && !pending && (
         <section className="lesson-generate">
           <h4>生成教学内容提案（AI 依据真实教材选块）</h4>
+          {!edition.base_id && <p className="notice" role="status">首次建课请先审核发布知识目录，再基于正式版本新建草稿生成正文。当前草稿尚无正式版本基线，因此暂不能调用 AI 生成。</p>}
           {studio && mode === "edit" && <p className="notice">请先保存或舍弃本地正文，再生成新提案。</p>}
           <p className="fine">
             每次选择 1..2 份已解析教材与 1..8 个原文片段（合计 ≤8000 字符）、1..10

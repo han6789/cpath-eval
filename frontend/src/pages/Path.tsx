@@ -313,6 +313,12 @@ export default function Path() {
         </div>
       ) : path.data?.planning?.origin === "llm_goal" ? (
         <p className="notice">本路线目前只有概念规划，没有可执行的课程任务。</p>
+      ) : path.data ? (
+        <Empty>
+          <Route size={34} />
+          <h3>当前目标暂无待完成任务</h3>
+          <p>请到学习报告核对已有证据，或调整目标与负荷后重新规划。没有待完成任务不代表所有知识已完全掌握。</p>
+        </Empty>
       ) : (
         <Empty>
           <Route size={34} />

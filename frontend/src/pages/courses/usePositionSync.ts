@@ -173,9 +173,10 @@ export function usePositionSync({
           queued.current = null;
           // 仅成功后串行衔接最新排队写；失败/冲突时丢弃排队写，由用户决定下一步。
           if (next && ok && myEpoch === epoch.current) write(next);
+          else if (ok) void client.invalidateQueries({ queryKey: ["course-learning", courseId] });
         });
     },
-    [courseId],
+    [client, courseId],
   );
 
   const markRead = useCallback(
