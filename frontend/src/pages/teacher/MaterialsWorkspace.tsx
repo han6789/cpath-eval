@@ -7,6 +7,7 @@ import type { CourseDocument } from "../../types";
 import type { CourseEdition } from "../../curriculumTypes";
 import CourseMaterials from "./CourseMaterials";
 import CourseExtraction from "./CourseExtraction";
+import BookAnalysisWorkspace from "./BookAnalysisWorkspace";
 import CandidateReview from "./CandidateReview";
 import MaterialInspector from "./MaterialInspector";
 import RetrievalCheck from "./MaterialProcessing";
@@ -43,6 +44,7 @@ export default function MaterialsWorkspace({
     "extract",
     "review",
     "retrieval",
+    "fullbook",
   ].includes(requested)
     ? (requested as MaterialPanel)
     : "library";
@@ -117,8 +119,9 @@ export default function MaterialsWorkspace({
       <div className="material-workflow" aria-label="知识构建步骤">
         {[
           ["library", "1", "整理教学资料"],
-          ["extract", "2", "选择原文并抽取"],
-          ["review", "3", "审核知识候选"],
+          ["fullbook", "2", "全文分析与知识审核"],
+          ["extract", "补充", "局部原文抽取"],
+          ["review", "历史", "审核知识候选"],
         ].map(([id, number, label]) => (
           <Link
             key={id}
@@ -134,10 +137,10 @@ export default function MaterialsWorkspace({
           </Link>
         ))}
         <Link to={teacherHref("graph", { courseId: course, editionId })}>
-          <span>4</span>查看已发布图谱
+          <span>3</span>查看已发布图谱
         </Link>
         <Link to={teacherHref("curriculum", { courseId: course, editionId })}>
-          <span>5</span>继续课程编排
+          <span>4</span>继续课程编排
         </Link>
       </div>
       <div className="studio-material-note"><Sparkles size={19} /><h3>AI 提议，你来决定</h3><p>Embedding 用于语义检索。知识与关系先成为候选，经教师审核后才能发布。</p></div>
@@ -193,6 +196,9 @@ export default function MaterialsWorkspace({
           {panel === "retrieval" && (
             <RetrievalCheck key={course} course={course} />
           )}
+          {panel === "fullbook" && (docs.isLoading ? <Loading /> : docs.error ? <ErrorBox error={docs.error} /> :
+            <BookAnalysisWorkspace key={course} course={course} documents={docs.data || []} initialId={params.get("analysis") || ""}
+              onSelect={id => { const next = new URLSearchParams(params); next.set("analysis", id); setParams(next); }} />)}
           {panel === "extract" &&
             (docs.isLoading ? (
               <Loading />

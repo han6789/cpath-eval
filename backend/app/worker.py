@@ -6,6 +6,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.services.judging import process_one
 from app.services.route_adjustments import process_next
+from app.services.book_analysis import process_next as process_book
 
 
 def adjustment_loop(factory, stop):
@@ -16,6 +17,17 @@ def adjustment_loop(factory, stop):
                 stop.wait(1)
         except Exception as exc:
             logging.getLogger(__name__).error("Adjustment queue error (%s)", type(exc).__name__)
+            stop.wait(3)
+
+
+def book_loop(factory, stop):
+    """Independent SQL model lane; one bounded batch and durable checkpoint per tick."""
+    while not stop.is_set():
+        try:
+            if not process_book(factory):
+                stop.wait(1)
+        except Exception as exc:
+            logging.getLogger(__name__).error("Book analysis queue error (%s)", type(exc).__name__)
             stop.wait(3)
 
 
@@ -31,6 +43,8 @@ def main():
     stop = Event()
     adjustments = Thread(target=adjustment_loop, args=(SessionLocal, stop), daemon=True, name="route-adjustments")
     adjustments.start()
+    books = Thread(target=book_loop, args=(SessionLocal, stop), daemon=True, name="book-analysis")
+    books.start()
     try:
         while True:
             try:
@@ -42,6 +56,7 @@ def main():
     finally:
         stop.set()
         adjustments.join(timeout=2)
+        books.join(timeout=2)
         judge.close()
 
 

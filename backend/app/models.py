@@ -119,6 +119,107 @@ class DocumentChunk(Record, Base):
     __table_args__ = (UniqueConstraint("document_id", "position"),)
 
 
+class BookAnalysis(Record, Base):
+    """Durable teacher workspace. Candidates never mutate the published graph."""
+
+    __tablename__ = "book_analyses"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    request_id: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    model: Mapped[str] = mapped_column(String(150))
+    provider: Mapped[str] = mapped_column(String(500))
+    pricing: Mapped[dict] = mapped_column(JSON)
+    budget_cny: Mapped[float] = mapped_column(Float)
+    pause_reason: Mapped[str] = mapped_column(String(200), default="")
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        UniqueConstraint("created_by", "request_id"),
+        CheckConstraint("status in ('queued','running','paused','needs_retry','awaiting_review','reviewed')"),
+        CheckConstraint("revision >= 0 and budget_cny > 0"),
+    )
+
+
+class BookBatch(Record, Base):
+    __tablename__ = "book_batches"
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("book_analyses.id"), index=True)
+    document_id: Mapped[str] = mapped_column(String(80))
+    position: Mapped[int] = mapped_column(Integer)
+    chunk_ids: Mapped[list] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    claim_token: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_code: Mapped[str] = mapped_column(String(80), default="")
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    __table_args__ = (
+        UniqueConstraint("analysis_id", "position"),
+        CheckConstraint("status in ('queued','running','succeeded','failed','uncertain')"),
+    )
+
+
+class BookNode(Record, Base):
+    __tablename__ = "book_nodes"
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("book_analyses.id"), index=True)
+    canonical_key: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(30))
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    parent_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    placements: Mapped[list] = mapped_column(JSON, default=list)
+    sources: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    merge_target_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    base_matches: Mapped[list] = mapped_column(JSON, default=list)
+    teacher_note: Mapped[str] = mapped_column(Text, default="")
+    __table_args__ = (
+        UniqueConstraint("analysis_id", "canonical_key"),
+        CheckConstraint("kind in ('Chapter','Section','KnowledgePoint')"),
+        CheckConstraint("status in ('pending','approved','rejected','merged')"),
+    )
+
+
+class BookRelation(Record, Base):
+    __tablename__ = "book_relations"
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("book_analyses.id"), index=True)
+    canonical_key: Mapped[str] = mapped_column(String(64))
+    source_id: Mapped[str] = mapped_column(ForeignKey("book_nodes.id"))
+    target_id: Mapped[str] = mapped_column(ForeignKey("book_nodes.id"))
+    kind: Mapped[str] = mapped_column(String(30))
+    reason: Mapped[str] = mapped_column(Text)
+    sources: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    __table_args__ = (
+        UniqueConstraint("analysis_id", "canonical_key"),
+        CheckConstraint("kind in ('PREREQUISITE_OF','SIMILAR_TO')"),
+        CheckConstraint("status in ('pending','approved','rejected','merged')"),
+    )
+
+
+class BookCall(Record, Base):
+    """Pre-call budget reservation, provider usage and recoverable response checkpoint."""
+
+    __tablename__ = "book_calls"
+    batch_id: Mapped[str] = mapped_column(ForeignKey("book_batches.id"), index=True)
+    attempt: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(30))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(150))
+    provider_request_id: Mapped[str] = mapped_column(String(200), default="")
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    usage_status: Mapped[str] = mapped_column(String(20), default="unknown")
+    reserved_cny: Mapped[float] = mapped_column(Float)
+    estimated_cny: Mapped[float | None] = mapped_column(Float, nullable=True)
+    response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_code: Mapped[str] = mapped_column(String(80), default="")
+    __table_args__ = (UniqueConstraint("batch_id", "attempt"),)
+
+
 class Classroom(Record, Base):
     __tablename__ = "classes"
     title: Mapped[str] = mapped_column(String(200))

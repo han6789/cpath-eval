@@ -2,7 +2,7 @@ import { teacherHref } from "../../app/navigation";
 import type { CourseDocument } from "../../types";
 
 export type MaterialPanel =
-  "library" | "upload" | "extract" | "review" | "retrieval";
+  "library" | "upload" | "extract" | "review" | "retrieval" | "fullbook";
 export function materialHref(
   courseId: string,
   editionId?: string,

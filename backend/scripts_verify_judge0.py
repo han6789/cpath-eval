@@ -1,6 +1,7 @@
 """真实外部集成验收；只提交下列自编写的公开探针代码，绝不在本机执行。"""
 
-import argparse, json
+import argparse
+import json
 from app.adapters.judge0 import Judge0
 from app.config import Settings
 

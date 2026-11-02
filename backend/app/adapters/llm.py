@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 import httpx
@@ -16,6 +17,7 @@ def complete(
     max_output_tokens: int = 1000,
     timeout_seconds: int = 30,
     on_delta=None,
+    on_response=None,
 ) -> str:
     try:
         body = {"model": settings.llm_model, "messages": messages, "temperature": 0.3, "max_tokens": max_output_tokens}
@@ -63,7 +65,10 @@ def complete(
             timeout=timeout_seconds,
         )
         response.raise_for_status()
-        choice = response.json()["choices"][0]
+        data = response.json()
+        if on_response is not None:
+            on_response(data)
+        choice = data["choices"][0]
         if choice.get("finish_reason") in {"length", "content_filter"}:
             raise ValueError("incomplete response")
         text = choice["message"]["content"]
@@ -71,4 +76,36 @@ def complete(
             raise ValueError("empty content")
         return text
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
-        raise LLMUnavailable("模型服务调用失败，本条改用规则反馈；请检查模型配置。") from exc
+        unavailable = LLMUnavailable("模型服务调用失败，本条改用规则反馈；请检查模型配置。")
+        unavailable.http_status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        raise unavailable from exc
+
+
+@dataclass
+class CompletionReceipt:
+    text: str
+    usage: dict
+    model: str
+    request_id: str
+
+
+def complete_with_usage(settings, messages, **kwargs):
+    """Keep the existing transport and expose usage, including rejected output receipts."""
+    captured = []
+
+    def receipt(text):
+        data = captured[-1] if captured and isinstance(captured[-1], dict) else {}
+        usage = data.get("usage") or {}
+        usage = {
+            key: value for key, value in usage.items()
+            if key in {"prompt_tokens", "completion_tokens", "total_tokens"}
+            and isinstance(value, int) and not isinstance(value, bool) and value >= 0
+        } if isinstance(usage, dict) else {}
+        return CompletionReceipt(text, usage, str(data.get("model") or settings.llm_model)[:150], str(data.get("id") or "")[:200])
+
+    try:
+        text = complete(settings, messages, on_response=captured.append, **kwargs)
+    except LLMUnavailable as exc:
+        exc.receipt = receipt("")
+        raise
+    return receipt(text)
