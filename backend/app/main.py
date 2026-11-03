@@ -23,6 +23,7 @@ from app.api.course_management import router as course_management_router
 from app.api.chat_stream import router as chat_stream_router
 from app.api.questions import router as questions_router
 from app.api.book_analysis import router as book_analysis_router
+from app.api.course_plans import router as course_plans_router
 from app.services.oj_timing import elapsed_ms, emit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -52,6 +53,7 @@ app.include_router(course_management_router)
 app.include_router(chat_stream_router)
 app.include_router(questions_router)
 app.include_router(book_analysis_router)
+app.include_router(course_plans_router)
 
 
 @app.middleware("http")

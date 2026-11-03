@@ -220,6 +220,49 @@ class BookCall(Record, Base):
     __table_args__ = (UniqueConstraint("batch_id", "attempt"),)
 
 
+class CoursePlan(Record, Base):
+    __tablename__ = "course_plans"
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("book_analyses.id"), index=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    request_id: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    parent_plan_id: Mapped[str | None] = mapped_column(ForeignKey("course_plans.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    outline: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    model: Mapped[str] = mapped_column(String(150))
+    provider: Mapped[str] = mapped_column(String(500))
+    pricing: Mapped[dict] = mapped_column(JSON)
+    claim_token: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_code: Mapped[str] = mapped_column(String(100), default="")
+    teacher_edits: Mapped[int] = mapped_column(Integer, default=0)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmation_note: Mapped[str] = mapped_column(Text, default="")
+    __table_args__ = (
+        UniqueConstraint("created_by", "request_id"),
+        CheckConstraint("status in ('queued','running','draft','failed','uncertain','confirmed')"),
+    )
+
+
+class CoursePlanCall(Record, Base):
+    __tablename__ = "course_plan_calls"
+    plan_id: Mapped[str] = mapped_column(ForeignKey("course_plans.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(30))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(150))
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    usage_status: Mapped[str] = mapped_column(String(20), default="unknown")
+    reserved_cny: Mapped[float] = mapped_column(Float)
+    estimated_cny: Mapped[float | None] = mapped_column(Float, nullable=True)
+    response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    provider_request_id: Mapped[str] = mapped_column(String(200), default="")
+    error_code: Mapped[str] = mapped_column(String(100), default="")
+
+
 class Classroom(Record, Base):
     __tablename__ = "classes"
     title: Mapped[str] = mapped_column(String(200))

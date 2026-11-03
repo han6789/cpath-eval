@@ -19,6 +19,7 @@ import ResourceManager from "./teacher/ResourceManager";
 import GraphManager from "./teacher/GraphManager";
 import ProjectReviews from "./teacher/ProjectReviews";
 import CourseMaterials from "./teacher/CourseMaterials";
+import CoursePlanningWorkspace from "./teacher/CoursePlanningWorkspace";
 import CurriculumManager from "./teacher/CurriculumManager";
 import CourseKnowledgeGraph from "./teacher/CourseKnowledgeGraph";
 import TeachingHome from "./teacher/TeachingHome";
@@ -83,9 +84,12 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const [selected, setSelected] = useState("");
   const [courseFilter, setCourseFilter] = useState(course);
   const [studentFilter, setStudentFilter] = useState("");
-  const [planning, setPlanning] = useState<"extract" | "edit">(course ? "edit" : "extract");
+  const [planning, setPlanning] = useState<"extract" | "edit">(params.has("analysis") || params.has("plan") ? "extract" : course ? "edit" : "extract");
   const [planningStarted, setPlanningStarted] = useState(tab === "curriculum");
   useEffect(() => { if (tab === "curriculum") setPlanningStarted(true); }, [tab]);
+  const planningAnalysisId = params.get("analysis"), planningProposalId = params.get("plan");
+  useEffect(() => { if (planningAnalysisId || planningProposalId) setPlanning("extract"); }, [planningAnalysisId, planningProposalId]);
+  const planningCourses = useQuery({ queryKey: ["planning-course-selector"], enabled: tab === "curriculum", queryFn: () => api<{ id: string; title: string }[]>("/teacher/curriculum/courses") });
   const overview = useQuery({
     queryKey: ["teacher-overview", courseFilter, studentFilter],
     queryFn: () => {
@@ -417,13 +421,17 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       )}
       {planningStarted && <div className="authoring-route" hidden={tab !== "curriculum"}>
           <div className="tabs page-tabs">
-            <button className={planning === "extract" ? "active" : ""} onClick={() => setPlanning("extract")}>从真实资料生成结构</button>
+            <button className={planning === "extract" ? "active" : ""} onClick={() => setPlanning("extract")}>AI 自动课程规划</button>
             <button className={planning === "edit" ? "active" : ""} onClick={() => setPlanning("edit")}>课程编排 · 小节内容 · 审核发布</button>
           </div>
           <div hidden={planning !== "extract"}>
+            <Panel title="规划课程"><label>所属课程<select aria-label="自动规划所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>{planningCourses.error && <ErrorBox error={planningCourses.error} />}</Panel>
+            {course && <CoursePlanningWorkspace key={course} course={course} />}
+            <details><summary>补充工具 · 局部资料抽取</summary>
             <CourseMaterials mode="planning" initialCourseId={course} onCourseChange={setCourse} onOpenEdition={(id, value) => {
               navigate(teacherHref("curriculum", { courseId: value, editionId: id }), { replace: true }); setPlanning("edit");
             }} />
+            </details>
           </div>
           <div hidden={planning !== "edit"}>
             <CurriculumManager studio onPositionChange={(editor, section) => { const next = new URLSearchParams(params); next.set("editor", editor); if (section) next.set("section", section); else next.delete("section"); navigate(teacherHref("curriculum", { courseId: course, editionId }, next)); }} initialEditionId={editionId} initialCourseId={course} initialWorkspace={params.get("editor") || undefined} initialSectionId={params.get("section") || undefined} onScopeChange={(value, id) => navigate(teacherHref("curriculum", { courseId: value, editionId: id }, new URLSearchParams(params)), { replace: true })} />

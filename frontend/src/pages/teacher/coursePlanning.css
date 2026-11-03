@@ -1,0 +1,186 @@
+.course-planning {
+  display: grid;
+  gap: 20px;
+}
+.plan-start {
+  display: grid;
+  grid-template-columns: minmax(260px, 2fr) minmax(180px, 1fr) auto;
+  gap: 14px;
+  align-items: end;
+}
+.course-planning label {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0;
+  font-size: 12px;
+}
+.course-planning input:not([type="checkbox"]),
+.course-planning select,
+.course-planning textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.course-planning textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+.course-planning fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.course-planning .plan-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.course-planning .plan-check input {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+.plan-history {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.plan-history label {
+  flex: 1;
+}
+.plan-summary,
+.plan-actions,
+.plan-tiny-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.plan-summary {
+  font-size: 12px;
+  padding: 0 6px;
+  color: var(--studio-subtle);
+}
+.plan-actions {
+  font-size: 11px;
+  margin: 12px 0;
+}
+.plan-editor {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.75fr) minmax(0, 2fr);
+  gap: 26px;
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.plan-outline {
+  max-height: 850px;
+  overflow: auto;
+  padding-right: 16px;
+  border-right: 1px solid var(--line);
+}
+.plan-chapter {
+  margin-bottom: 20px;
+  font-size: 12px;
+}
+.plan-tiny-actions {
+  margin: 7px 0;
+}
+.plan-tiny-actions button {
+  padding: 4px 8px;
+  font-size: 10px;
+  background: var(--studio-mint);
+  color: var(--studio-accent);
+  border: 0;
+  border-radius: 4px;
+}
+.plan-section-choice {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--studio-ink);
+  border: 0;
+  padding: 10px;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.plan-section-choice.active {
+  background: var(--studio-mint);
+  color: var(--studio-accent);
+}
+.plan-section-choice small {
+  display: block;
+  font-size: 10px;
+  margin-top: 4px;
+  opacity: 0.65;
+}
+.plan-section-editor {
+  min-width: 0;
+}
+.plan-knowledge {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.plan-knowledge p {
+  color: var(--studio-subtle);
+  line-height: 1.7;
+}
+.plan-evidence {
+  font-size: 11px;
+  margin: 12px 0;
+}
+.plan-evidence blockquote {
+  white-space: pre-wrap;
+  padding: 10px;
+  margin: 8px 0;
+  background: #f6f8f7;
+  border-left: 2px solid #91bfa9;
+  overflow-wrap: anywhere;
+}
+.plan-bank,
+.plan-ledger {
+  border-top: 1px solid var(--line);
+  padding: 18px 0;
+  font-size: 12px;
+}
+.plan-bank-row {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(160px, 1fr) minmax(180px, 1fr);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  align-items: center;
+}
+.plan-bank-row details {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.plan-warning,
+.plan-conflict {
+  background: #fff7e8;
+  padding: 12px;
+  font-size: 12px;
+}
+.plan-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 440px;
+  overflow: auto;
+  font-size: 12px;
+}
+.plan-unassigned {
+  padding: 15px;
+  background: #fff7e8;
+}
+@media (max-width: 1050px) {
+  .plan-start {
+    grid-template-columns: 1fr;
+  }
+  .plan-editor {
+    grid-template-columns: minmax(190px, 0.8fr) minmax(0, 1.5fr);
+    gap: 14px;
+  }
+}
