@@ -212,6 +212,15 @@ export default function SectionPage() {
       setDownloadingId(null);
     }
   };
+  const downloadCitation = (documentId: string, documentName: string) =>
+    download({
+      kind: "document",
+      id: documentId,
+      title: documentName,
+      is_demo: false,
+      available: true,
+      href: null,
+    });
 
   if (!courseId || !sectionId) return null;
   if (structureQuery.isLoading || lessonQuery.isLoading) return <Loading />;
@@ -433,6 +442,9 @@ export default function SectionPage() {
               document.getElementById("lesson-tutor")?.scrollIntoView?.({ block: "start" });
             }}
             tutorBusyId={null}
+            onDownloadCitation={(documentId, documentName) =>
+              void downloadCitation(documentId, documentName)
+            }
           />
           <div className="lesson-nav">
             {prev ? (

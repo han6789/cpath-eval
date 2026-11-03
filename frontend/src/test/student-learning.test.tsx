@@ -666,6 +666,17 @@ describe("小节学习页", () => {
     expect(screen.getByRole("link", { name: "下一节：5.2 指针" })).toBeInTheDocument();
   });
 
+  it("引用可直接下载原资料", async () => {
+    const user = userEvent.setup();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    const buttons = await screen.findAllByRole("button", { name: "下载原资料" });
+    await user.click(buttons[0]);
+    expect(vi.mocked(downloadMaterial)).toHaveBeenCalledWith(
+      "doc-1",
+      "循环教材.docx",
+    );
+  });
+
   it("原件下载复用统一封装并展示错误", async () => {
     const user = userEvent.setup();
     renderAt("/courses/c1/sections/s2?edition=ed-1");

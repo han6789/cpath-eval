@@ -1,0 +1,39 @@
+CPathEval 3.5-C1-D checks (2026-11-03)
+Baseline: c03f003 / codex/3.5c1c-batch-lessons
+Branch: feature/3.5c1d-course-release
+
+Isolation
+- source: backend/outputs/stage35c1c-20261103/acceptance.db
+- copy:   backend/outputs/stage35c1d-20261103/acceptance.db
+- source SHA-256 before/after: 17ca7023bafa8e09404dc762900c17c521af3aff37b14eb4f13fa4a79b501e83
+- Alembic on copy: 0014 -> 0015; schema_status ready; integrity_check ok; foreign_key_check 0
+- Original dev DB and .env were not modified.
+
+Backend
+- ruff: python -m ruff check .  => PASS
+- full pytest: python -m pytest -o addopts='' -q
+  => 531 passed, 1 warning in 286.45s (0:04:46), final code rerun
+- new import tests: tests/test_course_body_import.py => 2 passed
+- migration metadata comparison: test_book_analysis.py::test_migration_preserves_original_rows_and_matches_metadata => PASS
+- migration upgrade/downgrade: test_adapters_and_transactions.py::test_migrations_upgrade_downgrade_and_metadata => PASS
+
+Frontend
+- Vitest: npx vitest run --maxWorkers=2 => 42 files / 294 tests passed
+- TypeScript: npx tsc -b --pretty false => PASS
+- Build: npm run build => PASS in 13.00s; existing large-chunk warning retained
+
+Real isolated acceptance (API/browser)
+- document indexing: real embedding, 68 chunks, 68 vectors, 3.4s
+- course-body import: 201; 6 chapters / 23 sections / 92 knowledge / 215 blocks / 96 citations; 2.22s; payload ~598 KB
+- V1: published, origin=course_body_import, source_body_id=436d7a418a81408f9b8ad0a300600acc
+- V2: published, base_id=V1, current student edition, 2 student resources
+- teacher UI: reviewed body, idempotent import, V1 history, V2 release checks, V2 lesson content
+- student UI: course center, 23-section directory, lesson, citation download, 1/23 read progress, AI tutor LLM + RAG, programming accepted result, objective 100, report
+- AI tutor: 3 LLM successes (including one same-session follow-up); 2 provider_unavailable and 2 invalid_course_citation rule fallbacks retained
+- programming: real Judge0 validation 3/3 Accepted; student submission accepted 100/100 at 2026-11-03 14:03:13
+- objective: 3 real attempts, all 100/correct; report shows 75% mastery with 1 observed submission per knowledge point
+- final browser submission window: ce.judge0.com ConnectError/TLS interruption; no new UI submission was claimed
+
+Screenshots: docs/stage35c1d/*.png (21 files)
+Evidence: docs/stage35c1d/evidence.json
+Acceptance report: docs/STAGE35C1D_ACCEPTANCE.md

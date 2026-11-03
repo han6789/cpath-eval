@@ -39,6 +39,11 @@ const labels: Record<string, string> = {
   rejected: "已驳回",
   published: "已发布",
 };
+const originLabels: Record<string, string> = {
+  teacher: "教师编排",
+  extraction_candidate: "AI 抽取候选",
+  course_body_import: "已审核正文导入",
+};
 const kinds = {
   Chapter: "章",
   Section: "节",
@@ -979,7 +984,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
             )}
           </Panel>
           </div>
-          {studio && workspace === "release" && edition && <><PublicationCheck edition={edition} dirty={unsaved} /><details className="author-candidates"><summary>审核意见与版本历史</summary><p>版本来源：{edition.origin} · 基于 {edition.base_id || "初始目录"} · 修订 r{edition.revision}</p>{edition.reviews.map((r, i) => <p key={i}>{r.approved ? "审核通过" : "驳回"}：{r.reason}</p>)}<p className="fine">学生资料需要索引、发布资料及课程学生资源绑定分别通过；当前版本的正式来源与资源指纹由发布 API 再次校验。</p></details></>}
+          {studio && workspace === "release" && edition && <><PublicationCheck edition={edition} dirty={unsaved} /><details className="author-candidates"><summary>审核意见与版本历史</summary><p>版本来源：{originLabels[edition.origin] || edition.origin} · 基于 {edition.base_id || "初始目录"} · 修订 r{edition.revision}{edition.source_body_id ? ` · 正文工作区 ${edition.source_body_id.slice(0, 8)}` : ""}</p>{edition.reviews.map((r, i) => <p key={i}>{r.approved ? "审核通过" : "驳回"}：{r.reason}</p>)}<p className="fine">学生资料需要索引、发布资料及课程学生资源绑定分别通过；当前版本的正式来源与资源指纹由发布 API 再次校验。</p></details></>}
           </div>
           {studio && workspace === "structure" && <aside className="author-properties"><span className="studio-overline">PROPERTIES / 属性</span><h3>{selectedNode?.name || "课程编排"}</h3><p className="fine">{selectedNode?.description || "从目录选择章或知识点编辑属性；选择小节进入正文工作台。"}</p><h4>来源依据</h4><p className="fine">{selectedNode ? `${selectedNode.source.kind} · ${selectedNode.source.locator}` : "节点和关系保留原始来源，不因改名自动改写。"}</p>{selectedNode?.source.quote && <blockquote>{selectedNode.source.quote}</blockquote>}<h4>保存与审核</h4><p className="fine">{structureDirty ? "当前结构有未保存修改。" : "结构与服务器读取版本一致。"} 保存不等于审核通过，审核通过不等于正式发布。</p><button className="secondary" onClick={() => moveWorkspace("release")}><CheckCircle2 size={15} />查看发布核对</button></aside>}
           </div>

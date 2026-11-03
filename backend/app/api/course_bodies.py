@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.body_contract import AdoptBody, BodyTransition, CreateBody, QueueBody, ReviewBody, SaveBody
+from app.body_contract import AdoptBody, BodyTransition, CreateBody, ImportBody, QueueBody, ReviewBody, SaveBody
 from app.db import get_db
 from app.models import CourseBody, User
 from app.security import teacher
@@ -102,6 +102,13 @@ def review(id: str, payload: ReviewBody, user: User = Depends(teacher), db: Sess
 @router.get("/course-bodies/{id}/export")
 def export(id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
     return ok(service.export(db, user, id))
+
+
+@router.post("/course-bodies/{id}/import-edition", status_code=201)
+def import_edition(
+    id: str, payload: ImportBody, user: User = Depends(teacher), db: Session = Depends(get_db)
+):
+    return ok(service.import_edition(db, user, id, payload))
 
 
 @router.post("/course-bodies/{id}/generations/{generation_id}/recover-response")

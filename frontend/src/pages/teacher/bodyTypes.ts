@@ -93,6 +93,30 @@ export type BodyWorkspace = {
   duplicate_warnings: { type: string; sections: string[] }[];
   review_note: string;
 };
+export type BodyImportResult = {
+  edition: {
+    id: string;
+    course_id: string;
+    number: number;
+    revision: number;
+    status: string;
+    origin: string;
+    base_id: string | null;
+    source_body_id: string | null;
+    current: boolean;
+    published_at: string | null;
+  };
+  body: { id: string; plan_id: string; reviewed_at: string; review_note: string };
+  counts: {
+    chapters: number;
+    sections: number;
+    knowledge: number;
+    blocks: number;
+    citations: number;
+    documents: string[];
+  };
+  already_imported: boolean;
+};
 export const bodyStatus: Record<string, string> = {
   not_started: "尚未生成",
   queued: "等待生成",

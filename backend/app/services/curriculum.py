@@ -513,6 +513,7 @@ def public(db, row):
             dict(reviewer_id=r.reviewer_id, approved=r.approved, reason=r.reason, revision=r.revision)
             for r in db.scalars(select(CourseReview).where(CourseReview.edition_id == row.id))
         ],
+        source_body_id=row.source_body_id,
     )
 
 

@@ -69,6 +69,7 @@ class CourseEdition(Record, Base):
     payload: Mapped[dict] = mapped_column(JSON)
     reviewed_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_body_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     __table_args__ = (
         UniqueConstraint("course_id", "number"),
         CheckConstraint("status in ('draft','in_review','approved','rejected','published')"),

@@ -60,7 +60,8 @@ def editions(course_id: str, user: User = Depends(teacher), db: Session = Depend
     curriculum.access(db, user, course_id, manage=True)
     return ok(
         [
-            dict(id=r.id, number=r.number, status=r.status, revision=r.revision, origin=r.origin)
+            dict(id=r.id, number=r.number, status=r.status, revision=r.revision, origin=r.origin,
+                 source_body_id=r.source_body_id)
             for r in db.scalars(
                 select(CourseEdition)
                 .where(CourseEdition.course_id == course_id)

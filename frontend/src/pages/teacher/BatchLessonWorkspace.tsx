@@ -10,6 +10,7 @@ import {
   type BodyWorkspace,
   type BodyDetail,
   type BodyBundle,
+  type BodyImportResult,
 } from "./bodyTypes";
 import "./batchLessons.css";
 
@@ -46,7 +47,13 @@ const labels: Record<string, string> = {
   prompt: "检查问题",
 };
 
-export default function BatchLessonWorkspace({ course }: { course: string }) {
+export default function BatchLessonWorkspace({
+  course,
+  onImported,
+}: {
+  course: string;
+  onImported?: (editionId: string) => void;
+}) {
   const [params, setParams] = useSearchParams();
   const cache = useQueryClient();
   const [selected, setSelected] = useState<string[]>([]);
@@ -57,6 +64,7 @@ export default function BatchLessonWorkspace({ course }: { course: string }) {
   const [adoptEmpty, setAdoptEmpty] = useState(false);
   const [duplicateAck, setDuplicateAck] = useState(false);
   const [unknownAck, setUnknownAck] = useState(false);
+  const [importResult, setImportResult] = useState<BodyImportResult | null>(null);
   const plans = useQuery({
     queryKey: ["body-confirmed-plans", course],
     queryFn: () =>
@@ -64,8 +72,17 @@ export default function BatchLessonWorkspace({ course }: { course: string }) {
         `/teacher/courses/${course}/course-plans`,
       ),
   });
+  const courseInfo = useQuery({
+    queryKey: ["curriculum-courses"],
+    queryFn: () =>
+      api<{ id: string; title: string; published_id: string | null }[]>(
+        "/teacher/curriculum/courses",
+      ),
+  });
   const confirmed = plans.data?.filter((p) => p.status === "confirmed") || [];
   const planId = params.get("body_plan") || confirmed[0]?.id || "";
+  const publishedId =
+    courseInfo.data?.find((item) => item.id === course)?.published_id ?? null;
   const query = useQuery({
     queryKey: ["body-workspace", planId],
     enabled: !!planId,
@@ -140,11 +157,29 @@ export default function BatchLessonWorkspace({ course }: { course: string }) {
       );
     },
   });
+  const importEdition = useMutation({
+    retry: false,
+    mutationFn: () =>
+      post<BodyImportResult>(
+        `/teacher/course-bodies/${row!.id}/import-edition`,
+        {
+          expected_edition_id: publishedId,
+          reason: note.trim() || "导入已审核正文为正式课程版本",
+        },
+      ),
+    onSuccess: (next) => setImportResult(next),
+  });
+  useEffect(() => {
+    setImportResult(null);
+    importEdition.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId]);
   const busy =
     create.isPending ||
     queue.isPending ||
     control.isPending ||
-    review.isPending;
+    review.isPending ||
+    importEdition.isPending;
   const locked = row?.status === "reviewed";
   return (
     <div className="batch-lessons">
@@ -185,21 +220,25 @@ export default function BatchLessonWorkspace({ course }: { course: string }) {
         )}
         {query.isLoading && <Loading />}
         {(plans.error ||
+          courseInfo.error ||
           query.error ||
           create.error ||
           queue.error ||
           control.error ||
           review.error ||
-          download.error) && (
+          download.error ||
+          importEdition.error) && (
           <ErrorBox
             error={
               plans.error ||
+              courseInfo.error ||
               query.error ||
               create.error ||
               queue.error ||
               control.error ||
               review.error ||
-              download.error
+              download.error ||
+              importEdition.error
             }
           />
         )}
@@ -410,6 +449,53 @@ export default function BatchLessonWorkspace({ course }: { course: string }) {
                   导出已审核整课正文
                 </button>
                 <p className="fine">正文已冻结；导出不代表课程已经正式发布。</p>
+                <div className="body-import">
+                  <h3>正式课程版本</h3>
+                  <p className="fine">
+                    导入会新建独立草稿版本，保留历史版本；仍需在“课程编排 · 小节内容 · 审核发布”中送审、审核并发布。
+                  </p>
+                  {importResult ? (
+                    <>
+                      <p role="status">
+                        {importResult.already_imported
+                          ? importResult.edition.status === "published"
+                            ? `该正文已导入第 ${importResult.edition.number} 版并已发布，未重复创建。`
+                            : `该正文已导入第 ${importResult.edition.number} 版，未重复创建。`
+                          : `已创建第 ${importResult.edition.number} 版草稿。`}
+                      </p>
+                      <p className="fine">
+                        {importResult.counts.chapters} 章 ·{" "}
+                        {importResult.counts.sections} 节 ·{" "}
+                        {importResult.counts.knowledge} 知识点 ·{" "}
+                        {importResult.counts.blocks} 内容块 ·{" "}
+                        {importResult.counts.citations} 条引用 · 教材：
+                        {importResult.counts.documents.join("、")}
+                      </p>
+                      {importResult.already_imported &&
+                        importResult.edition.status === "published" &&
+                        !importResult.edition.current && (
+                          <p className="fine">
+                            该版本是历史发布版；当前课程可能已有后续版本，请在课程版本列表核对。
+                          </p>
+                        )}
+                      <button
+                        disabled={busy || !onImported}
+                        onClick={() => onImported?.(importResult.edition.id)}
+                      >
+                        {importResult.edition.status === "published"
+                          ? "查看已导入版本"
+                          : "进入课程版本审核与发布"}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      disabled={busy || importEdition.isPending}
+                      onClick={() => importEdition.mutate()}
+                    >
+                      导入为正式课程版本
+                    </button>
+                  )}
+                </div>
               </>
             ) : (
               <>

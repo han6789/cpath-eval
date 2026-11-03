@@ -427,7 +427,13 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
             <button className={planning === "body" ? "active" : ""} onClick={() => setPlanning("body")}>批量教学正文</button>
             <button className={planning === "edit" ? "active" : ""} onClick={() => setPlanning("edit")}>课程编排 · 小节内容 · 审核发布</button>
           </div>
-          {planning === "body" && <div><Panel title="正文课程"><label>所属课程<select aria-label="正文所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label></Panel>{course && <BatchLessonWorkspace key={course} course={course} />}</div>}
+          {planning === "body" && <div><Panel title="正文课程"><label>所属课程<select aria-label="正文所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label></Panel>{course && <BatchLessonWorkspace key={course} course={course} onImported={(editionId) => {
+            const next = new URLSearchParams(params);
+            next.delete("body_plan");
+            next.delete("body_section");
+            setPlanning("edit");
+            navigate(teacherHref("curriculum", { courseId: course, editionId }, next));
+          }} />}</div>}
           <div hidden={planning !== "extract"}>
             <Panel title="规划课程"><label>所属课程<select aria-label="自动规划所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>{planningCourses.error && <ErrorBox error={planningCourses.error} />}</Panel>
             {course && <CoursePlanningWorkspace key={course} course={course} />}

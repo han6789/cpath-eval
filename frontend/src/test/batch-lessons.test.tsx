@@ -156,6 +156,8 @@ beforeEach(() => {
   vi.mocked(api).mockImplementation(async (path) => {
     if (path.endsWith("/course-plans"))
       return [{ id: "plan", title: "确认目录", status: "confirmed" }] as never;
+    if (path.endsWith("/curriculum/courses"))
+      return [{ id: "course", title: "课程", published_id: null }] as never;
     if (path.endsWith("/body")) return (created ? clone(row) : null) as never;
     if (path.includes("/preview"))
       return {
@@ -222,6 +224,37 @@ beforeEach(() => {
       };
       return clone(row) as never;
     }
+    if (path.endsWith("/import-edition")) {
+      return {
+        edition: {
+          id: "edition-1",
+          course_id: "course",
+          number: 1,
+          revision: 0,
+          status: "draft",
+          origin: "course_body_import",
+          base_id: null,
+          source_body_id: "body",
+          current: false,
+          published_at: null,
+        },
+        body: {
+          id: "body",
+          plan_id: "plan",
+          reviewed_at: "2026-11-03T00:00:00",
+          review_note: "test_mock reviewed",
+        },
+        counts: {
+          chapters: 1,
+          sections: 2,
+          knowledge: 1,
+          blocks: 10,
+          citations: 2,
+          documents: ["test_mock.pdf"],
+        },
+        already_imported: false,
+      } as never;
+    }
     if (path.endsWith("/resume")) row.jobs[0].status = "completed";
     return clone(row) as never;
   });
@@ -243,7 +276,7 @@ beforeEach(() => {
   });
 });
 
-function mount(focused = true) {
+function mount(focused = true, onImported?: (editionId: string) => void) {
   const cache = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -255,7 +288,7 @@ function mount(focused = true) {
       ]}
     >
       <QueryClientProvider client={cache}>
-        <BatchLessonWorkspace course="course" />
+        <BatchLessonWorkspace course="course" onImported={onImported} />
       </QueryClientProvider>
     </MemoryRouter>,
   );
@@ -467,4 +500,40 @@ it("test_mock: resumes jobs and reviews empty sections explicitly without replac
   expect(screen.getByLabelText("2-body")).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "导出已审核整课正文" }));
   await waitFor(() => expect(downloadBlob).toHaveBeenCalled());
+});
+
+it("test_mock: reviewed body imports a draft edition and opens release workspace", async () => {
+  const onImported = vi.fn();
+  mount(true, onImported);
+  await screen.findByLabelText("正文统一审核说明");
+  fireEvent.change(screen.getByLabelText("正文统一审核说明"), {
+    target: { value: "test_mock all checked" },
+  });
+  fireEvent.click(
+    screen.getByLabelText(
+      "明确采纳空白小节的最新成功提案（保留已有活动正文和教师修改）",
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "统一审核全部正文" }));
+  const importButton = await screen.findByRole("button", {
+    name: "导入为正式课程版本",
+  });
+  fireEvent.click(importButton);
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/teacher/course-bodies/body/import-edition",
+      expect.objectContaining({
+        expected_edition_id: null,
+        reason: "test_mock all checked",
+      }),
+    ),
+  );
+  await screen.findByText("已创建第 1 版草稿。");
+  expect(
+    screen.getByText(/1 章 · 2 节 · 1 知识点 · 10 内容块 · 2 条引用/),
+  ).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", { name: "进入课程版本审核与发布" }),
+  );
+  expect(onImported).toHaveBeenCalledWith("edition-1");
 });

@@ -31,6 +31,11 @@ class CreateBody(Contract):
     model: str | None = Field(default=None, min_length=1, max_length=150)
 
 
+class ImportBody(Contract):
+    expected_edition_id: StableId | None
+    reason: str = Field(min_length=1, max_length=1500)
+
+
 class QueueBody(Contract):
     request_id: StableId
     scope: Literal["section", "chapter", "course"]
