@@ -263,6 +263,68 @@ class CoursePlanCall(Record, Base):
     error_code: Mapped[str] = mapped_column(String(100), default="")
 
 
+class CourseBody(Record, Base):
+    __tablename__ = "course_bodies"
+    plan_id: Mapped[str] = mapped_column(ForeignKey("course_plans.id"), unique=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    model: Mapped[str] = mapped_column(String(150))
+    provider: Mapped[str] = mapped_column(String(500))
+    pricing: Mapped[dict] = mapped_column(JSON)
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BodySection(Record, Base):
+    __tablename__ = "body_sections"
+    body_id: Mapped[str] = mapped_column(ForeignKey("course_bodies.id"), index=True)
+    section_id: Mapped[str] = mapped_column(String(80))
+    position: Mapped[int] = mapped_column(Integer)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    content: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    coverage: Mapped[dict] = mapped_column(JSON, default=dict)
+    example_tests: Mapped[list] = mapped_column(JSON, default=list)
+    code_checks: Mapped[list] = mapped_column(JSON, default=list)
+    active_generation_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    teacher_edits: Mapped[int] = mapped_column(Integer, default=0)
+    last_edit: Mapped[dict] = mapped_column(JSON, default=dict)
+    __table_args__ = (UniqueConstraint("body_id", "section_id"),)
+
+
+class BodyJob(Record, Base):
+    __tablename__ = "body_jobs"
+    body_id: Mapped[str] = mapped_column(ForeignKey("course_bodies.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    request_id: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    selection: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (UniqueConstraint("created_by", "request_id"),)
+
+
+class BodyGeneration(Record, Base):
+    __tablename__ = "body_generations"
+    job_id: Mapped[str] = mapped_column(ForeignKey("body_jobs.id"), index=True)
+    section_row_id: Mapped[str] = mapped_column(ForeignKey("body_sections.id"), index=True)
+    base_revision: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    claim_token: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    request_hash: Mapped[str] = mapped_column(String(64), default="")
+    response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    candidate: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider_request_id: Mapped[str] = mapped_column(String(200), default="")
+    usage_status: Mapped[str] = mapped_column(String(20), default="unknown")
+    reserved_cny: Mapped[float] = mapped_column(Float, default=0)
+    estimated_cny: Mapped[float | None] = mapped_column(Float, nullable=True)
+    error_code: Mapped[str] = mapped_column(String(100), default="")
+
+
 class Classroom(Record, Base):
     __tablename__ = "classes"
     title: Mapped[str] = mapped_column(String(200))

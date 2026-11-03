@@ -1,0 +1,28 @@
+CPathEval 3.5-C1-C verification, 2026-11-03
+All automated external adapters: test_mock; actual integration: evidence.json
+
+python -m pytest -o addopts='' -q
+============================== warnings summary ===============================
+..\..\Users\30269\miniconda3\envs\cpatheval\Lib\site-packages\fastapi\testclient.py:1
+  D:\Users\30269\miniconda3\envs\cpatheval\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+529 passed, 1 warning in 277.12s (0:04:37)
+
+npm test -- --maxWorkers=2
+ Test Files  42 passed (42)
+      Tests  292 passed (292)
+   Start at  13:36:22
+   Duration  56.13s (tests 46%, environment 32%, setup 11%, import 9%, transform 1%)
+
+npx tsc -b --pretty false
+
+
+npm run build
+dist/assets/Practice-D4kB2ULd.js          2,360.47 kB │ gzip: 616.89 kB
+✓ built in 11.83s
+
+Ruff full backend: PASS (all checks passed)
+Migration test: 0011 -> head(0014) -> 0011; metadata and original rows preserved: PASS
+Real DB migration: new isolated copy 0013 -> 0014: PASS

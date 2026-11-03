@@ -1,0 +1,151 @@
+.batch-lessons {
+  display: grid;
+  gap: 20px;
+}
+.batch-lessons label {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+.batch-lessons input:not([type="checkbox"]),
+.batch-lessons select,
+.batch-lessons textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.batch-lessons .body-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.batch-lessons input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+.body-actions,
+.body-progress {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.body-actions {
+  margin: 12px 0;
+}
+.body-progress {
+  padding: 0 8px;
+  color: var(--studio-subtle);
+}
+.body-workbench {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.8fr) minmax(0, 2fr);
+  gap: 24px;
+  align-items: start;
+}
+.body-outline {
+  padding: 16px 12px;
+  border-top: 1px solid var(--line);
+  max-height: 880px;
+  overflow: auto;
+  position: sticky;
+  top: 12px;
+}
+.body-chapter {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 8px;
+  font-size: 12px;
+  margin: 18px 0 8px;
+}
+.body-section-choice {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+.body-section-choice button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--studio-ink);
+  padding: 10px;
+  font-size: 12px;
+}
+.body-section-choice button.active {
+  background: var(--studio-mint);
+  color: var(--studio-accent);
+}
+.body-section-choice small {
+  display: block;
+  margin-top: 6px;
+  color: var(--studio-subtle);
+  font-size: 10px;
+}
+.body-editor-area {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.body-block {
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+}
+.body-block summary {
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.body-block textarea {
+  min-height: 170px;
+  resize: vertical;
+  line-height: 1.75;
+}
+.body-block:has(textarea[aria-label$="-code"]) textarea[aria-label$="-code"] {
+  min-height: 280px;
+  font-family: Consolas, monospace;
+}
+.body-code-checks {
+  padding: 12px;
+  background: #f4f8f5;
+  font-size: 12px;
+}
+.body-code-checks pre,
+.batch-lessons blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.batch-lessons blockquote {
+  padding: 12px;
+  margin: 10px 0;
+  background: #f7f8f7;
+  border-left: 2px solid #9cc6b2;
+}
+.batch-lessons blockquote small {
+  display: block;
+  margin-top: 6px;
+}
+.body-conflict {
+  background: #fff3db;
+  padding: 12px;
+  font-size: 12px;
+}
+.body-job {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1050px) {
+  .body-workbench {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 12px;
+  }
+}

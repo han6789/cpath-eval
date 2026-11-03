@@ -11,6 +11,7 @@ import {
   type PlanSection,
 } from "./coursePlanTypes";
 import "./coursePlanning.css";
+import { teacherHref } from "../../app/navigation";
 
 const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const newId = () => "plan-" + crypto.randomUUID();
@@ -929,7 +930,7 @@ function PlanEditor({
             </p>
           ))}
         </details>
-        {row.status === "confirmed" ? (
+      {row.status === "confirmed" ? (
           <>
             <p>目录已确认并冻结：{row.confirmation_note}</p>
             <button
@@ -938,6 +939,7 @@ function PlanEditor({
             >
               导出已确认课程规划
             </button>
+            <a className="secondary" href={teacherHref("curriculum", { courseId: row.course_id }, new URLSearchParams({ body_plan: row.id }))}>进入批量教学正文 →</a>
             <p className="fine">
               导出含全部知识证据与兼容现有课程结构的目录；本阶段不会自动发布或生成正文。
             </p>

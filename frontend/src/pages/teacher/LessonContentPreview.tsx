@@ -1,5 +1,5 @@
 // 学生视图安全投影预览（契约 §3.2/§6.3）：纯文本与代码渲染，剥离教师专用字段。
-// 预览不代表服务器投影；title/is_demo/available/href 以当前发布版读取 API 为准。
+// 本地预览不代表服务器投影；服务器预览也不代表发布，正式可见性以发布版 API 为准。
 import { Badge } from "../../components";
 import {
   BLOCK_LABELS,
@@ -81,7 +81,7 @@ export default function LessonContentPreview({
   resourceGaps: LessonGap[];
   nodes: CurriculumNode[];
   catalog: LessonCatalogItem[];
-  variant: "active" | "draft";
+  variant: "active" | "draft" | "server";
 }) {
   const nameOf = (id: string) => nodes.find(n => n.id === id)?.name || id;
   const resourceTitle = (r: LessonResourceRef) =>
@@ -95,6 +95,8 @@ export default function LessonContentPreview({
       <p className="fine">
         {variant === "active"
           ? "按当前活动正文投影；学生实际读取还取决于发布版本与资料可见性。"
+          : variant === "server"
+          ? "服务器已保存正文或提案的安全预览，仅教师可见；课程尚未发布。"
           : "本地未保存草稿预览，仅教师可见；保存并发布前学生不会读到。"}
         教师批注与生成记录不进入学生视图；演示标记与可点击性由服务器按真实记录投影。
       </p>
@@ -114,7 +116,9 @@ export default function LessonContentPreview({
           {block.type === "code" && (
             <>
               <p className="fine">
-                语言 C · 示例状态 not_run（不声称编译或评测通过）
+                {variant === "server"
+                  ? "语言 C · 此预览不执行代码；实际 Judge0 验证结果见工作台的真实代码验证记录。"
+                  : "语言 C · 示例状态 not_run（不声称编译或评测通过）"}
               </p>
               <AttributedView field="代码" text={block.code} citations={citations} />
               <AttributedView field="解释" text={block.explanation} citations={citations} />
