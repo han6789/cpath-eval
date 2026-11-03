@@ -32,6 +32,7 @@ Real isolated acceptance (API/browser)
 - AI tutor: 3 LLM successes (including one same-session follow-up); 2 provider_unavailable and 2 invalid_course_citation rule fallbacks retained
 - programming: real Judge0 validation 3/3 Accepted; student submission accepted 100/100 at 2026-11-03 14:03:13
 - objective: 3 real attempts, all 100/correct; report shows 75% mastery with 1 observed submission per knowledge point
+- integrity: student_read 23/23 available; 215 blocks; 96 citations; 92 knowledge nodes assigned exactly once; 92 graph knowledge nodes; 96/96 citations traceable; min 7 blocks and 2 citations per section
 - final browser submission window: ce.judge0.com ConnectError/TLS interruption; no new UI submission was claimed
 
 Screenshots: docs/stage35c1d/*.png (21 files)

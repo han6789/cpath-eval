@@ -32,6 +32,8 @@
 | 导入耗时 | 2.22 s（真实 SQL + 服务端合同校验） |
 | 教材 | `Essential_C.pdf`，68 块；真实 Embedding 索引 68 向量，耗时 3.4 s |
 
+完整性复核：23/23 节通过现有 `student_read` 服务可读；每节至少 7 个内容块、2 条引用；92 个知识点各归属且仅归属一节，92 个知识图谱节点齐全；96/96 条引用可定位，0 条无效。
+
 导入服务见 [course_bodies.py:1176](../backend/app/services/course_bodies.py#L1176)，请求合同见 [body_contract.py:34](../backend/app/body_contract.py#L34)，版本审计列见 [models.py:72](../backend/app/models.py#L72)。
 
 ### 2.2 复用而非重写成课链路

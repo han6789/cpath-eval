@@ -341,5 +341,19 @@
     "18-student-report.png",
     "19-student-course-home-progress.png",
     "20-student-report-evidence.png"
-  ]
+  ],
+  "integrity": {
+    "student_readable_sections": 23,
+    "student_readable_total": 23,
+    "min_blocks_per_section": 7,
+    "min_citations_per_section": 2,
+    "knowledge_nodes": 92,
+    "assigned_knowledge": 92,
+    "duplicated_knowledge": 0,
+    "unassigned_knowledge": [],
+    "graph_knowledge": 92,
+    "citations": 96,
+    "traceable_citations": 96,
+    "invalid_citations": 0
+  }
 }
