@@ -5,6 +5,7 @@ import { api, statusLabel } from "../api";
 import { Badge, Empty, ErrorBox, Loading, More, PageTitle, Panel } from "../components";
 import type { Health, LearningPath, PathItem, Problem, Submission, User } from "../types";
 import LearningCourses from "./courses/LearningCourseCard";
+import { knowledgeSubtitle, knowledgeTitle } from "../knowledgeDisplay";
 
 function pathItemUrl(item: PathItem) {
   return `/path#item-${encodeURIComponent(item.id)}`;
@@ -22,6 +23,10 @@ export default function Dashboard({ user }: { user: User }) {
   const path = useQuery({ queryKey: ["path"], queryFn: () => api<LearningPath | null>("/learning/path") });
   const problems = useQuery({ queryKey: ["problems"], queryFn: () => api<Problem[]>("/problems") });
   const health = useQuery({ queryKey: ["health"], queryFn: () => api<Health>("/health") });
+  const knowledge = useQuery({
+    queryKey: ["knowledge"],
+    queryFn: () => api<{ id: string; name: string; chapter: string }[]>("/knowledge"),
+  });
   if (submissions.isLoading || path.isLoading || problems.isLoading) return <Loading />;
   const submissionsList = submissions.data ?? [];
   const problemList = problems.data ?? [];
@@ -48,6 +53,8 @@ export default function Dashboard({ user }: { user: User }) {
             : next.task_type === "project"
               ? "查看项目"
               : "去做题";
+  const chapterOf = (id: string) =>
+    knowledge.data?.find((k) => k.id === id)?.chapter;
   const nextTitle = !path.data
     ? "先完成一次练习，系统会安排下一步"
     : !next
@@ -60,7 +67,9 @@ export default function Dashboard({ user }: { user: User }) {
           ? isMissingPrerequisites
             ? `先补基础：${next.title}`
             : `暂时打不开：${next.title}`
-          : next.title;
+          : next.task_type === "knowledge"
+            ? knowledgeTitle(next.title, chapterOf(next.target_id))
+            : next.title;
   const nextDescription = !path.data
     ? "完成任意一道练习后，系统会依据真实评测证据安排阅读与练习的顺序。"
     : !next
@@ -86,6 +95,12 @@ export default function Dashboard({ user }: { user: User }) {
             <Sparkles size={13} /> 下一步
           </Badge>
           <h2>{nextTitle}</h2>
+          {next?.task_type === "knowledge" &&
+            knowledgeSubtitle(next.title, chapterOf(next.target_id)) && (
+              <p className="fine">
+                {knowledgeSubtitle(next.title, chapterOf(next.target_id))}
+              </p>
+            )}
           <p>{nextDescription}</p>
           <Link className="primary" to={nextUrl}>
             {nextLabel}

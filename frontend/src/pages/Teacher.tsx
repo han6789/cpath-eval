@@ -185,51 +185,6 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       ],
     };
   }, [d, labels]);
-  const errorsOption = useMemo<EChartsOption | null>(() => {
-    if (!d || !Object.keys(d.errors).length) return null;
-    return {
-      tooltip: {},
-      xAxis: {
-        type: "category",
-        data: Object.keys(d.errors).map((k) =>
-          k === "compile" ? "编译相关" : "边界/逻辑",
-        ),
-      },
-      yAxis: { type: "value", minInterval: 1 },
-      series: [
-        {
-          type: "bar",
-          data: Object.values(d.errors),
-          itemStyle: { color: "#0f766e" },
-          barWidth: 38,
-        },
-      ],
-    };
-  }, [d]);
-  const objectiveOption = useMemo<EChartsOption | null>(() => {
-    const stats = d?.objective?.by_type;
-    if (!stats) return null;
-    const labels = ["single_choice", "multiple_choice", "true_false", "fill_blank"];
-    return {
-      tooltip: { valueFormatter: (value) => `${Number(value).toFixed(1)}%` },
-      grid: { left: 55, right: 20, top: 20, bottom: 40 },
-      xAxis: { type: "category", data: ["单选", "多选", "判断", "填空"] },
-      yAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: "{value}%" } },
-      series: [{ type: "bar", data: labels.map((key) => Math.round((stats[key]?.accuracy ?? 0) * 100)),
-        itemStyle: { color: "#d97757", borderRadius: [6, 6, 0, 0] }, barWidth: 32 }],
-    };
-  }, [d]);
-  const statusOption = useMemo<EChartsOption | null>(() => {
-    const statuses = d?.programming?.by_status;
-    if (!statuses || !Object.keys(statuses).length) return null;
-    const labels: Record<string, string> = { accepted: "全部通过", wrong_answer: "答案错误", compile_error: "编译错误", runtime_error: "运行异常", queued: "排队中", judging: "评测中", service_error: "服务异常" };
-    return {
-      tooltip: {}, grid: { left: 70, right: 20, top: 20, bottom: 45 },
-      xAxis: { type: "category", data: Object.keys(statuses).map((key) => labels[key] || key), axisLabel: { interval: 0, rotate: 20 } },
-      yAxis: { type: "value", minInterval: 1 },
-      series: [{ type: "bar", data: Object.values(statuses), itemStyle: { color: "#0f766e", borderRadius: [6, 6, 0, 0] }, barWidth: 28 }],
-    };
-  }, [d]);
   return (
     <>
       {!(tab === "curriculum" && planning === "edit") && <PageTitle
@@ -323,39 +278,16 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                   <small>{d.programming?.pass_rate == null ? "暂无提交" : `通过率 ${Math.round(d.programming.pass_rate * 100)}%`}</small>
                 </div>
               </div>
-              <div className="two-columns">
-                <Panel title="知识点掌握度（编程评测证据）">
-                  {heatmapOption ? (
-                    <Chart height={330} option={heatmapOption} />
-                  ) : (
-                    <Empty>暂无实际提交，热力图将在评测后生成。</Empty>
-                  )}
-                </Panel>
-                <Panel title="客观题各题型正确率">
-                  {objectiveOption ? (
-                    <Chart option={objectiveOption} />
-                  ) : (
-                    <Empty>暂无客观题作答记录。</Empty>
-                  )}
-                </Panel>
-              </div>
-              <div className="two-columns">
-                <Panel title="编程评测状态">
-                  {statusOption ? <Chart option={statusOption} /> : <Empty>暂无真实 Judge0 提交记录。</Empty>}
-                  <p className="fine">Judge0 提交 {d.programming?.judge0_count ?? 0} 次；客观题成绩不计入掌握度。</p>
-                </Panel>
-                <Panel title="错误诊断分布">
-                  {errorsOption ? <Chart option={errorsOption} /> : <Empty>目前没有错误诊断证据。</Empty>}
-                </Panel>
-              </div>
-              <div className="two-columns">
-                <Panel title="客观题知识点关联">
-                  {d.objective?.by_knowledge?.length ? <div className="analytics-bars">{d.objective.by_knowledge.slice(0, 8).map((item) => <div className="analytics-bar-row" key={item.id}><span>{item.name}</span><progress max={1} value={item.accuracy ?? 0} /><b>{item.accuracy == null ? "—" : `${Math.round(item.accuracy * 100)}%`}</b></div>)}</div> : <Empty>暂无客观题知识点数据。</Empty>}
-                </Panel>
-                <Panel title="客观题错题分布">
-                  {d.objective?.wrong_questions?.length ? <div className="analytics-wrong-list">{d.objective.wrong_questions.slice(0, 6).map((item) => <div key={item.question_id}><strong>{item.title}</strong><span>{item.wrong_count}/{item.attempt_count} 次错误 · {item.knowledge_points.map((point) => point.name).join("、") || "未关联知识点"}</span></div>)}</div> : <Empty>暂无错题记录。</Empty>}
-                </Panel>
-              </div>
+              <Panel title="知识点掌握度（编程评测证据）">
+                {heatmapOption ? (
+                  <Chart height={330} option={heatmapOption} />
+                ) : (
+                  <Empty>暂无实际提交，热力图将在评测后生成。</Empty>
+                )}
+                <p className="fine">
+                  Judge0 提交 {d.programming?.judge0_count ?? 0} 次；客观题成绩不计入掌握度。
+                </p>
+              </Panel>
               <Panel title="学生学习情况">
                 <div className="table-scroll">
                   <table>

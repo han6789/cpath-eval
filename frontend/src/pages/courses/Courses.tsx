@@ -19,7 +19,7 @@ export default function Courses() {
   return (
     <>
       <PageTitle
-        eyebrow="COURSE LEARNING"
+        eyebrow="我的课程"
         title="我的课程"
         description="进入教师已发布的课程，按章节阅读正文、完成练习并恢复上次学习位置。"
       />

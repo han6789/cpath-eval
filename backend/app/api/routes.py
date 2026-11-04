@@ -395,7 +395,7 @@ def graph(
         ]
     if relation:
         edges = [e for e in edges if e["kind"] == relation]
-    mastery = {s["knowledge_id"]: s["mastery"] if s["observations"] else None for s in learning.states(db, user.id)}
+    mastery = {s["knowledge_id"]: s["mastery"] if s["observations"] else None for s in learning.states(db, user.id, learning_scope=True)}
     for n in nodes:
         n["mastery"] = mastery.get(n["id"])
     return ok({"nodes": nodes, "edges": edges}, backend=settings.graph_backend, limit=60 if center else 32)
@@ -448,7 +448,7 @@ def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = 
 
 @router.get("/learning/states")
 def learner_states(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return ok(learning.states(db, user.id))
+    return ok(learning.states(db, user.id, learning_scope=True))
 
 
 @router.get("/learning/path")
@@ -594,7 +594,7 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
     )
     return ok(
         {
-            "states": learning.states(db, user.id),
+            "states": learning.states(db, user.id, learning_scope=True),
             "trend": [
                 {"id": s.id, "at": s.created_at, "score": s.score, "status": s.status, "problem_id": s.problem_id}
                 for s in rows

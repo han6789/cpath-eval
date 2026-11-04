@@ -9,6 +9,9 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // 课程编排/正文编辑类用例单跑约 4 秒；并行执行时会超过默认 5 秒，
+    // 属于环境负载而非逻辑失败，统一放宽到 20 秒。
+    testTimeout: 20000,
     exclude: ["e2e/**", "node_modules/**"],
   },
   build: {

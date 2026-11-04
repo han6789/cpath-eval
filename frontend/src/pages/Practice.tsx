@@ -238,7 +238,7 @@ export default function Practice() {
     const selectedType = params.get("type") || "programming";
     const exerciseKind: ExerciseKind = Object.prototype.hasOwnProperty.call(QUESTION_KINDS, selectedType) ? selectedType as ExerciseKind : "programming";
     return <>
-      <PageTitle eyebrow="PRACTICE MAKES PROGRESS" title={exerciseKind === "programming" ? "编程练习" : `${QUESTION_KINDS[exerciseKind]}练习`}
+      <PageTitle eyebrow="编程练习" title={exerciseKind === "programming" ? "编程练习" : `${QUESTION_KINDS[exerciseKind]}练习`}
         description="搜索真实题目，依据知识标签、难度和自己的评测记录选择练习。" />
       <QuestionTypeNav value={exerciseKind} onChange={kind => { const next = new URLSearchParams(params); next.set("type", kind); next.delete("question"); next.delete("attempt"); navigate(`/practice?${next}`); }} />
       {exerciseKind !== "programming" ? <ObjectivePractice key={`${params.get("course")}:${exerciseKind}`} kind={exerciseKind as QuestionKind} courses={courses.data ?? []} /> : <ProblemPicker role={me?.role === "student" ? "student" : "teacher"}
@@ -276,7 +276,7 @@ export default function Practice() {
   return (
     <>
       <PageTitle
-        eyebrow="C PROGRAMMING LAB"
+        eyebrow="代码工作台"
         title={p.title}
         description="独立思考、运行测试、依据证据改进。"
         action={

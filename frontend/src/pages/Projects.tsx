@@ -57,7 +57,7 @@ export default function Projects() {
     return (
       <>
         <PageTitle
-          eyebrow="BUILD SOMETHING MEANINGFUL"
+          eyebrow="实践项目"
           title="实践项目库"
           description="在结构化项目中综合运用知识，按明确的标准提交与改进作品。"
         />
@@ -105,7 +105,7 @@ export default function Projects() {
   return (
     <>
       <PageTitle
-        eyebrow="PROJECT STUDIO"
+        eyebrow="项目工作台"
         title={p.title}
         description={p.description}
         action={

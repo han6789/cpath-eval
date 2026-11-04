@@ -29,9 +29,17 @@ engine = make_engine(get_settings().database_url)
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 
+_schema_checked: set[int] = set()
+
+
 def get_db() -> Generator[Session, None, None]:
     from .schema_readiness import require_schema
 
     with SessionLocal() as session:
-        require_schema(session.connection())
+        # 结构检查每个数据库引擎只做一次：原先每个请求都会遍历全部表和列
+        # （并建立 Alembic MigrationContext），在真实数据库上是明显的固定开销。
+        key = id(session.get_bind())
+        if key not in _schema_checked:
+            require_schema(session.connection())
+            _schema_checked.add(key)
         yield session

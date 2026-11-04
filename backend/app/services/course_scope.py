@@ -85,6 +85,59 @@ def knowledge_ids(db, user, courses=None):
     )
 
 
+def published_course_ids(db, user):
+    return [cid for cid in course_ids(db, user) if published(db, cid) is not None]
+
+
+def ordered_knowledge_ids(db, course_id):
+    """课程已发布版中的知识点，按「章 → 节 → 知识点」顺序返回。"""
+    edition = published(db, course_id)
+    if not edition:
+        return []
+    nodes = edition.payload.get("nodes", [])
+    by_id = {n["id"]: n for n in nodes}
+
+    def key(node):
+        section = by_id.get(node.get("parent_id") or "")
+        chapter = by_id.get(section.get("parent_id") or "") if section else None
+        return (
+            chapter.get("position", 0) if chapter else 0,
+            section.get("position", 0) if section else 0,
+            node.get("position", 0),
+            node["id"],
+        )
+
+    return [
+        node["id"]
+        for node in sorted(
+            (n for n in nodes if n.get("kind") == "KnowledgePoint"), key=key
+        )
+    ]
+
+
+def learning_knowledge_ids(db, user):
+    """学生学习口径：有已发布课程时只看这些课程的知识点。
+
+    未发布课程（例如遗留演示课）只在学生没有任何正式课程时作为兼容范围，
+    避免旧目录的数百个知识点混进学生的掌握度、学习路径与报告。
+    教师与管理员仍看完整授权范围，便于备课与排错。
+    """
+    if user.role in {"teacher", "admin"}:
+        return knowledge_ids(db, user)
+    published_courses = published_course_ids(db, user)
+    if not published_courses:
+        return knowledge_ids(db, user)
+    ids = set()
+    for cid in published_courses:
+        edition = published(db, cid)
+        ids.update(
+            n["id"]
+            for n in edition.payload.get("nodes", [])
+            if n.get("kind") == "KnowledgePoint"
+        )
+    return ids
+
+
 def resource_ids(db, user, kind, courses=None):
     scope = course_ids(db, user)
     if courses is not None:

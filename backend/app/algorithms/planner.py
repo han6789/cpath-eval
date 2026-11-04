@@ -91,6 +91,15 @@ def build_plan(
     def goals_for(tags):
         return [g for g in goals if tags & (ancestors[g] | {g})]
 
+    def states_text(ids):
+        labels = {
+            "unobserved": "还没有练习记录",
+            "uncertain": "练习证据还不足",
+            "weak": "已有薄弱证据",
+            "proficient": "已达到当前准备阈值",
+        }
+        return "、".join(labels[state_map[k]["status"]] for k in sorted(ids))
+
     def label_states(ids):
         labels = {
             "unobserved": "未观测",
@@ -121,7 +130,7 @@ def build_plan(
                 "knowledge_ids": [k],
                 "prerequisites": sorted(parents[k]),
                 "difficulty": 1,
-                "reason": f"服务于目标{'、'.join(knowledge[g] for g in related)}；{label_states({k})}。先阅读相关知识卡，阅读只记录进度，后续仍需评测证据。",
+                "reason": f"这一步是后续内容的基础；{states_text({k})}。先阅读本节内容，再用练习题验证。",
                 "evidence": {
                     "knowledge_states": {k: state_map[k]},
                     "related_goals": related,

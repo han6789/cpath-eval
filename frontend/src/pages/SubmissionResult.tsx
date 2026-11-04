@@ -45,8 +45,8 @@ export default function SubmissionResult({
           <h2>{statusLabel[s.status] || s.status}</h2>
           <p>
             {s.judge_mode === "judge0"
-              ? "Judge0 真实评测适配器"
-              : "自动化测试模拟适配器（非真实执行）"}
+              ? "在线评测结果"
+              : "练习模式（本次未真实运行）"}
           </p>
         </div>
         {s.score !== null && (
@@ -57,10 +57,21 @@ export default function SubmissionResult({
         )}
       </div>
       {s.error && <ErrorBox error={s.error} />}
-      <p className="fine">
-        提交编号 {s.id.slice(0, 12)} ·{" "}
-        {new Date(s.created_at).toLocaleString("zh-CN")}
-      </p>
+      {s.status !== "accepted" && !["queued", "judging"].includes(s.status) && (
+        <p className="notice">
+          {s.status === "compile_error"
+            ? "代码没有通过编译：先看第一条编译错误，检查分号、括号和变量声明。"
+            : s.status === "runtime_error"
+              ? "运行过程中出错：检查数组越界、空指针和除零等边界情况。"
+              : "还有样例没有通过：先核对输入范围、输出格式和边界条件，再修改后重新提交。"}
+        </p>
+      )}
+      {s.status === "accepted" && (
+        <p className="notice">
+          全部通过。可以继续下一节，或者向学伴解释你的思路，检验是否真的理解。
+        </p>
+      )}
+      <p className="fine">{new Date(s.created_at).toLocaleString("zh-CN")}</p>
       {s.feedback?.runtime?.compiler && (
         <p className="fine">实际编译器：{s.feedback.runtime.compiler}</p>
       )}
@@ -84,7 +95,9 @@ export default function SubmissionResult({
           <div className="test-case" key={t.test_case_id}>
             <header>
               <strong>样例 {i + 1}</strong>
-              <Badge tone={t.passed ? "mint" : "neutral"}>{t.status}</Badge>
+              <Badge tone={t.passed ? "mint" : "neutral"}>
+                {statusLabel[t.status] || t.status}
+              </Badge>
             </header>
             <small>
               {t.time !== null ? `${t.time}s` : "—"} ·{" "}
@@ -134,16 +147,15 @@ export default function SubmissionResult({
       )}
       {s.diagnostics?.length > 0 && (
         <>
-          <h3>候选薄弱知识 · 有依据的推断</h3>
+          <h3>可能相关的知识点</h3>
+          <p className="fine">以下是依据失败样例做出的推测，不代表已经确认你哪里不会。</p>
           {s.diagnostics.map((d) => (
             <details className="diagnostic" key={d.knowledge_id}>
-              <summary>
-                {d.knowledge_id} · 置信度 {Math.round(d.confidence * 100)}%
-              </summary>
+              <summary>查看推断依据</summary>
               <p>{d.review}</p>
               {d.evidence.map((e, i) => (
                 <p key={i}>
-                  {e.test_id}：{e.status}
+                  {statusLabel[e.status] || e.status}
                 </p>
               ))}
               <Link
@@ -171,8 +183,8 @@ export default function SubmissionResult({
         <Link className="text-link" to="/path">
           查看更新后的路径
         </Link>
-        <Link className="text-link" to={`/chat?problem=${s.problem_id}`}>
-          获取分级提示
+        <Link className="text-link" to="/chat">
+          问 AI 学伴
         </Link>
       </div>
       {currentMaterials?.error && <ErrorBox error={currentMaterials.error} />}

@@ -48,7 +48,7 @@ it("labels test mocks and keeps hidden test data outside the UI", () => {
       <SubmissionResult submission={data} />
     </MemoryRouter>,
   );
-  expect(screen.getByText(/自动化测试模拟适配器/)).toBeInTheDocument();
+  expect(screen.getByText(/练习模式（本次未真实运行）/)).toBeInTheDocument();
   expect(screen.getByText("样例 1")).toBeInTheDocument();
   expect(screen.queryByText("样例 2")).not.toBeInTheDocument();
   expect(screen.queryByText("SECRET")).not.toBeInTheDocument();

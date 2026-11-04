@@ -23,8 +23,15 @@ from .materials import course_ids
 from . import course_scope
 
 
-def states(db, user_id):
-    visible = course_scope.knowledge_ids(db, db.get(User, user_id))
+def states(db, user_id, *, learning_scope: bool = False):
+    """学生自己的学习视图用 learning_scope=True（只看已发布课程）；
+    教师查看学生证据时保持完整口径，避免把真实提交显示成未观测。"""
+    user = db.get(User, user_id)
+    visible = (
+        course_scope.learning_knowledge_ids(db, user)
+        if learning_scope
+        else course_scope.knowledge_ids(db, user)
+    )
     existing = {s.knowledge_id: s for s in db.scalars(select(KnowledgeState).where(KnowledgeState.user_id == user_id))}
     policy = get_settings().path_policy
     read = set(
@@ -91,6 +98,19 @@ def apply_evidence(db, s: Submission, tags: list[str]):
     return True
 
 
+def _course_anchor_goals(db, user, visible, limit=4):
+    """没有显式目标时，从学生第一门已发布课程的开头取知识点作为起点。"""
+    for course_id in course_scope.published_course_ids(db, user):
+        ordered = [
+            kid
+            for kid in course_scope.ordered_knowledge_ids(db, course_id)
+            if kid in visible
+        ]
+        if ordered:
+            return ordered[:limit]
+    return []
+
+
 def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, replace_ai=False):
     implicit_goals = goals is None
     latest = db.scalar(
@@ -120,14 +140,17 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
                     goals.append(d["knowledge_id"])
     max_load = max_load if max_load is not None else latest.max_load if latest else 6
     user = db.get(User, user_id)
-    visible = course_scope.knowledge_ids(db, user)
+    visible = course_scope.learning_knowledge_ids(db, user)
     if implicit_goals and any(g not in visible for g in goals):
-        if latest:
-            # Publishing a smaller curriculum must not rewrite the learner's
-            # historical goals or roll back an otherwise valid Judge0 result.
-            return latest
+        # 课程范围变化（例如从遗留演示课切换到已发布课程）时，规则路径要跟着重建；
+        # 先保留仍可见的目标，没有可见目标就从课程开头开始。
         goals = [g for g in goals if g in visible]
         if not goals:
+            goals = _course_anchor_goals(db, user, visible)
+        if not goals:
+            if latest:
+                # 当前范围没有任何可执行课程内容时不改写学生已有计划。
+                return latest
             assessed = db.scalar(select(Submission).where(Submission.user_id == user_id)
                                  .order_by(Submission.created_at.desc()).limit(1))
             goals = sorted(set(knowledge_ids(db, "problem", assessed.problem_id)) & visible) if assessed else []
@@ -135,8 +158,12 @@ def generate_path(db, user_id, goals=None, max_load=None, *, trigger=None, repla
     learner_states = states(db, user_id)
     mastery = {s["knowledge_id"]: s["mastery"] for s in learner_states}
     observations = {s["knowledge_id"]: s["observations"] for s in learner_states}
+    # 只保留当前学习口径内的先修边：课程范围切换到已发布课程后，
+    # 指向遗留目录节点的边不应再进入规划器。
     prerequisites = [
-        (e.source, e.target) for e in course_scope.prerequisites(db, user)
+        (e.source, e.target)
+        for e in course_scope.prerequisites(db, user)
+        if e.source in visible and e.target in visible
     ]
     completed_items = list(
         db.scalars(

@@ -6,6 +6,7 @@ import { api, post } from "../api";
 import { Badge, Empty, ErrorBox, Loading, PageTitle, Panel } from "../components";
 import type { Knowledge, LearningPath } from "../types";
 import CourseSources from "../CourseSources";
+import { knowledgeSubtitle, knowledgeTitle } from "../knowledgeDisplay";
 
 // 学习计划页只回答一个问题：接下来做什么。
 // 目标选择、负荷调节、AI 路线预览等高级选项已移除；路径由系统依据真实评测证据自动生成。
@@ -13,6 +14,7 @@ export default function Path() {
   const { hash } = useLocation();
   const client = useQueryClient();
   const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [chapters, setChapters] = useState<Map<string, string>>(new Map());
   const knowledge = useQuery({
     queryKey: ["knowledge"],
     queryFn: () => api<Knowledge[]>("/knowledge"),
@@ -23,7 +25,10 @@ export default function Path() {
     refetchOnMount: "always",
   });
   useEffect(() => {
-    if (knowledge.data) setNames(new Map(knowledge.data.map((n) => [n.id, n.name])));
+    if (knowledge.data) {
+      setNames(new Map(knowledge.data.map((n) => [n.id, n.name])));
+      setChapters(new Map(knowledge.data.map((n) => [n.id, n.chapter])));
+    }
   }, [knowledge.data]);
   useEffect(() => {
     if (!hash || !path.data?.items.length) return;
@@ -106,7 +111,17 @@ export default function Path() {
                       }[item.task_type]}
                     </Badge>
                   </header>
-                  <h2>{item.title}</h2>
+                  <h2>
+                    {item.task_type === "knowledge"
+                      ? knowledgeTitle(item.title, chapters.get(item.target_id))
+                      : item.title}
+                  </h2>
+                  {item.task_type === "knowledge" &&
+                    knowledgeSubtitle(item.title, chapters.get(item.target_id)) && (
+                      <p className="fine">
+                        {knowledgeSubtitle(item.title, chapters.get(item.target_id))}
+                      </p>
+                    )}
                   <p>{item.reason}</p>
                   {blocked ? (
                     <p className="notice">

@@ -9,7 +9,7 @@ const ChartCanvas = lazy(() => import("./ChartCanvas"));
 export function Loading() {
   return (
     <div className="empty" role="status">
-      <LoaderCircle className="spin" /> 正在加载学习数据…
+      <LoaderCircle className="spin" /> 正在加载…
     </div>
   );
 }

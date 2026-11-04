@@ -150,7 +150,7 @@ export default function LegacyKnowledgeGraph() {
   return (
     <>
       <PageTitle
-        eyebrow="CONNECT THE CONCEPTS"
+        eyebrow="知识图谱"
         title="知识复习（旧版）"
         description="保留已有知识复习工具；正式课程结构请打开课程知识地图。"
         action={<Link className="secondary" to="/graph">课程知识地图 →</Link>}
