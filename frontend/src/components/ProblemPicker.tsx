@@ -79,8 +79,9 @@ export default function ProblemPicker({
   onCourseChange,
 }: ProblemPickerProps) {
   const actor = useQueryClient().getQueryData<{id: string}>(["me"])?.id ?? "anonymous";
+  // 默认直接选中有权限的第一门课程，学生不再先看到“请先选择课程”的空态。
   const [courseId, setCourseId] = useState(
-    initialCourseId || (courses.length === 1 ? courses[0].id : ""),
+    initialCourseId || courses[0]?.id || "",
   );
   const [q, setQ] = useState("");
   const keyword = useDebouncedValue(q, 300);
@@ -95,7 +96,7 @@ export default function ProblemPicker({
   const courseReady = !requireCourse || !!courseId;
 
   useEffect(() => {
-    if (!courseId && courses.length === 1) setCourseId(courses[0].id);
+    if (!courseId && courses.length) setCourseId(courses[0].id);
   }, [courseId, courses]);
 
   const outlineQuery = useQuery({

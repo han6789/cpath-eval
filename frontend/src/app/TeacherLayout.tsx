@@ -4,7 +4,6 @@ import {
   ChartNoAxesCombined,
   Code2,
   GraduationCap,
-  Layers,
   LayoutDashboard,
   MessagesSquare,
   Network,
@@ -18,7 +17,7 @@ const links = [
   ["courses", "我的课程", GraduationCap],
   ["materials", "教学资料", BookOpen],
   ["curriculum", "AI课程规划", MessagesSquare],
-  ["graph", "知识图谱", Network],
+  ["graph", "知识地图", Network],
   ["problems", "题目管理", Code2],
   ["overview", "班级学情", ChartNoAxesCombined],
 ] as const;
@@ -45,21 +44,6 @@ export default function TeacherLayout(props: LayoutProps) {
               {label}
             </NavLink>
           ))}
-          <details className="nav-extras">
-            <summary>其他教学工具</summary>
-            <NavLink to={teacherHref("projects", scope)}>
-              <Layers size={18} />
-              实践项目管理
-            </NavLink>
-            <NavLink to={teacherHref("reviews", scope)}>
-              <GraduationCap size={18} />
-              项目审核
-            </NavLink>
-            <NavLink to={teacherHref("legacy-graph", scope)}>
-              <Network size={18} />
-              旧知识库维护
-            </NavLink>
-          </details>
         </>
       )}
     />

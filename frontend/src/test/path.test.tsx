@@ -70,13 +70,15 @@ describe("persisted learning path", () => {
     expect(screen.getByText(diagnostic.reason)).toBeInTheDocument();
   });
 
-  it("restores saved goals and load from the effective backend version", async () => {
+  it("shows the current plan without exposing goal and load controls", async () => {
     mount();
     await screen.findByText("基础诊断题");
-    await waitFor(() =>
-      expect(screen.getByLabelText("学习目标")).toHaveValue(["b"]),
-    );
-    expect(screen.getByLabelText("认知负荷上限")).toHaveValue("3");
+    expect(
+      screen.getByRole("button", { name: "重新安排" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("学习目标")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("认知负荷上限")).not.toBeInTheDocument();
+    expect(screen.getByText(/1 项任务/)).toBeInTheDocument();
   });
 
   it("remount fetches the new effective version and replaces old tasks", async () => {
@@ -101,9 +103,6 @@ describe("persisted learning path", () => {
     mount();
     expect(await screen.findByText("数组专项练习")).toBeInTheDocument();
     expect(screen.queryByText("基础诊断题")).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByLabelText("认知负荷上限")).toHaveValue("5"),
-    );
     expect(screen.getByRole("link", { name: "开始任务" })).toHaveAttribute(
       "href",
       "/practice/problem-002",
@@ -148,7 +147,7 @@ describe("persisted learning path", () => {
     expect(document.querySelector('a[href^="/practice/"]')).toBeNull();
   });
 
-  it("submits the saved constraints and shows the returned path", async () => {
+  it("replans with the current goals and shows the returned path", async () => {
     vi.mocked(post).mockImplementation(
       async () =>
         ({
@@ -159,16 +158,9 @@ describe("persisted learning path", () => {
     );
     mount();
     await screen.findByText("基础诊断题");
-    await waitFor(() =>
-      expect(screen.getByLabelText("认知负荷上限")).toHaveValue("3"),
-    );
-    await userEvent.click(screen.getByText("高级选项：不用模型时的规则规划"));
-    await userEvent.click(screen.getByRole("button", { name: "重新规划路径" }));
+    await userEvent.click(screen.getByRole("button", { name: "重新安排" }));
     expect(await screen.findByText("更新后的诊断题")).toBeInTheDocument();
-    expect(post).toHaveBeenCalledWith("/learning/path", {
-      goals: ["b"],
-      max_load: 3,
-    });
+    expect(post).toHaveBeenCalledWith("/learning/path", {});
   });
 });
 

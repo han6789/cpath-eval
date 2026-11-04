@@ -152,9 +152,6 @@ it("previews a validated edit and applies only on a deliberate click", async () 
     },
   });
   const view = mount();
-  fireEvent.change(screen.getByLabelText("OJ 学伴提示层级"), {
-    target: { value: "3" },
-  });
   await userEvent.click(screen.getByRole("button", { name: "检查当前代码" }));
   expect(await screen.findByLabelText("修改差异")).toHaveTextContent(
     "PROPOSED_CODE",

@@ -107,16 +107,16 @@ it("starts at the first unfinished reading task and uses its real course source"
   ];
   mount();
   expect(
-    await screen.findByRole("heading", { name: "接下来了解：认识变量" }),
+    await screen.findByRole("heading", { name: "认识变量" }),
   ).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "阅读课程片段" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "去阅读" })).toHaveAttribute(
     "href",
     "/path#item-item-variables",
   );
   expect(
     screen.getByRole("progressbar", { name: "当前学习路径完成进度" }),
   ).toHaveAttribute("aria-valuenow", "1");
-  expect(screen.getByText("路径中的练习")).toBeInTheDocument();
+  expect(screen.getByText("最近提交")).toBeInTheDocument();
 });
 
 it("shows a verified resource gap instead of sending the learner to a problem", async () => {
@@ -143,16 +143,14 @@ it("shows a verified resource gap instead of sending the learner to a problem", 
   };
   mount();
   expect(
-    await screen.findByRole("heading", { name: "课程资源待补充：认识变量" }),
+    await screen.findByRole("heading", { name: "缺少配套内容：认识变量" }),
   ).toBeInTheDocument();
-  expect(screen.getByText(/缺少变量诊断题。/)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "查看资源缺口" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "查看说明" })).toHaveAttribute(
     "href",
     "/path#item-item-variables",
   );
-  expect(screen.getByText("当前路径暂无可直接开始的练习")).toBeInTheDocument();
   expect(
-    screen.queryByRole("link", { name: "开始这道练习" }),
+    screen.queryByRole("link", { name: "去做题" }),
   ).not.toBeInTheDocument();
 });
 
@@ -168,17 +166,14 @@ it("explains an unmet prerequisite and opens its details", async () => {
   ];
   mount();
   expect(
-    await screen.findByRole("heading", { name: "先完成必要准备：变量练习" }),
+    await screen.findByRole("heading", { name: "先补基础：变量练习" }),
   ).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "查看先修要求" })).toHaveAttribute(
     "href",
     "/path#item-item-exercise-1",
   );
   expect(
-    screen.getByText("先修条件尚未满足 · 查看具体要求"),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("link", { name: "开始这道练习" }),
+    screen.queryByRole("link", { name: "去做题" }),
   ).not.toBeInTheDocument();
 });
 
@@ -195,7 +190,7 @@ it("identifies a withdrawn resource without calling it a prerequisite gap", asyn
   mount();
   expect(
     await screen.findByRole("heading", {
-      name: "课程资源暂不可用：变量练习",
+      name: "暂时打不开：变量练习",
     }),
   ).toBeInTheDocument();
   expect(
@@ -206,10 +201,7 @@ it("identifies a withdrawn resource without calling it a prerequisite gap", asyn
     "/path#item-item-exercise-1",
   );
   expect(
-    screen.getByText("课程资源暂不可用 · 查看路径详情"),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByText("先修条件尚未满足 · 查看具体要求"),
+    screen.queryByText("查看先修要求"),
   ).not.toBeInTheDocument();
 });
 
@@ -217,9 +209,9 @@ it("invites the learner to establish a path when none exists", async () => {
   currentPath = null;
   mount();
   expect(
-    await screen.findByRole("heading", { name: "先确定一个学习目标" }),
+    await screen.findByRole("heading", { name: "先完成一次练习，系统会安排下一步" }),
   ).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "建立学习路径" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "去安排" })).toHaveAttribute(
     "href",
     "/path",
   );
@@ -231,8 +223,5 @@ it("recognizes a completed path without suggesting nonexistent blockers", async 
   expect(
     await screen.findByRole("heading", { name: "这一轮任务已完成", level: 2 }),
   ).toBeInTheDocument();
-  expect(screen.getByText("当前路径任务已完成")).toBeInTheDocument();
-  expect(
-    screen.getByText("调整目标并规划下一阶段的学习任务。"),
-  ).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "查看计划" })).toBeInTheDocument();
 });

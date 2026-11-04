@@ -119,9 +119,7 @@ export default function MaterialsWorkspace({
       <div className="material-workflow" aria-label="知识构建步骤">
         {[
           ["library", "1", "整理教学资料"],
-          ["fullbook", "2", "全文分析与知识审核"],
-          ["extract", "补充", "局部原文抽取"],
-          ["review", "历史", "审核知识候选"],
+          ["fullbook", "2", "分析与知识审核"],
         ].map(([id, number, label]) => (
           <Link
             key={id}
@@ -136,14 +134,23 @@ export default function MaterialsWorkspace({
             {label}
           </Link>
         ))}
-        <Link to={teacherHref("graph", { courseId: course, editionId })}>
-          <span>3</span>查看已发布图谱
-        </Link>
         <Link to={teacherHref("curriculum", { courseId: course, editionId })}>
-          <span>4</span>继续课程编排
+          <span>3</span>编排课程并发布
         </Link>
       </div>
-      <div className="studio-material-note"><Sparkles size={19} /><h3>AI 提议，你来决定</h3><p>Embedding 用于语义检索。知识与关系先成为候选，经教师审核后才能发布。</p></div>
+      <p className="studio-overline" style={{ marginTop: 18 }}>其他</p>
+      <div className="material-workflow" aria-label="其他工具">
+        <Link to={teacherHref("graph", { courseId: course, editionId })}>
+          <span>·</span>查看知识地图
+        </Link>
+        <Link to={materialHref(course, editionId, "extract")}>
+          <span>·</span>局部原文抽取
+        </Link>
+        <Link to={materialHref(course, editionId, "review")}>
+          <span>·</span>候选审核记录
+        </Link>
+      </div>
+      <div className="studio-material-note"><Sparkles size={19} /><h3>AI 提议，你来决定</h3><p>知识与关系先成为候选，经教师审核后才能进入课程。</p></div>
       </aside><div className="studio-material-content">
       <div className="material-workspace-toolbar">
         <div className="tabs">
@@ -152,12 +159,6 @@ export default function MaterialsWorkspace({
             to={materialHref(course, editionId)}
           >
             教学资料
-          </Link>
-          <Link
-            className={panel === "retrieval" ? "active" : ""}
-            to={materialHref(course, editionId, "retrieval")}
-          >
-            检索预览
           </Link>
         </div>
         {panel === "library" ? (

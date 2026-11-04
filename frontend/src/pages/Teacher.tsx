@@ -92,6 +92,30 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const planningBodyId = params.get("body_plan");
   useEffect(() => { if (planningBodyId) setPlanning("body"); else if (planningAnalysisId || planningProposalId) setPlanning("extract"); }, [planningAnalysisId, planningProposalId, planningBodyId]);
   const planningCourses = useQuery({ queryKey: ["planning-course-selector"], enabled: tab === "curriculum", queryFn: () => api<{ id: string; title: string }[]>("/teacher/curriculum/courses") });
+  // 直接进入“AI课程规划”时：自动选中有权限的第一门课程，并打开当前发布版，
+  // 教师不再先面对“请选择课程 / 请选择版本”两个空态。
+  useEffect(() => {
+    if (tab !== "curriculum" || course || !planningCourses.data?.length) return;
+    setCourse(planningCourses.data[0].id);
+  }, [tab, course, planningCourses.data]);
+  const curriculumEditions = useQuery({
+    queryKey: ["curriculum-editions", course],
+    enabled: tab === "curriculum" && !!course && !editionId,
+    retry: false,
+    queryFn: () =>
+      api<{ id: string; number: number; status: string }[]>(
+        `/teacher/courses/${encodeURIComponent(course)}/editions`,
+      ),
+  });
+  useEffect(() => {
+    if (tab !== "curriculum" || !course || editionId || !curriculumEditions.data?.length) return;
+    const pick =
+      curriculumEditions.data.find((e) => e.status === "published") ||
+      curriculumEditions.data[0];
+    navigate(teacherHref("curriculum", { courseId: course, editionId: pick.id }), {
+      replace: true,
+    });
+  }, [tab, course, editionId, curriculumEditions.data]);
   const overview = useQuery({
     queryKey: ["teacher-overview", courseFilter, studentFilter],
     queryFn: () => {
@@ -210,7 +234,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
     <>
       {!(tab === "curriculum" && planning === "edit") && <PageTitle
         eyebrow="教学管理"
-        title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: "AI 课程规划与发布", graph: "课程知识图谱", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
+        title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: "AI 课程规划与发布", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
         description={tab === "home" ? "课程建设、AI 辅助教学与真实学习反馈，都从这里开始。" : tab === "courses" ? "管理课程与学生，继续备课或发布新的教学内容。" : tab === "overview" ? "按课程和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : "从真实资料到课程发布，按步骤完成教学准备。"}
         action={
           tab === "overview" ?
@@ -230,7 +254,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
         {[
           ["materials", "1 · 课程资料"],
           ["curriculum", "2 · AI 课程规划与发布"],
-          ["graph", "3 · 课程知识图谱"],
+          ["graph", "3 · 课程知识地图"],
           ["problems", "4 · 题目管理"],
           ["overview", "5 · 学习反馈"],
         ].map(([id, label]) => (
@@ -396,7 +420,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                         <div><span>编程提交</span><strong>{detail.data?.programming.submission_count ?? 0}</strong><small>{detail.data?.programming.pass_rate == null ? "暂无通过率" : `通过率 ${Math.round(detail.data.programming.pass_rate * 100)}%`}</small></div>
                         <div><span>阅读记录</span><strong>{detail.data?.progress?.courses.reduce((sum, item) => sum + item.read_sections, 0) ?? 0}</strong><small>已记录小节</small></div>
                       </div>
-                      {courseFilter && <div className="analytics-detail-links"><Link className="secondary" to={teacherHref("problems", { courseId: courseFilter })}>查看本课题目</Link><Link className="secondary" to={teacherHref("graph", { courseId: courseFilter })}>查看本课知识图谱</Link><span className="fine">详情数据来自当前课程筛选范围内的真实作答、Judge0 提交与阅读记录。</span></div>}
+                      {courseFilter && <div className="analytics-detail-links"><Link className="secondary" to={teacherHref("problems", { courseId: courseFilter })}>查看本课题目</Link><Link className="secondary" to={teacherHref("graph", { courseId: courseFilter })}>查看本课知识地图</Link><span className="fine">详情数据来自当前课程筛选范围内的真实作答、Judge0 提交与阅读记录。</span></div>}
                       <div className="table-scroll analytics-records"><table><thead><tr><th>时间</th><th>类型</th><th>题目</th><th>结果</th><th>评测</th></tr></thead><tbody>
                         {(detail.data?.objective_attempts || []).slice(0, 12).map((item) => <tr key={`objective-${item.id}`}><td>{new Date(item.created_at).toLocaleString()}</td><td><Badge>客观题</Badge></td><td>{item.title}</td><td>{item.correct ? <Badge tone="mint">正确 · {item.score}/{item.points}</Badge> : <Badge tone="orange">错误 · {item.score}/{item.points}</Badge>}</td><td>{item.knowledge_points?.map((point) => point.name).join("、") || "—"}</td></tr>)}
                         {(detail.data?.submissions || []).slice(0, 12).map((item) => <tr key={`submission-${item.id}`}><td>{new Date(item.created_at).toLocaleString()}</td><td><Badge tone="mint"><Code2 size={12} />编程题</Badge></td><td>{item.problem_title}</td><td>{item.status} · {item.score == null ? "—" : `${item.score}分`}</td><td>{item.judge_mode === "judge0" ? <span className="record-mode"><CheckCircle2 size={13} /> Judge0 · {item.test_results.filter((test) => test.passed).length}/{item.test_results.length || 0}</span> : item.judge_mode}</td></tr>)}
@@ -423,9 +447,9 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       )}
       {planningStarted && <div className="authoring-route" hidden={tab !== "curriculum"}>
           <div className="tabs page-tabs">
-            <button className={planning === "extract" ? "active" : ""} onClick={() => setPlanning("extract")}>AI 自动课程规划</button>
-            <button className={planning === "body" ? "active" : ""} onClick={() => setPlanning("body")}>批量教学正文</button>
-            <button className={planning === "edit" ? "active" : ""} onClick={() => setPlanning("edit")}>课程编排 · 小节内容 · 审核发布</button>
+            <button className={planning === "edit" ? "active" : ""} onClick={() => setPlanning("edit")}>课程内容与发布</button>
+            <button className={planning === "extract" ? "active" : ""} onClick={() => setPlanning("extract")}>AI 自动规划</button>
+            <button className={planning === "body" ? "active" : ""} onClick={() => setPlanning("body")}>批量生成正文</button>
           </div>
           {planning === "body" && <div><Panel title="正文课程"><label>所属课程<select aria-label="正文所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label></Panel>{course && <BatchLessonWorkspace key={course} course={course} onImported={(editionId) => {
             const next = new URLSearchParams(params);
@@ -447,11 +471,6 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
             <CurriculumManager studio onPositionChange={(editor, section) => { const next = new URLSearchParams(params); next.set("editor", editor); if (section) next.set("section", section); else next.delete("section"); navigate(teacherHref("curriculum", { courseId: course, editionId }, next)); }} initialEditionId={editionId} initialCourseId={course} initialWorkspace={params.get("editor") || undefined} initialSectionId={params.get("section") || undefined} onScopeChange={(value, id) => navigate(teacherHref("curriculum", { courseId: value, editionId: id }, new URLSearchParams(params)), { replace: true })} />
           </div>
       </div>}
-      <details className="workspace-extras"><summary>其他教学工具</summary><div className="tags">
-        <button className="secondary" onClick={() => setTab("projects")}>实践项目管理</button>
-        <button className="secondary" onClick={() => setTab("reviews")}>项目审核</button>
-        <button className="secondary" onClick={() => setTab("legacy-graph")}>旧知识库维护</button>
-      </div></details>
     </>
   );
 }

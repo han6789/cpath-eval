@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -136,3 +136,11 @@ def publish(id: str, payload: Transition, user: User = Depends(teacher), db: Ses
 @router.get("/courses/{course_id}/structure")
 def structure(course_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return ok(curriculum.student_structure(db, user, course_id))
+
+
+@router.get("/courses/{course_id}/knowledge-map")
+def knowledge_map(course_id: str, expected_edition_id: str | None = Query(default=None, min_length=1, max_length=80),
+                  user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.services.course_knowledge_map import read_map
+
+    return ok(read_map(db, user, course_id, expected_edition_id))

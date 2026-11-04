@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ArrowRight } from "lucide-react";
 import { api } from "../../api";
 import { getLearningSummary } from "../../studentLearning";
@@ -27,10 +28,30 @@ export function LearningCourseCard({ course }: { course: CourseSummary }) {
 export default function LearningCourses({ compact = false }: { compact?: boolean }) {
   const me = useQueryClient().getQueryData<User>(["me"]);
   const courses = useQuery({ queryKey: ["student-courses", me?.id], queryFn: () => api<CourseSummary[]>("/courses") });
+  // 有正式正文的课程排在前面；只有演示目录、还没有正文的课程放后面，避免学生第一眼点进死路。
+  const structures = useQueries({
+    queries: (courses.data ?? []).map((course) => ({
+      queryKey: ["course-structure", course.id],
+      queryFn: () => api<{ status: string }>(`/courses/${course.id}/structure`),
+      staleTime: 60000,
+      retry: false,
+    })),
+  });
+  const published = useMemo(() => {
+    const list = courses.data ?? [];
+    return list
+      .map((course, index) => ({ course, index }))
+      .sort(
+        (a, b) =>
+          (structures[a.index]?.data?.status === "published" ? 0 : 1) -
+          (structures[b.index]?.data?.status === "published" ? 0 : 1),
+      )
+      .map((item) => item.course);
+  }, [courses.data, structures.map((item) => item.data?.status).join("|")]);
   return <section className="my-learning-courses">
     {compact && <div className="workspace-heading"><h2>我的课程</h2><Link className="text-link" to="/courses">全部课程 →</Link></div>}
     {courses.isLoading ? <Loading /> : courses.error ? <ErrorBox error={courses.error} /> : !courses.data?.length ?
       <Empty>暂无可访问的课程。请联系教师完成选课或等待课程发布。</Empty> :
-      <div className="learning-course-list">{(compact ? courses.data.slice(0, 2) : courses.data).map(c => <LearningCourseCard key={c.id} course={c} />)}</div>}
+      <div className="learning-course-list">{(compact ? published.slice(0, 2) : published).map(c => <LearningCourseCard key={c.id} course={c} />)}</div>}
   </section>;
 }

@@ -42,9 +42,7 @@ function mount() {
   );
 }
 
-it("sends the current student's latest draft and freshly read effective path version", async () => {
-  sessionStorage.setItem("draft-student-p", "current draft");
-  sessionStorage.setItem("draft-other-p", "OTHER-PRIVATE-CODE");
+it("sends a free-form question with the freshly read effective path version", async () => {
   vi.mocked(api).mockImplementation(async (url) => {
     if (url === "/problems") return [{ id: "p", title: "测试题" }] as never;
     if (url === "/learning/path") return { id: "fresh-path" } as never;
@@ -63,17 +61,14 @@ it("sends the current student's latest draft and freshly read effective path ver
   mount();
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("发送给学伴的消息"), "如何检查？");
-  // The draft can change after the page mounts; read it at send time.
-  sessionStorage.setItem("draft-student-p", "updated draft");
   await user.click(screen.getByRole("button", { name: "发送" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith("/chat", {
       context_version: "tutor-context.v1",
       session_id: null,
-      problem_id: "p",
+      problem_id: null,
       message: "如何检查？",
-      hint_level: 1,
-      current_code: "updated draft",
+      hint_level: 3,
       expected_path_id: "fresh-path",
     }),
   );

@@ -10,7 +10,6 @@ import TutorReplyView from "../components/tutor/TutorReplyView";
 import TutorErrorNotice from "../components/tutor/TutorErrorNotice";
 import { mapSendError } from "../components/tutor/displayModel";
 import {
-  HINT_LEVELS,
   buildTutorRequest,
   sendTutorMessage,
 } from "../tutor";
@@ -333,7 +332,7 @@ export default function WorkbenchTutor({
                   disabled={!o.ready || transfer.isPending || send.isPending}
                   onClick={() => transfer.mutate(o.problem_id)}
                 >
-                  独立迁移检查：{o.title}
+                  换一道题检验自己：{o.title}
                 </button>
                 {!o.ready && <p className="fine">{o.message}</p>}
               </div>
@@ -572,20 +571,6 @@ export default function WorkbenchTutor({
           onChange={(e) => setMessage(e.target.value)}
         />
         <div className="tutor-compose-row">
-          <label className="tutor-level">
-            提示层级
-            <select
-              aria-label="OJ 学伴提示层级"
-              value={level}
-              onChange={(e) => setLevel(Number(e.target.value))}
-            >
-              {HINT_LEVELS.map((h) => (
-                <option key={h.value} value={h.value}>
-                  {h.label}
-                </option>
-              ))}
-            </select>
-          </label>
           <button
             className="primary tutor-send"
             disabled={!message.trim() || send.isPending}

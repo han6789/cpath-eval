@@ -143,7 +143,7 @@ it("shows persisted course citations inside the existing tutor history", async (
   });
   mount(<Chat />);
   await userEvent.click(
-    await screen.findByRole("button", { name: /整数输入练习/ }),
+    await screen.findByRole("button", { name: /自由问答/ }),
   );
   expect(await screen.findByText("参考了 1 处教材依据")).toBeInTheDocument();
   expect(screen.getByText(/输入输出讲义.txt · 第 1–3 行/)).toBeInTheDocument();

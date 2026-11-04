@@ -10,6 +10,7 @@ import AnswerText from "../components/AnswerText";
 
 vi.mock("../api", () => ({ api: vi.fn(), statusLabel: {} }));
 vi.mock("cytoscape", () => ({ default: () => ({ on: vi.fn(), resize: vi.fn(), fit: vi.fn(), destroy: vi.fn() }) }));
+vi.mock("../features/knowledge-map/MapCanvas", () => ({ default: () => <div>test_mock地图画布</div> }));
 const source = { kind: "document", reference_id: "real-doc", revision: "doc-hash", locator: "段落 8", quote: "循环前先检查条件。" };
 const structure = { status: "published", number: 5, nodes: [
   { id: "condition", kind: "KnowledgePoint", name: "循环条件", source },
@@ -21,16 +22,20 @@ function mount(element: React.ReactNode) {
 }
 beforeEach(() => { vi.mocked(api).mockReset(); });
 
-it("test_mock: graph reads the selected published course and exposes actual relationship provenance", async () => {
+it("test_mock: map reads the selected published course and exposes its real node provenance", async () => {
   vi.mocked(api).mockImplementation(async path => {
     if (path === "/teacher/curriculum/courses") return [{ id: "c", title: "循环结构" }] as never;
-    if (path === "/courses/c/structure") return structure as never;
+    if (path.startsWith("/courses/c/knowledge-map")) return { ...structure, course_id: "c", title: "循环结构", edition_id: "e5", counts: { chapters: 1, sections: 1, knowledge_points: 2 }, edges: [], nodes: [
+      { id: "c", kind: "Course", name: "循环结构", parent_id: null, position: 0, chapter_id: null, section_ids: [] },
+      { id: "chapter", kind: "Chapter", name: "循环章节", parent_id: "c", position: 0, chapter_id: "chapter", section_ids: [] },
+      { id: "section", kind: "Section", name: "循环小节", parent_id: "chapter", position: 0, chapter_id: "chapter", section_ids: ["section"] },
+      ...structure.nodes.map(n => ({ ...n, parent_id: "section", chapter_id: "chapter", section_ids: ["section"], position: 0 })),
+    ] } as never;
     throw new Error("Unexpected " + path);
   });
   mount(<CourseKnowledgeGraph />);
-  expect(await screen.findByText("发布版 5")).toBeInTheDocument();
-  await userEvent.click(screen.getByText(/循环条件 → while 循环/));
-  expect(screen.getByText("必须先理解循环条件")).toBeVisible();
+  await userEvent.type(await screen.findByLabelText("搜索课程知识点"), "while");
+  await userEvent.click(screen.getByRole("button", { name: /while 循环.*循环章节/ }));
   expect(screen.getByText("段落 8")).toBeVisible();
   expect(screen.getByText("循环前先检查条件。")).toBeVisible();
   expect(vi.mocked(api).mock.calls.some(([p]) => p === "/graph")).toBe(false);
@@ -41,12 +46,11 @@ it("test_mock: an empty report offers learning actions without fabricated scores
     { knowledge_id: "while", name: "while", chapter: "循环", observations: 0, mastery: 0.5 },
   ] } as never);
   mount(<Report />);
-  expect(await screen.findByText("从第一次真实练习开始")).toBeVisible();
-  expect(screen.getByRole("link", { name: "进入课程学习" })).toHaveAttribute("href", "/courses");
+  expect(await screen.findByText("从第一次练习开始")).toBeVisible();
+  expect(screen.getByRole("link", { name: "进入课程" })).toHaveAttribute("href", "/courses");
   expect(screen.queryByText("50%")).not.toBeInTheDocument();
   expect(screen.queryByText("客观评分趋势")).not.toBeInTheDocument();
-  await userEvent.click(screen.getByLabelText("只看有提交证据的知识点"));
-  expect(screen.getByText("未观测")).toBeInTheDocument();
+  expect(screen.getByText("未开始")).toBeInTheDocument();
 });
 
 it("test_mock: report keeps objective attempts separate from mastery evidence", async () => {
@@ -59,9 +63,9 @@ it("test_mock: report keeps objective attempts separate from mastery evidence", 
     objective_attempts: [{ id: "attempt-1", question_id: "q-1", kind: "single_choice", title: "变量判断", score: 50, points: 100, correct: false, created_at: "2026-11-01T00:00:00Z", knowledge_points: [{ id: "k-1", name: "变量" }] }],
   } as never);
   mount(<Report />);
-  expect(await screen.findByText("客观题学习记录")).toBeVisible();
+  expect(await screen.findByText("客观题记录")).toBeVisible();
   expect(screen.getByText("50%")).toBeInTheDocument();
-  expect(screen.getByText(/不计入编程掌握度/)).toBeInTheDocument();
+  expect(screen.getByText(/不影响编程练习的掌握度/)).toBeInTheDocument();
   expect(screen.getByText("变量判断")).toBeInTheDocument();
 });
 

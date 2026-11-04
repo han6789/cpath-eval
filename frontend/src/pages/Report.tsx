@@ -3,16 +3,9 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
 import { api, statusLabel } from "../api";
-import {
-  Badge,
-  Chart,
-  Empty,
-  ErrorBox,
-  Loading,
-  PageTitle,
-  Panel,
-} from "../components";
+import { Badge, Chart, Empty, ErrorBox, Loading, PageTitle, Panel } from "../components";
 import type { State } from "../types";
+
 type ReportData = {
   states: State[];
   trend: {
@@ -29,7 +22,6 @@ type ReportData = {
     correct_count: number;
     accuracy: number | null;
     average_score: number | null;
-    by_type: Record<string, { attempt_count: number; correct_count: number; accuracy: number | null; average_score: number | null }>;
   };
   objective_attempts?: {
     id: string;
@@ -43,37 +35,26 @@ type ReportData = {
     knowledge_points: { id: string; name: string }[];
   }[];
 };
+
+// 掌握度只给学生三档结论，不展示后验分布和统计区间。
+function level(state: State) {
+  if (!state.observations) return { label: "未开始", tone: "neutral" };
+  return state.mastery >= 0.6
+    ? { label: "已掌握", tone: "mint" }
+    : { label: "需巩固", tone: "amber" };
+}
+
 export default function Report() {
-  const [filter, setFilter] = useState(""),
-    [observedOnly, setObservedOnly] = useState(true),
-    [selected, setSelected] = useState("");
-  const history = useQuery({
-    queryKey: ["knowledge-history", selected],
-    queryFn: () =>
-      api<{
-        name: string;
-        submissions: {
-          id: string;
-          problem_id: string;
-          status: string;
-          score: number | null;
-          created_at: string;
-          mastery_counted: boolean;
-        }[];
-        project_reviews: {
-          id: string;
-          project_id: string;
-          score: number;
-          review: string;
-        }[];
-      }>(`/learning/knowledge/${selected}/history`),
-    enabled: !!selected,
-  });
+  const [filter, setFilter] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const report = useQuery({
     queryKey: ["report"],
     queryFn: () => api<ReportData>("/learning/report"),
   });
-  // 图表 option 按数据记忆化，筛选输入等无关重渲染不会触发图表重绘。
+  const problems = useQuery({
+    queryKey: ["problems"],
+    queryFn: () => api<{ id: string; title: string }[]>("/problems"),
+  });
   const scored = useMemo(
     () => report.data?.trend.filter((t) => t.score !== null) ?? [],
     [report.data],
@@ -84,10 +65,7 @@ export default function Report() {
       color: ["#0f766e"],
       tooltip: { trigger: "axis" },
       grid: { left: 40, right: 20, top: 30, bottom: 40 },
-      xAxis: {
-        type: "category",
-        data: scored.map((s, i) => `第${i + 1}次`),
-      },
+      xAxis: { type: "category", data: scored.map((_, i) => `第${i + 1}次`) },
       yAxis: { type: "value", min: 0, max: 100 },
       series: [
         {
@@ -100,198 +78,158 @@ export default function Report() {
       ],
     };
   }, [scored]);
-  const errorsOption = useMemo<EChartsOption | null>(() => {
-    if (!report.data || !Object.keys(report.data.errors).length) return null;
-    return {
-      color: ["#e9b776", "#8bb9a7"],
-      tooltip: {},
-      xAxis: {
-        type: "category",
-        data: Object.keys(report.data.errors).map((s) =>
-          s === "compile" ? "编译相关" : "边界或逻辑",
-        ),
-      },
-      yAxis: { type: "value", minInterval: 1 },
-      series: [
-        {
-          type: "bar",
-          data: Object.values(report.data.errors),
-          barWidth: 40,
-        },
-      ],
-    };
-  }, [report.data]);
   if (report.isLoading) return <Loading />;
   if (report.error) return <ErrorBox error={report.error} />;
-  const data = report.data!,
-    rows = data.states.filter(
-      (s) =>
-        (!filter || s.name.includes(filter) || s.chapter.includes(filter)) &&
-        (!observedOnly || s.observations > 0),
-    );
+  const data = report.data!;
+  const names = new Map(
+    (Array.isArray(problems.data) ? problems.data : []).map((p) => [p.id, p.title]),
+  );
+  const observed = data.states.filter((s) => s.observations > 0);
+  const visible = showAll || !observed.length ? data.states : observed;
+  const rows = visible
+    .filter((s) => !filter || s.name.includes(filter) || s.chapter.includes(filter))
+    .sort((a, b) => (b.observations > 0 ? 1 : 0) - (a.observations > 0 ? 1 : 0));
   return (
     <>
       <PageTitle
-        eyebrow="EVIDENCE OF YOUR GROWTH"
-        title="学习报告"
-        description="通过提交历史理解进步，区分已经观测的证据和仍然未知的部分。"
+        eyebrow="学习记录"
+        title="我的学习记录"
+        description="提交记录、题目反馈和已掌握的知识点都汇总在这里。"
       />
-      <div className="notice">{data.data_note}</div>
-      {!data.trend.length && <Panel title="从第一次真实练习开始">
-        <p>目前没有正式提交记录。阅读位置会保存在课程中；完成练习并得到有效评测后，这里才会出现分数、趋势与知识证据。</p>
-        <div className="tags"><Link className="primary" to="/courses">进入课程学习</Link><Link className="secondary" to="/practice">选择编程练习</Link></div>
-      </Panel>}
-      {!!data.trend.length && <div className="two-columns">
-        <Panel title="客观评分趋势">
-          {trendOption ? (
-            <Chart option={trendOption} />
-          ) : (
-            <Empty>暂无有效评测分数。服务错误不会计入趋势。</Empty>
-          )}
-        </Panel>
-        <Panel title="常见错误候选">
-          {errorsOption ? (
-            <Chart option={errorsOption} />
-          ) : (
-            <Empty>尚无错误诊断记录。</Empty>
-          )}
-        </Panel>
-      </div>}
-      {data.objective_summary?.attempt_count ? <Panel title="客观题学习记录">
-        <div className="report-objective-summary">
-          <div><span>作答次数</span><strong>{data.objective_summary.attempt_count}</strong></div>
-          <div><span>正确率</span><strong>{data.objective_summary.accuracy == null ? "—" : `${Math.round(data.objective_summary.accuracy * 100)}%`}</strong></div>
-          <div><span>平均得分</span><strong>{data.objective_summary.average_score == null ? "—" : `${Math.round(data.objective_summary.average_score)}分`}</strong></div>
+      <div className="stats-grid">
+        <div className="stat-card">
+          <div><span>已完成练习</span></div>
+          <strong>{data.trend.length}</strong>
+          <small>次正式提交</small>
         </div>
-        <p className="fine">客观题成绩独立记录，不计入编程掌握度或动态学习路径。</p>
-        <div className="table-scroll"><table><thead><tr><th>时间</th><th>题型</th><th>题目</th><th>结果</th><th>关联知识点</th></tr></thead><tbody>
-          {(data.objective_attempts || []).slice().reverse().slice(0, 12).map((attempt) => <tr key={attempt.id}><td>{new Date(attempt.created_at).toLocaleString("zh-CN")}</td><td>{({ single_choice: "单选", multiple_choice: "多选", true_false: "判断", fill_blank: "填空" } as Record<string, string>)[attempt.kind] || attempt.kind}</td><td>{attempt.title}</td><td><Badge tone={attempt.correct ? "mint" : "amber"}>{attempt.correct ? "正确" : "需复习"} · {attempt.score}/{attempt.points}</Badge></td><td>{attempt.knowledge_points.map((point) => point.name).join("、") || "—"}</td></tr>)}
-        </tbody></table></div>
-      </Panel> : null}
-      <Panel title="知识点掌握明细">
-        <div className="filter-bar">
-          <input
-            aria-label="筛选报告知识点"
-            placeholder="搜索知识点或章节…"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={observedOnly}
-              onChange={(e) => setObservedOnly(e.target.checked)}
-            />
-            只看有提交证据的知识点
-          </label>
+        <div className="stat-card">
+          <div><span>全部通过</span></div>
+          <strong>{data.trend.filter((t) => t.status === "accepted").length}</strong>
+          <small>次评测</small>
         </div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>知识点</th>
-                <th>章节</th>
-                <th>掌握度推断</th>
-                <th>近似置信区间</th>
-                <th>观测次数</th>
-                <th>来源</th>
-                <th>历史证据</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!rows.length && <tr><td colSpan={7}>当前筛选下没有学习证据。未观测知识点不会显示为成绩；可取消“只看有提交证据的知识点”查看待学内容。</td></tr>}
-              {rows.map((s) => (
-                <tr key={s.knowledge_id}>
-                  <td>
-                    <Link to={`/graph?center=${s.knowledge_id}`}>{s.name}</Link>
-                  </td>
-                  <td>{s.chapter}</td>
-                  <td>
-                    {s.observations ? (
-                      <Badge tone={s.mastery >= 0.6 ? "mint" : "amber"}>
-                        {Math.round(s.mastery * 100)}%
-                      </Badge>
-                    ) : (
-                      "未观测"
-                    )}
-                  </td>
-                  <td>
-                    {s.observations
-                      ? s.confidence_interval
-                          .map((n) => `${Math.round(n * 100)}%`)
-                          .join(" ~ ")
-                      : "—"}
-                  </td>
-                  <td>{s.observations}</td>
-                  <td>{s.observations ? "提交证据" : "未观测先验"}</td>
-                  <td>
-                    <button
-                      className="text-link"
-                      onClick={() => setSelected(s.knowledge_id)}
-                    >
-                      查看历史
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="stat-card">
+          <div><span>已掌握知识点</span></div>
+          <strong>{observed.filter((s) => s.mastery >= 0.6).length}</strong>
+          <small>有评测证据</small>
         </div>
-        <p className="fine">
-          区间使用 Beta 后验的正态近似，尚未经过教学效度校准，不能作为考试成绩。
-        </p>
-      </Panel>
-      {selected && (
-        <Panel title={`${history.data?.name || selected} · 历史证据`}>
-          {history.isLoading ? (
-            <Loading />
-          ) : history.error ? (
-            <ErrorBox error={history.error} />
-          ) : (
-            <>
-              {history.data?.submissions.length ? (
-                history.data.submissions.map((s) => (
-                  <div className="history-evidence" key={s.id}>
-                    <Link
-                      className="text-link"
-                      to={`/practice/${s.problem_id}?submission=${s.id}`}
-                    >
-                      {new Date(s.created_at).toLocaleString("zh-CN")} ·{" "}
-                      {statusLabel[s.status]} · {s.score ?? "未评分"}
-                    </Link>
-                    <p className="fine">
-                      {s.mastery_counted
-                        ? "本次计入掌握度更新"
-                        : "本次未重复计入掌握度"}
-                    </p>
-                  </div>
-                ))
-              ) : (
-                <Empty>该知识点暂无自动评测记录。</Empty>
-              )}
-              {history.data?.project_reviews.map((w) => (
-                <div className="history-evidence" key={w.id}>
-                  <Link to={`/projects/${w.project_id}`}>
-                    项目审核 {w.score}分
-                  </Link>
-                  <p>{w.review}</p>
-                </div>
-              ))}
-            </>
-          )}
+        <div className="stat-card">
+          <div><span>客观题正确率</span></div>
+          <strong>
+            {data.objective_summary?.accuracy == null
+              ? "—"
+              : `${Math.round(data.objective_summary.accuracy * 100)}%`}
+          </strong>
+          <small>{data.objective_summary?.attempt_count ?? 0} 次作答</small>
+        </div>
+      </div>
+      {!data.trend.length && (
+        <Panel title="从第一次练习开始">
+          <p>目前还没有正式提交。阅读进度会保存在课程里；完成练习并得到评测后，这里会出现成绩和知识点记录。</p>
+          <div className="tags">
+            <Link className="primary" to="/courses">进入课程</Link>
+            <Link className="secondary" to="/practice">做一道练习</Link>
+          </div>
         </Panel>
       )}
+      {!!scored.length && (
+        <Panel title="成绩趋势">
+          <Chart option={trendOption!} />
+        </Panel>
+      )}
+      <Panel title="知识点状态">
+        {data.states.length ? (
+          <>
+            <div className="filter-bar">
+              <input
+                aria-label="搜索知识点"
+                placeholder="搜索知识点…"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={showAll}
+                  onChange={(e) => setShowAll(e.target.checked)}
+                />
+                显示还没开始的知识点
+              </label>
+            </div>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>知识点</th>
+                    <th>章节</th>
+                    <th>状态</th>
+                    <th>练习次数</th>
+                    <th>查看</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!rows.length && (
+                    <tr><td colSpan={5}>没有匹配的知识点。</td></tr>
+                  )}
+                  {rows.map((s) => {
+                    const lv = level(s);
+                    return (
+                      <tr key={s.knowledge_id}>
+                        <td>{s.name}</td>
+                        <td>{s.chapter}</td>
+                        <td><Badge tone={lv.tone}>{lv.label}</Badge></td>
+                        <td>{s.observations}</td>
+                        <td>
+                          <Link className="text-link" to={`/graph?center=${s.knowledge_id}`}>
+                            相关题目 →
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="fine">状态依据真实评测结果更新；没有练习过的知识点不会显示为已掌握。</p>
+          </>
+        ) : (
+          <Empty>
+            <p>还没有知识点掌握记录。完成一道练习后，这里会显示你掌握的内容。</p>
+            <Link className="primary" to="/practice">去练习</Link>
+          </Empty>
+        )}
+      </Panel>
+      {data.objective_summary?.attempt_count ? (
+        <Panel title="客观题记录">
+          <p className="fine">客观题单独记录，不影响编程练习的掌握度。</p>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>时间</th><th>题目</th><th>结果</th><th>知识点</th></tr>
+              </thead>
+              <tbody>
+                {(data.objective_attempts || []).slice().reverse().slice(0, 10).map((attempt) => (
+                  <tr key={attempt.id}>
+                    <td>{new Date(attempt.created_at).toLocaleString("zh-CN")}</td>
+                    <td>{attempt.title}</td>
+                    <td>
+                      <Badge tone={attempt.correct ? "mint" : "amber"}>
+                        {attempt.correct ? "正确" : "需复习"}
+                      </Badge>
+                    </td>
+                    <td>{attempt.knowledge_points.map((point) => point.name).join("、") || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      ) : null}
       <Panel title="提交历史">
         {data.trend.length ? (
           <div className="table-scroll">
             <table>
               <thead>
-                <tr>
-                  <th>时间</th>
-                  <th>题目</th>
-                  <th>状态</th>
-                  <th>分数</th>
-                </tr>
+                <tr><th>时间</th><th>题目</th><th>状态</th><th>分数</th></tr>
               </thead>
               <tbody>
                 {[...data.trend].reverse().map((t) => (
@@ -299,7 +237,7 @@ export default function Report() {
                     <td>{new Date(t.at).toLocaleString("zh-CN")}</td>
                     <td>
                       <Link to={`/practice/${t.problem_id}?submission=${t.id}`}>
-                        {t.problem_id} →
+                        {names.get(t.problem_id) || "查看题目"} →
                       </Link>
                     </td>
                     <td>{statusLabel[t.status]}</td>

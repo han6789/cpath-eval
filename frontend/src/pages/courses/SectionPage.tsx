@@ -21,13 +21,6 @@ import LessonTutor from "./LessonTutor";
 import { usePositionSync } from "./usePositionSync";
 import "./studentLearning.css";
 
-const GAP_LABELS: Record<string, string> = {
-  exercise: "练习",
-  video: "视频",
-  file: "文件",
-  material: "材料",
-};
-
 // 跨章节排序：按（章 position → 小节 position → id），不同章 position 不再互相打架。
 export function orderedSections(structure: CourseStructure) {
   const chapters = structure.nodes
@@ -404,12 +397,12 @@ export default function SectionPage() {
           </div>
           {position.view.status === "conflict" && (
             <div className="notice" role="status">
-              另一个窗口或设备已更新本课进度（CAS 冲突）。请选择采用哪一份：
+              你在另一个窗口也打开了这节课。请选择保留哪一份阅读进度：
               <button type="button" className="secondary" onClick={() => void position.adoptServer()}>
-                读取服务器进度（放弃本页未同步勾选）
+                使用另一窗口的进度
               </button>
               <button type="button" className="secondary" onClick={() => void position.saveMine()}>
-                以服务器进度保存我的勾选
+                保留我这边的勾选
               </button>
             </div>
           )}
@@ -540,11 +533,6 @@ export default function SectionPage() {
               })}
               {lesson.resources.length === 0 && <li>本节尚未关联可用资源。</li>}
             </ul>
-            {lesson.resource_gaps.map((gap) => (
-              <p key={gap.kind} className="fine">
-                {`缺口（${GAP_LABELS[gap.kind] ?? gap.kind}）：${gap.reason}`}
-              </p>
-            ))}
           </Panel>
           <Panel title="先修与本节知识">
             <LessonGraph

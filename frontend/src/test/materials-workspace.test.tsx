@@ -23,6 +23,7 @@ vi.mock("../CourseSources", () => ({
   default: () => <div>检索来源</div>,
   downloadMaterial: vi.fn(),
 }));
+vi.mock("../features/knowledge-map/MapCanvas", () => ({ default: () => <div>test_mock 地图画布</div> }));
 const tap = vi.hoisted(() => ({
   handler: null as null | ((event: { target: { id: () => string } }) => void),
 }));
@@ -170,6 +171,12 @@ beforeEach(() => {
     if (path === "/materials/courses" || path === "/teacher/curriculum/courses")
       return [{ id: "c", title: "C 课程", published_id: "e" }] as never;
     if (path === "/teacher/materials?course_id=c") return [doc] as never;
+    if (path.startsWith("/courses/c/knowledge-map")) return {
+      course_id: "c", title: "C 课程", status: "published", edition_id: "published", number: 8,
+      counts: { chapters: 1, sections: 1, knowledge_points: 1 }, edges: [],
+      nodes: [{ id: "c", kind: "Course", name: "C 课程", parent_id: null, position: 0, description: "", source: null, chapter_id: null, section_ids: [] },
+        ...row.curriculum.nodes.map(n => ({ ...n, chapter_id: "ch", section_ids: n.kind === "KnowledgePoint" ? ["s"] : [] }))],
+    } as never;
     if (path === "/courses/c/structure")
       return {
         status: "published",
@@ -382,11 +389,11 @@ it("test_mock: a deduplicated upload with an obsolete index never reports curren
 
 it("test_mock: graph selection exposes full chapter ancestry and a versioned section-editor entry", async () => {
   mount(<CourseKnowledgeGraph initialCourseId="c" />);
-  await within(screen.getByLabelText("查看知识来源")).findByRole("option", { name: "变量与赋值" });
-  await userEvent.selectOptions(screen.getByLabelText("查看知识来源"), "k");
-  expect(screen.getByText("所属章节：基础章 / 变量小节")).toBeInTheDocument();
+  await userEvent.type(await screen.findByLabelText("搜索课程知识点"), "变量");
+  await userEvent.click(await screen.findByRole("button", { name: /变量与赋值.*基础章/ }));
+  expect(screen.getByText("C 课程 / 基础章 / 变量小节 / 变量与赋值")).toBeInTheDocument();
   expect(
-    screen.getByRole("link", { name: "进入所属小节编辑 →" }),
+    screen.getByRole("link", { name: "变量小节 →" }),
   ).toHaveAttribute(
     "href",
     "/teacher/courses/c/curriculum?editor=lessons&section=s&edition=published",

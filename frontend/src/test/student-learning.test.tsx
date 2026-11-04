@@ -369,7 +369,7 @@ describe("课程首页与章节目录", () => {
 });
 
 describe("小节学习页", () => {
-  it("读取已发布正文：块类型、来源标签、引用与缺口", async () => {
+  it("读取已发布正文：块类型、来源标签与引用", async () => {
     renderAt("/courses/c1/sections/s2?edition=ed-1");
     expect(await screen.findByRole("heading", { name: "while 循环：先判断再执行" })).toBeInTheDocument();
     for (const label of ["学习目标", "文字讲解", "代码示例", "易错点", "理解检查"])
@@ -379,7 +379,6 @@ describe("小节学习页", () => {
     expect(screen.getAllByText(/来源引用（1）/).length).toBe(2);
     expect(screen.getAllByText(/循环教材\.docx · 第22段/).length).toBe(2);
     expect(screen.getAllByText("while 语句先判断条件。").length).toBe(2);
-    expect(screen.getByText(/缺口（视频）/)).toBeInTheDocument();
     expect(screen.getByText(/代码示例仅展示，不在此页面运行/)).toBeInTheDocument();
   });
 
@@ -517,7 +516,7 @@ describe("小节学习页", () => {
         s.section_id === "s2" ? { ...s, read_block_ids: ["b1", "b2"], reading_state: "in_progress" } : s,
       ),
     });
-    await user.click(screen.getByRole("button", { name: /读取服务器进度/ }));
+    await user.click(screen.getByRole("button", { name: /使用另一窗口的进度/ }));
     expect(await screen.findByText(/已采用服务器进度/)).toBeInTheDocument();
     expect(screen.getByText("阅读位置已同步")).toBeInTheDocument();
     expect(screen.getAllByText("已确认阅读").length).toBe(2);

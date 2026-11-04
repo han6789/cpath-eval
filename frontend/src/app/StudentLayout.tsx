@@ -3,23 +3,21 @@ import {
   BookOpen,
   ChartNoAxesCombined,
   Code2,
-  Layers,
   LayoutDashboard,
   MessagesSquare,
-  Network,
-  Route,
 } from "lucide-react";
 import { WorkspaceShell } from "./WorkspaceShell";
 import type { LayoutProps } from "./WorkspaceShell";
 import { scopedHref } from "./navigation";
 
+// 学生只有五件事：回首页、看课程、做练习、问学伴、看记录。
+// 学习路径与知识地图收进首页和课程内部，不再单独占导航位。
 const links = [
   ["/", "学习首页", LayoutDashboard],
   ["/courses", "我的课程", BookOpen],
   ["/practice", "编程练习", Code2],
   ["/chat", "AI学伴", MessagesSquare],
-  ["/path", "学习路径", Route],
-  ["/report", "学习报告", ChartNoAxesCombined],
+  ["/report", "学习记录", ChartNoAxesCombined],
 ] as const;
 export default function StudentLayout(props: LayoutProps) {
   return (
@@ -34,17 +32,6 @@ export default function StudentLayout(props: LayoutProps) {
               {label}
             </NavLink>
           ))}
-          <details className="nav-extras">
-            <summary>更多学习工具</summary>
-            <NavLink to={scopedHref("/graph", scope)}>
-              <Network size={18} />
-              知识图谱浏览
-            </NavLink>
-            <NavLink to={scopedHref("/projects", scope)}>
-              <Layers size={18} />
-              实践项目
-            </NavLink>
-          </details>
         </>
       )}
     />
