@@ -145,7 +145,7 @@ it("shows persisted course citations inside the existing tutor history", async (
   await userEvent.click(
     await screen.findByRole("button", { name: /整数输入练习/ }),
   );
-  expect(await screen.findByText("回答引用的课程来源")).toBeInTheDocument();
+  expect(await screen.findByText("参考了 1 处教材依据")).toBeInTheDocument();
   expect(screen.getByText(/输入输出讲义.txt · 第 1–3 行/)).toBeInTheDocument();
   expect(screen.getByText("使用 scanf 读取整数")).toBeInTheDocument();
   expect(screen.getByText("当前知识缺少适用练习。")).toBeInTheDocument();

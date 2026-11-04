@@ -5,8 +5,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { Bot, Send, X } from "lucide-react";
 import { api, post, statusLabel } from "../api";
 import { Badge, ErrorBox } from "../components";
-import CourseSources from "../CourseSources";
 import TeachingAdvice from "./TeachingAdvice";
+import TutorReplyView from "../components/tutor/TutorReplyView";
+import TutorErrorNotice from "../components/tutor/TutorErrorNotice";
+import { mapSendError } from "../components/tutor/displayModel";
 import {
   HINT_LEVELS,
   buildTutorRequest,
@@ -279,27 +281,47 @@ export default function WorkbenchTutor({
           {activity.state.question && activity.status !== "resolved" && (
             <p className="notice">待回答：{activity.state.question}</p>
           )}
-          <p className="fine">
-            已记录最高提示等级 {activity.state.max_hint_level}
-            。当前题通过不代表独立迁移；理解检查不计入成绩或掌握度。
-          </p>
-          {activity.state.assessment_followups.map((a) => (
-            <p className="fine" key={a.submission_id}>
-              后续{a.role === "transfer" ? "迁移" : "正式"}评测：
-              {statusLabel?.[a.status] ?? a.status} ·{" "}
-              {a.assisted ? "已记录帮助" : "未记录站内帮助"}
+          <details className="tutor-activity-details">
+            <summary>活动详情</summary>
+            <p className="fine">
+              已记录最高提示等级 {activity.state.max_hint_level}
+              。当前题通过不代表独立迁移；理解检查不计入成绩或掌握度。
             </p>
-          ))}
-          <p>
-            独立迁移：
-            {{
-              not_checked: "尚未检查",
-              pending: "已登记，等待另一道题的正式评测",
-              passed: "另一题有效通过且未记录帮助",
-              not_passed: "另一题尚未通过",
-              assisted: "已获得帮助，不能记为独立完成",
-            }[activity.state.independent_transfer.status] ?? "尚未检查"}
-          </p>
+            {activity.state.assessment_followups.map((a) => (
+              <p className="fine" key={a.submission_id}>
+                后续{a.role === "transfer" ? "迁移" : "正式"}评测：
+                {statusLabel?.[a.status] ?? a.status} ·{" "}
+                {a.assisted ? "已记录帮助" : "未记录站内帮助"}
+              </p>
+            ))}
+            <p>
+              独立迁移：
+              {{
+                not_checked: "尚未检查",
+                pending: "已登记，等待另一道题的正式评测",
+                passed: "另一题有效通过且未记录帮助",
+                not_passed: "另一题尚未通过",
+                assisted: "已获得帮助，不能记为独立完成",
+              }[activity.state.independent_transfer.status] ?? "尚未检查"}
+            </p>
+            {activity.resource_gaps.map((g, i) => (
+              <p className="fine" key={i}>
+                {g}
+              </p>
+            ))}
+            {!turns.length &&
+              activity.steps
+                .filter((s) => s.content)
+                .slice(-3)
+                .map((s) => (
+                  <details key={s.revision}>
+                    <summary>
+                      恢复的第 {s.revision} 步：{s.message}
+                    </summary>
+                    <p className="tutor-answer">{s.content}</p>
+                  </details>
+                ))}
+          </details>
           {activity.status === "resolved" &&
             ["not_checked", "not_passed", "assisted"].includes(
               activity.state.independent_transfer.status,
@@ -316,23 +338,6 @@ export default function WorkbenchTutor({
                 {!o.ready && <p className="fine">{o.message}</p>}
               </div>
             ))}
-          {activity.resource_gaps.map((g, i) => (
-            <p className="fine" key={i}>
-              {g}
-            </p>
-          ))}
-          {!turns.length &&
-            activity.steps
-              .filter((s) => s.content)
-              .slice(-3)
-              .map((s) => (
-                <details key={s.revision}>
-                  <summary>
-                    恢复的第 {s.revision} 步：{s.message}
-                  </summary>
-                  <p className="tutor-answer">{s.content}</p>
-                </details>
-              ))}
           <button
             className="text-link"
             disabled={send.isPending}
@@ -428,9 +433,6 @@ export default function WorkbenchTutor({
             <article className="tutor-turn" key={index}>
               <p className="tutor-question">{job.message}</p>
               <div className="tags">
-                <Badge tone={reply.mode === "llm" ? "mint" : "neutral"}>
-                  {reply.mode === "llm" ? "模型辅助反馈" : "规则反馈"}
-                </Badge>
                 <Badge>
                   {job.focus === "self_test"
                     ? "自测版本 · 不计成绩"
@@ -444,7 +446,11 @@ export default function WorkbenchTutor({
                   当前草稿已改变；这条分析对应发送时的代码，请重新请求以分析新版本。
                 </p>
               )}
-              <p className="tutor-answer">{reply.content}</p>
+              <TutorReplyView
+                reply={reply}
+                retryLabel="重新提问"
+                onRetry={() => setMessage(job.message)}
+              />
               {reply.evidence?.validated_output?.guidance && (
                 <GuidanceNote
                   guidance={reply.evidence.validated_output.guidance}
@@ -465,11 +471,6 @@ export default function WorkbenchTutor({
                   </Link>
                 </details>
               ))}
-              {reply.warning && <p className="notice">{reply.warning}</p>}
-              <CourseSources
-                retrieval={reply.evidence?.course_materials}
-                citations={reply.evidence?.course_citations}
-              />
               {reply.evidence?.learning_suggestions?.map((suggestion, i) => (
                 <Link
                   className="text-link"
@@ -542,15 +543,13 @@ export default function WorkbenchTutor({
           send.mutate({ code, message: text, level: hint, focus: "draft" });
         }}
       />
-      {send.error && <ErrorBox error={send.error} />}
-      {send.error && send.variables && (
-        <button
-          className="text-link"
-          disabled={send.isPending}
-          onClick={() => send.mutate(send.variables!)}
-        >
-          重试这次分析
-        </button>
+      {send.error && (
+        <TutorErrorNotice
+          message={mapSendError(send.error).message}
+          technical={mapSendError(send.error).technical}
+          onRetry={send.isPending ? undefined : () => send.mutate(send.variables!)}
+          retryLabel="重试这次分析"
+        />
       )}
       <form
         className="tutor-compose"
@@ -615,9 +614,9 @@ function GuidanceNote({ guidance }: { guidance: GuidedStep }) {
     <div className="fine">
       <Badge>{labels[guidance.strategy]}</Badge>
       <p>{guidance.strategy_reason}</p>
-      {guidance.resource_ids.map((id) => (
-        <span key={id}>已验证知识卡：{id} </span>
-      ))}
+      {!!guidance.resource_ids.length && (
+        <p>本条引导结合了 {guidance.resource_ids.length} 张已核验的知识卡。</p>
+      )}
     </div>
   );
 }

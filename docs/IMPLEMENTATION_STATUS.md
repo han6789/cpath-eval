@@ -556,3 +556,13 @@ Judge0共45次结果GET、41次观察到排队、0次采样到Processing（不�
 - **PASS**：3次真实deepseek-flash调用，输入33,818/输出8,412 Token，累计保守估算0.202398元，usage均可得，无未知预留，未核验提供商账单。第三份独立提案6章22节、92/92；原教师提案内容与再生成前完全一致，最终仍明确确认教师目录。新增Embedding/Judge0/知识抽取调用均0。
 - **PASS**：完整Pytest510（新增19）、全库Ruff、Vitest286（41文件，新增6）、TypeScript与生产构建；1440×1000真实Chrome验收。保留既有弃用及大chunk提示。迁移只在C1-A只读backup的新隔离副本及临时测试库验证；.env、开发库、C1-A源库hash不变，42张原业务表所有行不变（真实登录会话单列）。
 - **NOT_RUN**：正文批量生成、正式课程版本物化/发布、专家金标准课程质量、390px、真实付费调用中途kill及生产/大规模部署。本轮确认导出course-plan.v1及兼容course-ontology.v2的目录输入，lessons仍为空；没有自动发布。完整数据、代码清单、费用、截图和边界见 [3.5-C1-B验收报告](STAGE35C1B_ACCEPTANCE.md)。完成后停止，不进入下一阶段。
+
+## 2026-11-04：3.6-B2 AI 学伴产品体验重构
+
+- **PASS**：在 `feature/3.6-product-ux`（B1 审计分支）完成第二阶段。新建 `components/tutor/` 展示适配层（TutorReplyView、CitationList、TutorErrorNotice、AnswerMarkdown、displayModel），三个学伴入口（AI 聊天页/课程小节/编程工作台）统一复用；后端、RAG、评分、掌握度与路径算法零改动。
+- **PASS**：回答正文与状态分离——llm 轮次正文优先取持久化 `validated_output.feedback.text`，依据徽标取 `course_answer_status`，假设收进折叠区；rules 轮次剥离已知状态行；失败轮次（model_error/warning）不再伪装成正常回答，改显示学生可读提示 + 重试入口，原始报错收进折叠「技术详情」。历史旧消息回退 content 渲染，既有会话兼容。
+- **PASS**：引用默认折叠为「参考了 N 处教材依据」，展开见真实文档名、页码与核验原文，保留下载；未被引用的检索片段、资源缺口与内部诊断默认隐藏。工作台隐藏原始资源 ID 与内部状态（活动详情折叠、GuidanceNote 不再直出 ID），保留代码上下文、提示等级与评测分析能力。
+- **PASS**：Pytest 531、Ruff、Vitest 302（新增 8 个 test_mock 组件测试、更新 2 个断言）、TypeScript 与生产构建全部通过。
+- **PARTIAL（如实记录）**：真实桌面浏览器 + 隔离库（B1 审计副本）验收 9 项：失败提示/重试安全/三入口一致/两轮上下文/无内部信息泄漏/历史恢复等 8 项 PASS；**真实成功回答路径未能验证**——本轮 9 次真实 Qwen 调用全部因模型输出超限降级（provider_unavailable），根因是 A 线未提交修复的 `max_output_tokens` 限制，非展示层问题，成功路径待 A 线修复后复验，未用 Mock 冒充。已知边界：失败轮次重发会在服务端新增一轮（A 线提案 3 的 request_id 幂等落地前无法消除，客户端已保证无重复/幽灵消息）。
+- **PASS**：A 线零覆盖——`chat.py`/`tutor_contract.py`/`materials.py`/`llm.py`/`adapters/*`/`CourseSources.tsx`/`AnswerText.tsx` 未改动；正文/状态解耦、warning 双段化、非 guided 重试幂等、evidence 瘦身四项接口提案已写入 [STAGE36B_B2_TUTOR_INTERFACE_PROPOSAL.md](STAGE36B_B2_TUTOR_INTERFACE_PROPOSAL.md) 待 A 线确认字段。
+- **NOT_RUN**：知识图谱重构（B3）、教师工作台与学生空间其余审计项、390px；成功路径复验与重试幂等依赖 A 线。完整文件清单、错误文案映射、截图（`backend/outputs/stage36b-b2/` 01–05）与限制见 [B2 实施记录](STAGE36B_B2_IMPLEMENTATION.md)。不合并 master，不进入 B3。

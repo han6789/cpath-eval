@@ -45,6 +45,21 @@ function mount() {
 it("sends the current student's latest draft and freshly read effective path version", async () => {
   sessionStorage.setItem("draft-student-p", "current draft");
   sessionStorage.setItem("draft-other-p", "OTHER-PRIVATE-CODE");
+  vi.mocked(api).mockImplementation(async (url) => {
+    if (url === "/problems") return [{ id: "p", title: "测试题" }] as never;
+    if (url === "/learning/path") return { id: "fresh-path" } as never;
+    if (url === "/chat/sessions/s")
+      return [
+        { role: "user", content: "如何检查？", mode: "user", evidence: {} },
+        {
+          role: "assistant",
+          content: "当前模型服务未提供可用回答。",
+          mode: "rules",
+          evidence: { model_error: { code: "invalid_schema" } },
+        },
+      ] as never;
+    return [] as never;
+  });
   mount();
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("发送给学伴的消息"), "如何检查？");
@@ -62,7 +77,11 @@ it("sends the current student's latest draft and freshly read effective path ver
       expected_path_id: "fresh-path",
     }),
   );
-  expect(await screen.findByText(/模型输出未通过合同校验/)).toBeInTheDocument();
+  // 模型失败轮次对学生只显示友好提示；原始 warning 收进折叠的技术详情。
+  expect(
+    await screen.findByText(/学伴这轮回答没有通过内容核验/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/请检查模型配置/)).not.toBeInTheDocument();
 });
 
 it("does not send another user's draft when the current user has none", async () => {

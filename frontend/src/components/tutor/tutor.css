@@ -1,0 +1,88 @@
+/* 学伴展示适配层组件（components/tutor/）。回答优先、引用折叠、
+   失败提示友好化；技术详情全部收进折叠区。 */
+
+.tutor-markdown p { margin: 0 0 8px; }
+.tutor-markdown p:last-child { margin-bottom: 0; }
+.tutor-markdown h3, .tutor-markdown h4, .tutor-markdown h5, .tutor-markdown h6 {
+  margin: 12px 0 6px;
+  font-size: 14px;
+}
+.tutor-markdown ul, .tutor-markdown ol { margin: 0 0 8px; padding-left: 20px; }
+.tutor-markdown blockquote {
+  margin: 0 0 8px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--studio-border);
+  color: var(--studio-subtle);
+}
+.tutor-markdown pre.tutor-code {
+  background: #1c222b;
+  color: #e7edf3;
+  border-radius: 10px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.tutor-markdown .tok-kw { color: #8ecbf5; font-weight: 600; }
+.tutor-markdown .tok-str { color: #b8d98a; }
+.tutor-markdown .tok-com { color: #7d8794; font-style: italic; }
+.tutor-markdown .tok-num { color: #f0b8a4; }
+.tutor-markdown .tok-pre { color: #d7a8e8; }
+
+.tutor-citations { margin-top: 10px; }
+.tutor-citations > details > summary,
+.tutor-citations details summary {
+  cursor: pointer;
+  color: var(--studio-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 0;
+  list-style: none;
+}
+.tutor-citations > details > summary::before { content: "▸ "; }
+.tutor-citations > details[open] > summary::before { content: "▾ "; }
+.tutor-citation { border: 1px solid var(--studio-border); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--studio-paper); }
+.tutor-citation-title { font-size: 12.5px; display: block; margin-bottom: 6px; }
+.tutor-citation-quote {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--studio-accent);
+  background: var(--studio-mint);
+  border-radius: 6px;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+
+.tutor-technical { margin-top: 8px; border-top: 1px dashed var(--studio-border); padding-top: 6px; }
+.tutor-technical > summary {
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--studio-subtle);
+  list-style: none;
+}
+.tutor-technical > summary::before { content: "▸ "; }
+.tutor-technical[open] > summary::before { content: "▾ "; }
+.tutor-technical p { font-size: 11px; word-break: break-all; }
+
+.tutor-error {
+  border: 1px solid #eccdc6;
+  background: #fdf4f2;
+  color: #8a3d30;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 4px 0 8px;
+}
+.tutor-error-main { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 0 0 8px; }
+.tutor-error .secondary { font-size: 12px; padding: 5px 10px; }
+
+.tutor-hypotheses { margin-top: 8px; }
+.tutor-hypotheses > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--studio-subtle);
+  list-style: none;
+}
+.tutor-hypotheses > summary::before { content: "▸ "; }
+.tutor-hypotheses[open] > summary::before { content: "▾ "; }
+.tutor-hypotheses p { font-size: 12.5px; margin: 6px 0 0; }

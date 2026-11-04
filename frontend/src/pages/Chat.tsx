@@ -13,8 +13,10 @@ import {
 } from "../components";
 import { HINT_LEVELS, buildTutorRequest, sendTutorMessage } from "../tutor";
 import type { Problem, User, TutorReply } from "../types";
-import CourseSources from "../CourseSources";
-import AnswerText from "../components/AnswerText";
+import TutorReplyView from "../components/tutor/TutorReplyView";
+import TutorErrorNotice from "../components/tutor/TutorErrorNotice";
+import AnswerMarkdown from "../components/tutor/AnswerMarkdown";
+import { mapSendError } from "../components/tutor/displayModel";
 import { streamTutorMessage } from "../tutorStream";
 type Message = {
   role: string;
@@ -188,21 +190,36 @@ export default function Chat() {
                 <article className={`message ${m.role}`} key={i}>
                   {m.role === "assistant" && <Bot size={21} />}
                   <div>
-                    <Badge tone={m.role === "assistant" ? "mint" : "neutral"}>
-                      {m.role === "user"
-                        ? "我"
-                        : m.mode === "llm"
-                          ? "模型辅助反馈"
-                          : "规则反馈"}
-                    </Badge>
-                    <AnswerText text={m.content} />
-                    {m.role === "assistant" && (
-                      <CourseSources
-                        retrieval={m.evidence?.course_materials}
-                        citations={m.evidence?.course_citations}
+                    {m.role === "user" ? (
+                      <>
+                        <Badge tone="neutral">我</Badge>
+                        <AnswerMarkdown text={m.content} />
+                      </>
+                    ) : (
+                      <TutorReplyView
+                        reply={m}
+                        retryLabel="重新提问"
+                        onRetry={
+                          i === history.data!.length - 1
+                            ? () => {
+                                const question = history
+                                  .data!.slice(0, i)
+                                  .reverse()
+                                  .find((x) => x.role === "user")?.content;
+                                if (question) setMessage(question);
+                              }
+                            : undefined
+                        }
+                        after={
+                          m.evidence?.submission_id ? (
+                            <p className="fine">
+                              参考了你的最近一次公开评测。
+                              <Link to="/report" className="text-link">查看学习记录 →</Link>
+                            </p>
+                          ) : null
+                        }
                       />
                     )}
-                    {m.role === "assistant" && m.evidence?.submission_id && <p className="fine">参考了你的最近一次公开评测。<Link to="/report" className="text-link">查看学习记录 →</Link></p>}
                   </div>
                 </article>
               ))
@@ -228,11 +245,14 @@ export default function Chat() {
               <p className="stream-progress" role="status">{progress || "正在检索可用资料并组织回答…"}</p>
             )}
           </div>
-          {send.error && <ErrorBox error={send.error} />}
-          {send.data?.warning && (
-            <div className="notice">{send.data.warning}</div>
+          {send.error && (
+            <TutorErrorNotice
+              message={mapSendError(send.error).message}
+              technical={mapSendError(send.error).technical}
+              onRetry={send.isPending ? undefined : () => send.mutate(send.variables!)}
+            />
           )}
-          <label className="stream-toggle"><input type="checkbox" checked={streaming} disabled={send.isPending} onChange={e => setStreaming(e.target.checked)} />实时接收生成状态（回答核对后展示）</label>
+          <label className="stream-toggle"><input type="checkbox" checked={streaming} disabled={send.isPending} onChange={e => setStreaming(e.target.checked)} />实时显示回答进度</label>
           <form
             className="chat-compose"
             onSubmit={(e) => {

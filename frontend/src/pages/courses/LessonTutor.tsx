@@ -3,8 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Plus, Send } from "lucide-react";
 import { api } from "../../api";
 import { Badge, ErrorBox, Loading } from "../../components";
-import AnswerText from "../../components/AnswerText";
-import CourseSources from "../../CourseSources";
+import TutorReplyView from "../../components/tutor/TutorReplyView";
+import TutorErrorNotice from "../../components/tutor/TutorErrorNotice";
+import AnswerMarkdown from "../../components/tutor/AnswerMarkdown";
+import { mapSendError } from "../../components/tutor/displayModel";
 import { buildTutorRequest } from "../../tutor";
 import { streamTutorMessage } from "../../tutorStream";
 import type { LessonTutorContext, TutorReply } from "../../types";
@@ -69,16 +71,30 @@ export default function LessonTutor({ context, blocks, pendingPrompt, onConsumed
     {sessions.error && <ErrorBox error={sessions.error} />}
     {history.isLoading ? <Loading /> : history.error ? <ErrorBox error={history.error} /> :
       <div className="lesson-chat-messages">{history.data?.map((m, i) => <article className={`message ${m.role}`} key={i}>
-        <div><Badge tone={m.role === "assistant" ? "mint" : "neutral"}>{m.role === "user" ? "我" : m.mode === "llm" ? "AI 学伴" : "学习提示"}</Badge>
-          <AnswerText text={m.content} />{m.role === "assistant" && <CourseSources retrieval={m.evidence?.course_materials} citations={m.evidence?.course_citations} />}</div>
+        <div>{m.role === "user"
+          ? <><Badge tone="neutral">我</Badge><AnswerMarkdown text={m.content} /></>
+          : <TutorReplyView
+              reply={m}
+              retryLabel="重新提问"
+              onRetry={i === (history.data?.length ?? 0) - 1
+                ? () => {
+                    const question = history.data!.slice(0, i).reverse().find((x) => x.role === "user")?.content;
+                    if (question) setMessage(question);
+                  }
+                : undefined} />}</div>
       </article>)}</div>}
     {send.isPending && <p className="stream-progress" role="status">{progress}</p>}
-    {send.error && <ErrorBox error={send.error} />}
-    {send.data?.reply.warning && <p className="notice">{send.data.reply.warning}</p>}
+    {send.error && (
+      <TutorErrorNotice
+        message={mapSendError(send.error).message}
+        technical={mapSendError(send.error).technical}
+        onRetry={send.isPending ? undefined : () => send.mutate()}
+      />
+    )}
     <form className="chat-compose" onSubmit={e => { e.preventDefault(); if (message.trim() && !send.isPending) send.mutate(); }}>
       <textarea aria-label="发送给本节学伴的消息" value={message} maxLength={4000} placeholder="例如：这段循环为什么会结束？" disabled={send.isPending} onChange={e => setMessage(e.target.value)} />
       <button className="primary" disabled={!message.trim() || !blockId || send.isPending}><Send size={16} />发送</button>
     </form>
-    <p className="fine">模型按实际生成进度返回状态，回答经来源与内容校验后显示。切换小节不会携带旧对话。</p>
+    <p className="fine">回答会标注是否依据教材。切换小节会开始新对话，不会携带旧内容。</p>
   </section>;
 }
