@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.repositories.catalog import node_public, problem_public, project_public, validate_knowledge_ids
 from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, PathInput, RunInput
+from app.product import require_legacy_learning
 from app.security import current_user, dummy_verify, hash_password, issue_token, token_hash, verify_password
 from app.services import catalog_search, learning
 from app.services.materials import course_ids
@@ -118,8 +119,13 @@ def change_password(payload: PasswordInput, user: User = Depends(current_user), 
 
 @router.get("/courses")
 def courses(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.services import course_scope
+
+    visible = course_ids(db, user)
+    if user.role == "student" and not get_settings().legacy_learning_enabled:
+        visible = course_scope.published_course_ids(db, user)
     return ok([{"id": c.id, "title": c.title, "description": c.description}
-               for c in db.scalars(select(Course).where(Course.id.in_(course_ids(db, user))))])
+               for c in db.scalars(select(Course).where(Course.id.in_(visible)))])
 
 
 @router.get("/problems")
@@ -189,7 +195,7 @@ def problem(id: str, user: User = Depends(current_user), db: Session = Depends(g
     return ok(problem_public(db, require_resource(db, user, "problem", id), True))
 
 
-@router.get("/projects")
+@router.get("/projects", dependencies=[Depends(require_legacy_learning)])
 def projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.services import course_scope
 
@@ -203,7 +209,7 @@ def projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
     )
 
 
-@router.get("/projects/{id}")
+@router.get("/projects/{id}", dependencies=[Depends(require_legacy_learning)])
 def project(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.services.course_scope import require_resource
 
@@ -340,7 +346,7 @@ def knowledge(
     )
 
 
-@router.get("/graph")
+@router.get("/graph", dependencies=[Depends(require_legacy_learning)])
 def graph(
     q: str = Query(default="", max_length=100),
     chapter: str = "",
@@ -453,6 +459,8 @@ def learner_states(user: User = Depends(current_user), db: Session = Depends(get
 
 @router.get("/learning/path")
 def path(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not get_settings().legacy_learning_enabled:
+        return ok(None)
     p = db.scalar(
         select(LearningPath)
         .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
@@ -461,7 +469,7 @@ def path(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return ok(learning.path_public(db, p))
 
 
-@router.post("/learning/path")
+@router.post("/learning/path", dependencies=[Depends(require_legacy_learning)])
 def new_path(payload: PathInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if payload.goals and not validate_knowledge_ids(db, payload.goals):
         raise HTTPException(422, "目标包含无效知识点")
@@ -477,7 +485,7 @@ def new_path(payload: PathInput, user: User = Depends(current_user), db: Session
     return ok(learning.path_public(db, p))
 
 
-@router.post("/learning/items/{id}/complete")
+@router.post("/learning/items/{id}/complete", dependencies=[Depends(require_legacy_learning)])
 def complete_item(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     item = require(db, PathItem, id)
     path = require(db, LearningPath, item.path_id)

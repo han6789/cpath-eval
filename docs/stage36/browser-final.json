@@ -1,0 +1,1256 @@
+{
+  "turns": [
+    {
+      "session_id": "423fa26a034e4e9ca65bfb4b7c943bce",
+      "mode": "llm",
+      "body_chars": 4295,
+      "body": "### 数组下标与指针算术的关系\n\n在 C 语言中，数组和指针有着极其紧密的联系。理解这一联系的关键在于**内存布局**。\n\n#### 1. 核心原理：连续内存与地址计算\nC 语言中的数组是将所有元素在内存中**连续排布（contiguously）**而成的。这意味着第 0 个元素之后紧接第 1 个，依此类推，中间没有空隙。\n\n因此，只要知道首元素的地址和每个元素的字节大小，就能算出任意元素的地址。公式如下：\n$$ \\text{address of nth element} = \\text{address\\_of\\_0th\\_element} + (n \\times \\text{element\\_size\\_in\\_bytes}) $$\n\n#### 2. `p+1` 跨多少字节？\n这是初学者最容易混淆的地方。**指针加法不是简单的整数加法，而是基于类型的缩放（scaling）。**\n\n*   **规则**：如果 `p` 是一个指向某种类型 `T` 的指针，那么 `p + 1` 并不是让内存地址增加 1 个字节，而是增加 `sizeof(T)` 个字节，从而指向下一个同类型的元素。\n*   **示例**：\n    *   若 `int *p` 且 `sizeof(int) == 4`，则 `p + 1` 的地址比 `p` 大 **4 字节**。\n    *   若 `char *q` 且 `sizeof(char) == 1`，则 `q + 1` 的地址比 `q` 大 **1 字节**。\n    *   若 `double *r` 且 `sizeof(double) == 8`，则 `r + 1` 的地址比 `r` 大 **8 字节**。\n\n教材指出：“If p is a pointer to an element in an array, then (p+1) points to the next element in the array.”（如果 p 是指向数组中某个元素的指针，那么 (p+1) 指向数组中的下一个元素。）\n\n#### 3. 数组下标 `[]` 与指针算术 `+` 的等价性\n编译器在处理数组下标时，实际上执行的就是上述的地址计算和解引用操作。以下两种写法是完全等价的：\n\n```c\nintArray[3]\n*(intArray + 3)\n```\n\n*   `intArray` 在大多数表达式中会自动转换为指向其首元素的指针（即 `&intArray[0]`）。\n*   `intArray + 3` 计算出第 3 个元素的地址。\n*   `*` 对该地址进行解引用，获取该位置的值。\n\n教材明确说明：“The square bracket syntax [] deals with this address arithmetic for you.”（方括号语法 [] 为你处理了这种地址算术运算。）以及 “intArray[3] is exactly equivalent to *(intArray + 3)”（intArray[3] 完全等同于 *(intArray + 3)）。\n\n#### 4. 数组与指针的区别\n虽然它们在表达式中经常互换使用，但它们在概念和某些操作上是有区别的：\n\n| 特性 | 数组 (`int arr[10]`) | 指针 (`int *ptr`) |\n| :--- | :--- | :--- |\n| **本质** | 一块连续的内存区域，包含多个元素。 | 一个变量，存储的是另一个变量的地址。 |\n| **大小** | `sizeof(arr)` 返回整个数组占用的总字节数（例如 `10 * sizeof(int)`）。 | `sizeof(ptr)` 返回指针本身的大小（通常是 4 或 8 字节，取决于系统架构）。 |\n| **可修改性** | 数组名代表基地址，是常量，**不能**被赋值或自增（如 `arr++` 是非法的）。 | 指针变量可以被重新赋值，也可以自增（如 `ptr++` 是合法的，指向下一个元素）。 |\n| **初始化** | 必须在声明时分配空间（或由编译器推断），内容存储在栈或全局区。 | 可以指向任何有效的内存地址（包括动态分配的堆内存或其他变量）。 |\n\n教材提到：“One subtle distinction between an array and a pointer, is that the pointer which represents the base address of an array cannot be changed in the code.”（数组和指针之间有一个微妙的区别，即表示数组基地址的指针在代码中不能被更改。）\n\n### 带边界检查的小例子\n\n由于 C 语言不进行自动的边界检查，访问越界会导致未定义行为（可能崩溃或数据损坏）。我们可以使用 `assert()` 来辅助调试，确保索引在合法范围内。\n\n```c\n#include <stdio.h>\n#include <assert.h>\n\n#define MAX_INTS 5\n\nvoid safe_set_array_value(int index, int value) {\n    // 静态数组，模拟局部作用域\n    static int ints[MAX_INTS]; \n\n    // 边界检查：确保 index 在 [0, MAX_INTS-1] 范围内\n    // assert 会在条件为假时终止程序并报告错误，适合开发阶段调试\n    assert(index >= 0 && index < MAX_INTS);\n\n    ints[index] = value;\n    printf(\"Set ints[%d] = %d\\n\", index, value);\n}\n\nint main() {\n    // 正常情况\n    safe_set_array_value(0, 100);\n    safe_set_array_value(4, 500); // 最后一个有效索引\n\n    // 异常情况：取消下面这行的注释会触发断言失败\n    // safe_set_array_value(5, 600); // 越界！\n\n    return 0;\n}\n```\n\n**解释：**\n1.  `assert(i>=0); assert(i<MAX_INTS);` 是教材推荐的防御性编程方式。“A few seconds putting in assert statements can save you hours of debugging.”（花几秒钟添加 assert 语句可以节省你几个小时的调试时间。）\n2.  在实际生产环境中，`assert` 可能会被禁用（通过定义 `NDEBUG`），因此对于关键的用户输入，通常还需要更严格的逻辑判断（如 `if` 语句）来处理错误，而不仅仅是依赖断言。\n\n### 教材依据总结\n\n1.  **数组内存布局**：\n    > \"In C, an array is formed by laying out all the elements contiguously in memory.\" (Essential_C.pdf, Page 22)\n2.  **指针算术与偏移**：\n    > \"If p is a pointer to an element in an array, then (p+1) points to the next element in the array.\" (Essential_C.pdf, Page 24)\n    > \"a + between a pointer and an integer does the same offset computation... The square bracket syntax gives the nth element while the + syntax gives a pointer to the nth element.\" (Essential_C.pdf, Page 23)\n3.  **等价性**：\n    > \"So the expression (intArray + 3) is exactly equivalent to the expression (&(intArray[3])).\" (Essential_C.pdf, Page 23)\n    > \"intArray[3] is exactly equivalent to *(intArray + 3)\" (Knowledge ID: 154ac6120f4c4549957c574cfdf4be62)\n4.  **数组与指针的区别及常量性质**：\n    > \"One effect of the C array scheme is that the compiler does not distinguish meaningfully between arrays and pointers— they both just look like pointers.\" (Essential_C.pdf, Page 26)\n    > \"One subtle distinction between an array and a pointer, is that the pointer which represents the base address of an array cannot be changed in the code.\" (Essential_C.pdf, Page 27)\n5.  **边界检查建议**：\n    > \"Array out of bounds references are an extremely common form of C run-time error. You can use the assert() function to sprinkle your code with your own bounds checks.\" (Essential_C.pdf, Page 27)",
+      "model_usage": {
+        "status": "reported",
+        "model": "qwen3.8-flash",
+        "pricing_basis": "aliyun-beijing-list-2026-11-04",
+        "input_tokens": 8406,
+        "output_tokens": 2266,
+        "estimate_cny": 0.012843
+      },
+      "model_attempts": 1,
+      "model_error": null,
+      "citation_verification": {
+        "version": "citation-verification.v1",
+        "status": "verified",
+        "exact_count": 4,
+        "normalized_count": 1,
+        "unverified_count": 0,
+        "missing_count": 0,
+        "reasons": []
+      },
+      "lesson_context": {
+        "course_id": "stage35c1a-essential-c",
+        "edition_id": "b1da779ee44f4d81b50db3dbbd8c3e38",
+        "section_id": "plan-d6ee562d96d842b7908745edf3fa2279",
+        "content_revision": 1,
+        "block_id": "lesson-block-8f6826b95e9eac579f6bc0fe519a312c"
+      },
+      "course_materials": {
+        "version": "course-retrieval.v1",
+        "status": "available",
+        "message": "检索片段仅提供课程依据，不代表已证实学生薄弱知识。",
+        "sources": [
+          {
+            "chunk_id": "edfb0f77df2c43f2885aaf657c97ffa2",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 26,
+            "chapter": "",
+            "locator": "第 26 页",
+            "excerpt": "26\nArrays and Pointers\nOne effect of the C array scheme is that the compiler does not distinguish meaningfully between\narrays and pointers— they both just look like pointers. In the following example, the value of\nintArray is a pointer to the first element in the array so it's an (int*). The value of the\nvariable intPtr is also (int*) and it is set to point to a single integer i. So what's the\ndifference between intArray and intPtr? Not much as far as the compiler is concerned. They\nare both just (int*) pointers, and the compiler is perfectly happy to apply the [] or + syntax to\neither. It's the programmer's responsibility to ensure that the elements referred to by a [] or +\noperation really are there. Really its just the same old rule that C doesn't do any bounds checking.\nC thinks of the single integer i as just a sort of degenerate array of size 1.\n{\nint intArray[6];\nint *intPtr;\nint ",
+            "similarity": 0.65653,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "2add79f6eb314b2d9db0060d285f6852",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 24,
+            "chapter": "",
+            "locator": "第 24 页",
+            "excerpt": "24\nPointer++\nIf p is a pointer to an element in an array, then (p+1) points to the next element in the array. Code\ncan exploit this using the construct p++ to step a pointer over the elements in an array. It doesn't\nhelp readability any, so I can't recommend the technique, but you may see it in code written by\nothers.\nHere's a sequence of versions of strcpy written in order: from most verbose to most cryptic. In the\nfirst one, the normally straightforward while loop is actually sortof tricky to ensure that the\nterminating null character is copied over. The second removes that trickiness by moving\nassignment into the test. The last two are cute (and they demonstrate using ++ on pointers), but not\nreally the sort of code you want to maintain. Among the four, I think the second is the best\nstylistically. With a smart compiler, all four will compile to basically the same code with the same\ne",
+            "similarity": 0.672034,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "186394724c45407e8b15ffc217f81544",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 27,
+            "chapter": "",
+            "locator": "第 27 页",
+            "excerpt": "27\nAssert\nArray out of bounds references are an extremely common form of C run-time error. You can use\nthe assert() function to sprinkle your code with your own bounds checks. A few seconds putting in\nassert statements can save you hours of debugging.\n#include <assert.h>\n{\nint ints[MAX_INTS];\ni = foo(<something complicated>); // i should be in bounds,\n// but is it really?\nassert(i>=0);\nassert(i<MAX_INTS);\nints[i] = 0;\nArray Names Are Const\nOne subtle distinction between an array and a pointer, is that the pointer which represents the base\naddress of an array cannot be changed in the code. Technically, the array base address is a const\npointer. The constraint applies to the name of the array where it is declared in the code— the\nvariable ints in the example below.\n{\nint ints[100]\nint *p;\nint i;\narray = NULL; // no, cannot change the base addr ptr\narray = &i; // no\narray = array + 1; // no",
+            "similarity": 0.60215,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "518cd401c969491192730cdec60e75e0",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 23,
+            "chapter": "",
+            "locator": "第 23 页",
+            "excerpt": "23\n{\nint intArray[6];\nintArray[3] = 13;\n}\n0 1 2 3 4 5\nintArray (intArray+3)\nIndex\nOffset\nin bytes =\n n * elem_size\n0 4 8 12 16 20\nAssume sizeof(int) = 4i.e. Each array \nelement takes up 4 bytes.\n13\n12 bytes of offset\n'+' Syntax\nIn a closely related piece of syntax, a + between a pointer and an integer does the same offset\ncomputation, but leaves the result as a pointer. The square bracket syntax gives the nth element\nwhile the + syntax gives a pointer to the nth element.\nSo the expression (intArray + 3) is a pointer to the integer intArray[3]. (intArray +\n3) is of type (int*) while intArray[3] is of type int. The two expression only differ by\nwhether the pointer is dereferenced or not. So the expression (intArray + 3) is exactly\nequivalent to the expression (&(intArray[3])). In fact those two probably compile to exactly\nthe same code. They both represent a pointer to the element at index",
+            "similarity": 0.675416,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "4d2987fd047849e98e4d82dd5f8f600e",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 2,
+            "chapter": "",
+            "locator": "第 2 页",
+            "excerpt": " time bounds checking in arrays.The convention of numbering\nthings with the numbers 0..(number of things - 1) pervades the language. So to best\nintegrate with C and other C programmers, you should follow the start-numbering-with-0\nconvention in your own data-structures as well.\n",
+            "similarity": 0.622239,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          }
+        ],
+        "resource_gaps": [
+          {
+            "knowledge_id": "10f78e0efeec423bb26a868787d7cebf",
+            "kind": "exercise",
+            "message": "an array is formed by laying out all the elements contiguously in memory：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "12f28f15cdf84c2bac11f2a27beeb741",
+            "kind": "exercise",
+            "message": "(p+1) points to the next element in the array：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "154ac6120f4c4549957c574cfdf4be62",
+            "kind": "exercise",
+            "message": "intArray[3] is exactly equivalent to *(intArray + 3)：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "1d536498242c4509acc6fd13ecd8a71c",
+            "kind": "exercise",
+            "message": "address of nth element = address_of_0th_element + (n * element_size_in_bytes)：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "23b0290c3a4144f181647c6a408ad2df",
+            "kind": "exercise",
+            "message": "数组表达式到首元素指针的转换：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "4bbffc5c7b654cda8e4112fc8f7357fe",
+            "kind": "exercise",
+            "message": "The code above increments p by 12 ints：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "9f1e94dfe53d4cb5a8e16e90eb9b3613",
+            "kind": "exercise",
+            "message": "The square bracket syntax [] deals with this address arithmetic for you：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "be5fa80d0ac94b21bb26469e6d7c3885",
+            "kind": "exercise",
+            "message": "a + between a pointer and an integer does the same offset computation：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "cc5d82d6ac29459c95e78e1b682ebe72",
+            "kind": "exercise",
+            "message": "telling the compiler that the pointer points to char instead of int：当前课程缺少映射的练习。"
+          }
+        ],
+        "graph_context": {
+          "status": "no_matches",
+          "backend": "neo4j",
+          "seed_ids": [
+            "23b0290c3a4144f181647c6a408ad2df",
+            "ce8e5058dcba4a3da0ed19777eabf49e"
+          ],
+          "nodes": [
+            {
+              "id": "23b0290c3a4144f181647c6a408ad2df",
+              "name": "数组表达式到首元素指针的转换",
+              "description": "许多表达式中数组会转换为指向首元素的指针，但数组对象不等于指针，存在sizeof和取地址等例外。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 22 页",
+                "quote": "The array name acts like a pointer to the \nfirst element- in this case an (int*).",
+                "chunk_id": "6d01542b9de7418ab42aecdc38f890f8",
+                "char_start": 405,
+                "char_end": 486
+              }
+            },
+            {
+              "id": "ce8e5058dcba4a3da0ed19777eabf49e",
+              "name": "用assert辅助检查下标",
+              "description": "assert可以辅助调试检查，条件需覆盖有效范围且断言未被关闭；不能将其作为唯一的生产边界防护。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 27 页",
+                "quote": "assert(i<MAX_INTS);",
+                "chunk_id": "186394724c45407e8b15ffc217f81544",
+                "char_start": 389,
+                "char_end": 408
+              }
+            }
+          ],
+          "relations": []
+        },
+        "diagnostics": {
+          "version": "rag2.v1",
+          "scheme": "hybrid_rerank_graph",
+          "route": "lesson",
+          "course_versions": {
+            "stage35c1a-essential-c": "b1da779ee44f4d81b50db3dbbd8c3e38"
+          },
+          "candidate_count": 16,
+          "dense_status": "available",
+          "lexical": "bm25",
+          "reranker_status": "applied",
+          "reranker_model": "BAAI/bge-reranker-v2-m3",
+          "reranker_tokens": null,
+          "reranker_estimate_cny": 0.013591,
+          "graph_expanded_nodes": 0,
+          "graph_added_chunks": 0,
+          "context_chars": 4405,
+          "elapsed_ms": 917.161,
+          "warnings": []
+        }
+      },
+      "citations": [
+        {
+          "chunk_id": "edfb0f77df2c43f2885aaf657c97ffa2",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 26,
+          "chapter": "",
+          "locator": "第 26 页",
+          "excerpt": "26\nArrays and Pointers\nOne effect of the C array scheme is that the compiler does not distinguish meaningfully between\narrays and pointers— they both just look like pointers. In the following example, the value of\nintArray is a pointer to the first element in the array so it's an (int*). The value of the\nvariable intPtr is also (int*) and it is set to point to a single integer i. So what's the\ndifference between intArray and intPtr? Not much as far as the compiler is concerned. They\nare both just (int*) pointers, and the compiler is perfectly happy to apply the [] or + syntax to\neither. It's the programmer's responsibility to ensure that the elements referred to by a [] or +\noperation really are there. Really its just the same old rule that C doesn't do any bounds checking.\nC thinks of the single integer i as just a sort of degenerate array of size 1.\n{\nint intArray[6];\nint *intPtr;\nint ",
+          "similarity": 0.65653,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "One effect of the C array scheme is that the compiler does not distinguish meaningfully between"
+        },
+        {
+          "chunk_id": "2add79f6eb314b2d9db0060d285f6852",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 24,
+          "chapter": "",
+          "locator": "第 24 页",
+          "excerpt": "24\nPointer++\nIf p is a pointer to an element in an array, then (p+1) points to the next element in the array. Code\ncan exploit this using the construct p++ to step a pointer over the elements in an array. It doesn't\nhelp readability any, so I can't recommend the technique, but you may see it in code written by\nothers.\nHere's a sequence of versions of strcpy written in order: from most verbose to most cryptic. In the\nfirst one, the normally straightforward while loop is actually sortof tricky to ensure that the\nterminating null character is copied over. The second removes that trickiness by moving\nassignment into the test. The last two are cute (and they demonstrate using ++ on pointers), but not\nreally the sort of code you want to maintain. Among the four, I think the second is the best\nstylistically. With a smart compiler, all four will compile to basically the same code with the same\ne",
+          "similarity": 0.672034,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "If p is a pointer to an element in an array, then (p+1) points to the next element in the array."
+        },
+        {
+          "chunk_id": "186394724c45407e8b15ffc217f81544",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 27,
+          "chapter": "",
+          "locator": "第 27 页",
+          "excerpt": "27\nAssert\nArray out of bounds references are an extremely common form of C run-time error. You can use\nthe assert() function to sprinkle your code with your own bounds checks. A few seconds putting in\nassert statements can save you hours of debugging.\n#include <assert.h>\n{\nint ints[MAX_INTS];\ni = foo(<something complicated>); // i should be in bounds,\n// but is it really?\nassert(i>=0);\nassert(i<MAX_INTS);\nints[i] = 0;\nArray Names Are Const\nOne subtle distinction between an array and a pointer, is that the pointer which represents the base\naddress of an array cannot be changed in the code. Technically, the array base address is a const\npointer. The constraint applies to the name of the array where it is declared in the code— the\nvariable ints in the example below.\n{\nint ints[100]\nint *p;\nint i;\narray = NULL; // no, cannot change the base addr ptr\narray = &i; // no\narray = array + 1; // no",
+          "similarity": 0.60215,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "Array out of bounds references are an extremely common form of C run-time error. You can use"
+        },
+        {
+          "chunk_id": "518cd401c969491192730cdec60e75e0",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 23,
+          "chapter": "",
+          "locator": "第 23 页",
+          "excerpt": "23\n{\nint intArray[6];\nintArray[3] = 13;\n}\n0 1 2 3 4 5\nintArray (intArray+3)\nIndex\nOffset\nin bytes =\n n * elem_size\n0 4 8 12 16 20\nAssume sizeof(int) = 4i.e. Each array \nelement takes up 4 bytes.\n13\n12 bytes of offset\n'+' Syntax\nIn a closely related piece of syntax, a + between a pointer and an integer does the same offset\ncomputation, but leaves the result as a pointer. The square bracket syntax gives the nth element\nwhile the + syntax gives a pointer to the nth element.\nSo the expression (intArray + 3) is a pointer to the integer intArray[3]. (intArray +\n3) is of type (int*) while intArray[3] is of type int. The two expression only differ by\nwhether the pointer is dereferenced or not. So the expression (intArray + 3) is exactly\nequivalent to the expression (&(intArray[3])). In fact those two probably compile to exactly\nthe same code. They both represent a pointer to the element at index",
+          "similarity": 0.675416,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "So the expression (intArray + 3) is exactly\nequivalent to the expression (&(intArray[3])). In fact those two probably compile to exactly"
+        },
+        {
+          "chunk_id": "4d2987fd047849e98e4d82dd5f8f600e",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 2,
+          "chapter": "",
+          "locator": "第 2 页",
+          "excerpt": " time bounds checking in arrays.The convention of numbering\nthings with the numbers 0..(number of things - 1) pervades the language. So to best\nintegrate with C and other C programmers, you should follow the start-numbering-with-0\nconvention in your own data-structures as well.\n",
+          "similarity": 0.622239,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "time bounds checking in arrays.The convention of numbering"
+        }
+      ]
+    },
+    {
+      "session_id": "423fa26a034e4e9ca65bfb4b7c943bce",
+      "mode": "llm",
+      "body_chars": 3695,
+      "body": "### 1. `assert` 在发布版本被禁用的问题\n\n`assert()` 是一个调试辅助工具，它的行为依赖于宏 `NDEBUG`。\n*   **开发/调试阶段**：通常不定义 `NDEBUG`，`assert(condition)` 会检查条件。如果为假，程序终止并报错。\n*   **发布/生产阶段**：通常定义 `NDEBUG`（例如通过编译器选项 `-DNDEBUG`），此时 `assert(condition)` 会被预处理器替换为空语句。**这意味着边界检查完全消失**。如果此时发生越界访问，程序不会报错，而是直接进行非法内存读写，导致未定义行为（Undefined Behavior），可能引发崩溃、数据损坏或安全漏洞。\n\n因此，**不能依赖 `assert` 作为生产环境的唯一防护手段**。必须使用显式的 `if` 判断来处理运行时错误。\n\n#### 修改后的代码示例（使用显式 if 边界检查）\n\n```c\n#include <stdio.h>\n#include <stdlib.h> // for exit() or error handling\n\n#define MAX_INTS 100\n\nvoid safe_set_int(int index, int value) {\n    static int ints[MAX_INTS]; // 假设这是全局或静态数组\n\n    // 显式边界检查：无论 NDEBUG 是否定义，这段代码都会执行\n    if (index < 0 || index >= MAX_INTS) {\n        fprintf(stderr, \"Error: Index %d out of bounds [0, %d).\\n\", index, MAX_INTS - 1);\n        // 在生产环境中，这里应该记录日志、返回错误码或优雅退出，而不是 abort()\n        return; \n    }\n\n    ints[index] = value;\n}\n```\n\n### 2. `p + 12` 什么时候合法？\n\n指针算术的合法性取决于**指针类型**和**目标内存区域的有效性**。\n\n#### A. 核心规则：基于类型的偏移\n教材指出：“Both [] and + implicitly use the compile time type of the pointer to compute the element_size which effects the offset arithmetic.”（[] 和 + 都隐式使用指针的编译时类型来计算元素大小，从而影响偏移算术。）\n\n*   **计算方式**：`p + n` 的实际地址增加量是 `n * sizeof(*p)` 字节。\n*   **关键点**：**不要假定 `int` 一定是 4 字节**。虽然现代常见平台（如 x86_64 Linux/macOS/Windows）上 `sizeof(int)` 通常为 4，但 C 标准只保证 `sizeof(char) <= sizeof(short) <= sizeof(int)` 且 `sizeof(char) == 1`。在某些嵌入式系统或旧架构中，`sizeof(int)` 可能是 2 或其他值。\n*   **正确做法**：始终让编译器根据指针类型自动缩放。如果你需要移动 12 个 `int` 的距离，写 `p + 12` 即可，编译器会自动处理字节数。\n\n#### B. 合法性的具体条件\n表达式 `p + 12` 在以下情况下是**合法**的（即不产生未定义行为）：\n\n1.  **指针指向有效对象或数组末尾后一位**：\n    *   如果 `p` 指向一个数组 `arr` 中的某个元素，那么 `p + 12` 必须仍然指向该数组内的元素，或者指向该数组最后一个元素之后的位置（即 `&arr[size]`）。\n    *   **注意**：C 标准允许指针指向“数组末尾后一位”（one past the end），用于循环终止条件等，但**不允许解引用**该指针。\n    *   如果 `p + 12` 超出了数组边界（既不在数组内，也不是末尾后一位），则结果是指针算术的未定义行为。\n\n2.  **同一对象内部**：\n    *   如果 `p` 不是指向数组，而是指向单个变量（如 `int x; int *p = &x;`），那么 `p + 1` 就已经是未定义行为（因为 `x` 后面没有另一个 `int`）。同理，`p + 12` 也是未定义行为。\n\n3.  **类型匹配**：\n    *   `p` 必须是某种类型的指针（如 `int *`, `char *` 等）。\n    *   如果 `p` 是 `void *`，则 `p + 12` 是非法的（C 标准禁止对 `void *` 进行算术运算，尽管某些编译器如 GCC 将其视为 `char *` 扩展，但这不可移植）。\n\n#### C. 何时需要强制转换？\n如果你希望**忽略类型缩放**，仅按字节移动指针，可以使用 `char *` 强制转换。教材提到：“It works by telling the compiler that the pointer points to char instead of int... sizeof(char) is always 1.”\n\n```c\n// 假设 p 是 int *\n// 1. 正常指针算术：移动 12 个 int 的大小（例如 12 * 4 = 48 字节）\np = p + 12; \n\n// 2. 字节级算术：移动恰好 12 字节\n// 先转为 char*（每步 1 字节），加 12，再转回 int*\np = (int*)((char*)p + 12);\n```\n\n**警告**：这种字节级操作极易导致对齐错误（Alignment Error）。如果 `(char*)p + 12` 的结果地址不能被 `sizeof(int)` 整除，将其转回 `int*` 并解引用可能导致未定义行为或硬件异常。除非你明确知道自己在做什么（如解析二进制协议头部），否则应避免此类操作。\n\n### 3. 总结与建议\n\n1.  **边界检查**：在生产代码中，用 `if (index < 0 || index >= size)` 替代 `assert`。\n2.  **指针算术**：\n    *   信任编译器：使用 `p + n` 来移动 `n` 个元素，不要手动乘以 `sizeof`。\n    *   验证范围：确保 `p + n` 仍在原数组的有效范围内（包括末尾后一位）。\n    *   避免硬编码大小：永远不要假设 `sizeof(int) == 4`。如果需要跨平台字节偏移，使用 `sizeof(*p)` 或 `uint8_t`/`char` 指针。\n3.  **数组与指针区别**：\n    *   数组名（如 `ints`）在表达式中会退化为指向首元素的指针，但它是**常量指针**，不能被赋值（如 `ints = NULL;` 是非法的）。\n    *   指针变量（如 `p`）可以被重新赋值指向其他地址。\n\n教材依据：\n*   “Array out of bounds references are an extremely common form of C run-time error. You can use the assert() function to sprinkle your code with your own bounds checks.” (第 27 页)\n*   “Both [] and + implicitly use the compile time type of the pointer to compute the element_size which effects the offset arithmetic.” (第 25 页)\n*   “The above code does not add the number 12 to the address in p— that would increment p by 12 bytes. The code above increments p by 12 ints.” (第 25 页)\n*   “One subtle distinction between an array and a pointer, is that the pointer which represents the base address of an array cannot be changed in the code.” (第 27 页)",
+      "model_usage": {
+        "status": "reported",
+        "model": "qwen3.8-flash",
+        "pricing_basis": "aliyun-beijing-list-2026-11-04",
+        "input_tokens": 9335,
+        "output_tokens": 2205,
+        "estimate_cny": 0.0134215
+      },
+      "model_attempts": 1,
+      "model_error": null,
+      "citation_verification": {
+        "version": "citation-verification.v1",
+        "status": "verified",
+        "exact_count": 5,
+        "normalized_count": 0,
+        "unverified_count": 0,
+        "missing_count": 0,
+        "reasons": []
+      },
+      "lesson_context": {
+        "course_id": "stage35c1a-essential-c",
+        "edition_id": "b1da779ee44f4d81b50db3dbbd8c3e38",
+        "section_id": "plan-d6ee562d96d842b7908745edf3fa2279",
+        "content_revision": 1,
+        "block_id": "lesson-block-8f6826b95e9eac579f6bc0fe519a312c"
+      },
+      "course_materials": {
+        "version": "course-retrieval.v1",
+        "status": "available",
+        "message": "检索片段仅提供课程依据，不代表已证实学生薄弱知识。",
+        "sources": [
+          {
+            "chunk_id": "9e8d8335f657425a9c3ffb423c23b9f1",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 25,
+            "chapter": "",
+            "locator": "第 25 页",
+            "excerpt": "25\nPointer Type Effects\nBoth [] and + implicitly use the compile time type of the pointer to compute the element_size which\neffects the offset arithmetic. When looking at code, it's easy to assume that everything is in the\nunits of bytes.\nint *p;\np = p + 12; // at run-time, what does this add to p? 12?\nThe above code does not add the number 12 to the address in p— that would increment p by 12\nbytes. The code above increments p by 12 ints. Each int takes 4 bytes, so at run time the code will\neffectively increment the address in p by 48. The compiler figures all this out based on the type of\nthe pointer.\nUsing casts, the following code really does just add 12 to the address in the pointer p. It works by\ntelling the compiler that the pointer points to char instead of int. The size of char is defined to\nbe exactly 1 byte (or whatever the smallest addressable unit is on the computer). In othe",
+            "similarity": 0.711514,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "baea0f8bfbe3417294f686e05fb9d832",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 25,
+            "chapter": "",
+            "locator": "第 25 页",
+            "excerpt": "defined to\nbe exactly 1 byte (or whatever the smallest addressable unit is on the computer). In other words,\nsizeof(char) is always 1. We then cast the resulting (char*) back to an (int*). You can\nuse casting like this to change the code the compiler generates. The compiler just blindly follows\nyour orders.\np = (int*) ( ((char*)p) + 12);",
+            "similarity": 0.684476,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "186394724c45407e8b15ffc217f81544",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 27,
+            "chapter": "",
+            "locator": "第 27 页",
+            "excerpt": "27\nAssert\nArray out of bounds references are an extremely common form of C run-time error. You can use\nthe assert() function to sprinkle your code with your own bounds checks. A few seconds putting in\nassert statements can save you hours of debugging.\n#include <assert.h>\n{\nint ints[MAX_INTS];\ni = foo(<something complicated>); // i should be in bounds,\n// but is it really?\nassert(i>=0);\nassert(i<MAX_INTS);\nints[i] = 0;\nArray Names Are Const\nOne subtle distinction between an array and a pointer, is that the pointer which represents the base\naddress of an array cannot be changed in the code. Technically, the array base address is a const\npointer. The constraint applies to the name of the array where it is declared in the code— the\nvariable ints in the example below.\n{\nint ints[100]\nint *p;\nint i;\narray = NULL; // no, cannot change the base addr ptr\narray = &i; // no\narray = array + 1; // no",
+            "similarity": 0.676222,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "518cd401c969491192730cdec60e75e0",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 23,
+            "chapter": "",
+            "locator": "第 23 页",
+            "excerpt": "23\n{\nint intArray[6];\nintArray[3] = 13;\n}\n0 1 2 3 4 5\nintArray (intArray+3)\nIndex\nOffset\nin bytes =\n n * elem_size\n0 4 8 12 16 20\nAssume sizeof(int) = 4i.e. Each array \nelement takes up 4 bytes.\n13\n12 bytes of offset\n'+' Syntax\nIn a closely related piece of syntax, a + between a pointer and an integer does the same offset\ncomputation, but leaves the result as a pointer. The square bracket syntax gives the nth element\nwhile the + syntax gives a pointer to the nth element.\nSo the expression (intArray + 3) is a pointer to the integer intArray[3]. (intArray +\n3) is of type (int*) while intArray[3] is of type int. The two expression only differ by\nwhether the pointer is dereferenced or not. So the expression (intArray + 3) is exactly\nequivalent to the expression (&(intArray[3])). In fact those two probably compile to exactly\nthe same code. They both represent a pointer to the element at index",
+            "similarity": 0.711527,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "a5a0b7ca402a4885897d928c2b01ecad",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 6,
+            "chapter": "",
+            "locator": "第 6 页",
+            "excerpt": " have an expression of type float\nbut need an int. This happens when assigning a float to an int or passing a float to a function which\ntakes an int. This automatic conversion can cause bugs if you didn't intend that the fractional part\nbe dropped.\nHere's an example of the sort of code where the truncation can cause a bugs: the following\n",
+            "similarity": 0.543798,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          }
+        ],
+        "resource_gaps": [
+          {
+            "knowledge_id": "10f78e0efeec423bb26a868787d7cebf",
+            "kind": "exercise",
+            "message": "an array is formed by laying out all the elements contiguously in memory：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "12f28f15cdf84c2bac11f2a27beeb741",
+            "kind": "exercise",
+            "message": "(p+1) points to the next element in the array：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "154ac6120f4c4549957c574cfdf4be62",
+            "kind": "exercise",
+            "message": "intArray[3] is exactly equivalent to *(intArray + 3)：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "1d536498242c4509acc6fd13ecd8a71c",
+            "kind": "exercise",
+            "message": "address of nth element = address_of_0th_element + (n * element_size_in_bytes)：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "23b0290c3a4144f181647c6a408ad2df",
+            "kind": "exercise",
+            "message": "数组表达式到首元素指针的转换：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "4bbffc5c7b654cda8e4112fc8f7357fe",
+            "kind": "exercise",
+            "message": "The code above increments p by 12 ints：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "9f1e94dfe53d4cb5a8e16e90eb9b3613",
+            "kind": "exercise",
+            "message": "The square bracket syntax [] deals with this address arithmetic for you：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "be5fa80d0ac94b21bb26469e6d7c3885",
+            "kind": "exercise",
+            "message": "a + between a pointer and an integer does the same offset computation：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "cc5d82d6ac29459c95e78e1b682ebe72",
+            "kind": "exercise",
+            "message": "telling the compiler that the pointer points to char instead of int：当前课程缺少映射的练习。"
+          }
+        ],
+        "graph_context": {
+          "status": "available",
+          "backend": "neo4j",
+          "seed_ids": [
+            "ce8e5058dcba4a3da0ed19777eabf49e",
+            "cc5d82d6ac29459c95e78e1b682ebe72"
+          ],
+          "nodes": [
+            {
+              "id": "4bbffc5c7b654cda8e4112fc8f7357fe",
+              "name": "The code above increments p by 12 ints",
+              "description": "p = p + 12 按 int 单位增加，而非 12 字节。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 25 页",
+                "quote": "The code above increments p by 12 ints.",
+                "chunk_id": "9e8d8335f657425a9c3ffb423c23b9f1",
+                "char_start": 403,
+                "char_end": 442
+              }
+            },
+            {
+              "id": "cc5d82d6ac29459c95e78e1b682ebe72",
+              "name": "telling the compiler that the pointer points to char instead of int",
+              "description": "通过强制转换让编译器按 char（1 字节）计算偏移。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 25 页",
+                "quote": "It works by\ntelling the compiler that the pointer points to char instead of int.",
+                "chunk_id": "9e8d8335f657425a9c3ffb423c23b9f1",
+                "char_start": 699,
+                "char_end": 779
+              }
+            },
+            {
+              "id": "ce8e5058dcba4a3da0ed19777eabf49e",
+              "name": "用assert辅助检查下标",
+              "description": "assert可以辅助调试检查，条件需覆盖有效范围且断言未被关闭；不能将其作为唯一的生产边界防护。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 27 页",
+                "quote": "assert(i<MAX_INTS);",
+                "chunk_id": "186394724c45407e8b15ffc217f81544",
+                "char_start": 389,
+                "char_end": 408
+              }
+            }
+          ],
+          "relations": [
+            {
+              "source": "4bbffc5c7b654cda8e4112fc8f7357fe",
+              "target": "cc5d82d6ac29459c95e78e1b682ebe72",
+              "kind": "SIMILAR_TO",
+              "reason": "两者都讨论指针类型如何决定偏移量。",
+              "provenance": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 25 页",
+                "quote": "The compiler figures all this out based on the type of\nthe pointer.",
+                "chunk_id": "9e8d8335f657425a9c3ffb423c23b9f1",
+                "char_start": 542,
+                "char_end": 609
+              }
+            }
+          ]
+        },
+        "diagnostics": {
+          "version": "rag2.v1",
+          "scheme": "hybrid_rerank_graph",
+          "route": "lesson",
+          "course_versions": {
+            "stage35c1a-essential-c": "b1da779ee44f4d81b50db3dbbd8c3e38"
+          },
+          "candidate_count": 16,
+          "dense_status": "available",
+          "lexical": "bm25",
+          "reranker_status": "applied",
+          "reranker_model": "BAAI/bge-reranker-v2-m3",
+          "reranker_tokens": null,
+          "reranker_estimate_cny": 0.013384,
+          "graph_expanded_nodes": 1,
+          "graph_added_chunks": 0,
+          "context_chars": 4495,
+          "elapsed_ms": 821.308,
+          "warnings": []
+        }
+      },
+      "citations": [
+        {
+          "chunk_id": "9e8d8335f657425a9c3ffb423c23b9f1",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 25,
+          "chapter": "",
+          "locator": "第 25 页",
+          "excerpt": "25\nPointer Type Effects\nBoth [] and + implicitly use the compile time type of the pointer to compute the element_size which\neffects the offset arithmetic. When looking at code, it's easy to assume that everything is in the\nunits of bytes.\nint *p;\np = p + 12; // at run-time, what does this add to p? 12?\nThe above code does not add the number 12 to the address in p— that would increment p by 12\nbytes. The code above increments p by 12 ints. Each int takes 4 bytes, so at run time the code will\neffectively increment the address in p by 48. The compiler figures all this out based on the type of\nthe pointer.\nUsing casts, the following code really does just add 12 to the address in the pointer p. It works by\ntelling the compiler that the pointer points to char instead of int. The size of char is defined to\nbe exactly 1 byte (or whatever the smallest addressable unit is on the computer). In othe",
+          "similarity": 0.711514,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "Both [] and + implicitly use the compile time type of the pointer to compute the element_size which"
+        },
+        {
+          "chunk_id": "9e8d8335f657425a9c3ffb423c23b9f1",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 25,
+          "chapter": "",
+          "locator": "第 25 页",
+          "excerpt": "25\nPointer Type Effects\nBoth [] and + implicitly use the compile time type of the pointer to compute the element_size which\neffects the offset arithmetic. When looking at code, it's easy to assume that everything is in the\nunits of bytes.\nint *p;\np = p + 12; // at run-time, what does this add to p? 12?\nThe above code does not add the number 12 to the address in p— that would increment p by 12\nbytes. The code above increments p by 12 ints. Each int takes 4 bytes, so at run time the code will\neffectively increment the address in p by 48. The compiler figures all this out based on the type of\nthe pointer.\nUsing casts, the following code really does just add 12 to the address in the pointer p. It works by\ntelling the compiler that the pointer points to char instead of int. The size of char is defined to\nbe exactly 1 byte (or whatever the smallest addressable unit is on the computer). In othe",
+          "similarity": 0.711514,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "The above code does not add the number 12 to the address in p— that would increment p by 12\nbytes. The code above increments p by 12 ints."
+        },
+        {
+          "chunk_id": "baea0f8bfbe3417294f686e05fb9d832",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 25,
+          "chapter": "",
+          "locator": "第 25 页",
+          "excerpt": "defined to\nbe exactly 1 byte (or whatever the smallest addressable unit is on the computer). In other words,\nsizeof(char) is always 1. We then cast the resulting (char*) back to an (int*). You can\nuse casting like this to change the code the compiler generates. The compiler just blindly follows\nyour orders.\np = (int*) ( ((char*)p) + 12);",
+          "similarity": 0.684476,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "defined to\nbe exactly 1 byte (or whatever the smallest addressable unit is on the computer). In other words,\nsizeof(char) is always 1."
+        },
+        {
+          "chunk_id": "186394724c45407e8b15ffc217f81544",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 27,
+          "chapter": "",
+          "locator": "第 27 页",
+          "excerpt": "27\nAssert\nArray out of bounds references are an extremely common form of C run-time error. You can use\nthe assert() function to sprinkle your code with your own bounds checks. A few seconds putting in\nassert statements can save you hours of debugging.\n#include <assert.h>\n{\nint ints[MAX_INTS];\ni = foo(<something complicated>); // i should be in bounds,\n// but is it really?\nassert(i>=0);\nassert(i<MAX_INTS);\nints[i] = 0;\nArray Names Are Const\nOne subtle distinction between an array and a pointer, is that the pointer which represents the base\naddress of an array cannot be changed in the code. Technically, the array base address is a const\npointer. The constraint applies to the name of the array where it is declared in the code— the\nvariable ints in the example below.\n{\nint ints[100]\nint *p;\nint i;\narray = NULL; // no, cannot change the base addr ptr\narray = &i; // no\narray = array + 1; // no",
+          "similarity": 0.676222,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "Array out of bounds references are an extremely common form of C run-time error. You can use\nthe assert() function to sprinkle your code with your own bounds checks."
+        },
+        {
+          "chunk_id": "186394724c45407e8b15ffc217f81544",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 27,
+          "chapter": "",
+          "locator": "第 27 页",
+          "excerpt": "27\nAssert\nArray out of bounds references are an extremely common form of C run-time error. You can use\nthe assert() function to sprinkle your code with your own bounds checks. A few seconds putting in\nassert statements can save you hours of debugging.\n#include <assert.h>\n{\nint ints[MAX_INTS];\ni = foo(<something complicated>); // i should be in bounds,\n// but is it really?\nassert(i>=0);\nassert(i<MAX_INTS);\nints[i] = 0;\nArray Names Are Const\nOne subtle distinction between an array and a pointer, is that the pointer which represents the base\naddress of an array cannot be changed in the code. Technically, the array base address is a const\npointer. The constraint applies to the name of the array where it is declared in the code— the\nvariable ints in the example below.\n{\nint ints[100]\nint *p;\nint i;\narray = NULL; // no, cannot change the base addr ptr\narray = &i; // no\narray = array + 1; // no",
+          "similarity": 0.676222,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "One subtle distinction between an array and a pointer, is that the pointer which represents the base\naddress of an array cannot be changed in the code."
+        }
+      ]
+    },
+    {
+      "session_id": "28047ae5ada54d0092d70a3655ec6557",
+      "mode": "llm",
+      "body_chars": 2667,
+      "body": "### 为什么 `5/2` 得到 `2`？\n\n在 C 语言中，**整数除法（Integer Division）** 的行为取决于操作数的类型。如果两个操作数都是整数（`int`），编译器会执行整数除法，结果会**向零截断**（即丢弃小数部分）。\n\n教材明确指出：\n> \"\\\"/\\\" with two integer arguments will do integer division. If either argument is a float, it does floating point division. So \\\"6 / 4\\\" evaluates to 1 while \\\"6 / 4.0\\\" evaluates to 1.5.\"\n\n因此，`5 / 2` 中 `5` 和 `2` 都是 `int`，结果为 `2`（而不是 `2.5`）。\n\n---\n\n### 如果先赋给 `double` 能得到 `2.5` 吗？\n\n**不能。** 如果你写：\n```c\ndouble result = 5 / 2;\n```\n这仍然会得到 `2.0`。因为 `5 / 2` 是**先计算**的，此时两个操作数都是 `int`，所以执行的是整数除法，结果是 `2`。然后这个整数 `2` 被隐式转换为 `double`，变成 `2.0`。\n\n教材中提到类型转换的规则：\n> \"Assigning from an integer to a smaller integer (e.g.. long to int, or int to char) drops the most significant bits. Assigning from a floating point type to an integer drops the fractional part of the number.\"\n\n虽然这里讲的是浮点转整数，但反过来也说明：**转换发生在赋值时，而除法运算本身已经完成**。你必须在除法发生前就让至少一个操作数是浮点数。\n\n---\n\n### 怎样正确得到 `2.5`？\n\n要让 `5 / 2` 得到 `2.5`，你需要确保**至少有一个操作数是浮点类型**（如 `float` 或 `double`）。有以下几种方法：\n\n#### 方法 1：使用浮点字面量\n```c\ndouble result = 5.0 / 2;   // 5.0 是 double，触发浮点除法\n// 或者\ndouble result = 5 / 2.0;   // 2.0 是 double，同样触发浮点除法\n```\n\n#### 方法 2：显式类型转换（Cast）\n```c\nint a = 5;\nint b = 2;\ndouble result = (double)a / b;  // 将 a 转换为 double，再除以 b\n```\n\n#### 完整示例代码\n```c\n#include <stdio.h>\n\nint main() {\n    // 错误做法：整数除法\n    printf(\"5 / 2 = %d\\n\", 5 / 2);           // 输出: 2\n    \n    // 错误做法：先算整数除法，再赋值给 double\n    double wrong = 5 / 2;\n    printf(\"wrong (5/2 assigned to double) = %.1f\\n\", wrong);  // 输出: 2.0\n    \n    // 正确做法 1：使用浮点字面量\n    double correct1 = 5.0 / 2;\n    printf(\"correct1 (5.0/2) = %.1f\\n\", correct1);             // 输出: 2.5\n    \n    // 正确做法 2：显式类型转换\n    int a = 5, b = 2;\n    double correct2 = (double)a / b;\n    printf(\"correct2 ((double)a/b) = %.1f\\n\", correct2);       // 输出: 2.5\n    \n    return 0;\n}\n```\n\n---\n\n### 负数整数除法有什么需要注意的？\n\nC 语言标准规定，整数除法的结果**向零截断**（truncation toward zero）。这意味着：\n\n- `7 / 2` → `3`（正数向下取整到零）\n- `-7 / 2` → `-3`（负数向上取整到零，不是 `-4`）\n\n这与数学中的“向下取整”（floor）不同。例如，Python 中 `-7 // 2` 等于 `-4`，但 C 语言中 `-7 / 2` 等于 `-3`。\n\n此外，**取模运算符 `%`** 的结果符号与被除数相同：\n- `7 % 2` → `1`\n- `-7 % 2` → `-1`\n\n复习卡中也提到：\n> \"整数除法向零截断，负数取模的余数与被除数同号\"\n\n因此，在处理负数除法时，务必注意截断方向，避免逻辑错误。\n\n---\n\n### 教材来源\n\n以上解释基于以下课程材料片段：\n\n1. **关于整数除法与浮点除法的区别**：\n   - 来源：`Essential_C.pdf` 第 11 页\n   - 引用：\"\\\"/\\\" with two integer arguments will do integer division. If either argument is a float, it does floating point division. So \\\"6 / 4\\\" evaluates to 1 while \\\"6 / 4.0\\\" evaluates to 1.5.\"\n\n2. **关于类型转换规则**：\n   - 来源：`Essential_C.pdf` 第 6 页\n   - 引用：\"Assigning from a floating point type to an integer drops the fractional part of the number.\"\n\n3. **关于负数除法与取模行为**：\n   - 来源：复习卡 `resource-00-08`（算术运算）\n   - 引用：\"整数除法向零截断，负数取模的余数与被除数同号\"",
+      "model_usage": {
+        "status": "reported",
+        "model": "qwen3.8-flash",
+        "pricing_basis": "aliyun-beijing-list-2026-11-04",
+        "input_tokens": 7462,
+        "output_tokens": 1639,
+        "estimate_cny": 0.0103949
+      },
+      "model_attempts": 1,
+      "model_error": null,
+      "citation_verification": {
+        "version": "citation-verification.v1",
+        "status": "verified",
+        "exact_count": 1,
+        "normalized_count": 1,
+        "unverified_count": 0,
+        "missing_count": 0,
+        "reasons": []
+      },
+      "lesson_context": null,
+      "course_materials": {
+        "version": "course-retrieval.v1",
+        "status": "available",
+        "message": "检索片段仅提供课程依据，不代表已证实学生薄弱知识。",
+        "sources": [
+          {
+            "chunk_id": "df8f28dfc0b0445ba33e35de89b1334a",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 11,
+            "chapter": "",
+            "locator": "第 11 页",
+            "excerpt": "11\nMathematical Operators\n+ Addition\n- Subtraction\n/ Division\n* Multiplication\n% Remainder\nvar++ Post-increment\n++var Pre-increment\nvar-- Post-decrement\n--var Pre-decrement\n\"/\" with two integer arguments will do integer division.  If either argument is a float, it does\nfloating point division.  So \"6 / 4\" evaluates to 1 while \"6 / 4.0\" evaluates to 1.5.  Pre-increment\nchanges the value of the variable before it is used; post-increment changes the value after it is used.\nPost-increment is bar far the most common form used.\nx = 1;\ny = 1;\nprintf(\"%d\\n\", x++); /* Output: 1 */\nprintf(\"%d\\n\", ++y); /* Output: 2 */\nprintf(\"%d\\n\", x); /* Output: 2 */\nprintf(\"%d\\n\", y); /* Output: 2 */\nLogical Operators\nRemember that a value of 0 is consider false, anything else is considered true. The operators\nevaluate left to right and stop as soon as the truth or falsity of the expression can be deduced.\n(Suc",
+            "similarity": 0.544741,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "6932561bd6e043929d69a0c9b4eac737",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 10,
+            "chapter": "",
+            "locator": "第 10 页",
+            "excerpt": "her, more\nobscure, uses involving nested ='s are considered a bit vulgar.\nx = y = z = 10; /* Multiple assignment */\nif ((ch = getchar()) >= 'A') ... /* Assign and test */\nA tragically common mistake is to use a single equal when you meant to use a double equal.\nConsider this code:\nif (x = 3) ...\nThis code does not test if x has the value 3. Rather, it assigns 3 to x, then since 3 is a non-zero\nvalue the condition of the if is always true.\nC also includes a host of other assignment operators which include an operation with the\nassignment. For example \"+=\" adds the right hand expression to the variable.  x = x + 10;\ncan be reduced to x += 10;. This is most useful if x is a long expression such as\nperson->relatives.mom.numChildren += 2;. It will not compile into any faster code,\nunless your compiler is especially lame— it's really just a notational shorthand.\n= Assign— also returns the valu",
+            "similarity": 0.512947,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "797f681f84b942cc96e39d443ed1a7a8",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 19,
+            "chapter": "",
+            "locator": "第 19 页",
+            "excerpt": "19\nThe following example illustrates passing a reference parameter twice. In this example, Swap is\ncalled to exchange x and y. After Swap executes, IncrementAndSwap is called.\nIncrementAndSwap passes a and b (as opposed to &a and &b) to Swap. This is because both\nof these variables are already pointers.\n#include <stdio.h>\nmain()\n{\n    int x = 10;\n    int y = 20;\n    Swap(&x, &y);\n    printf(\"%d %d\\n\", x, y);\n    increment_and_swap(&x, &y);\n    printf(\"%d %d\\n\", x, y);\n}\nSwap(int *a, int *b)\n{\nint temp;\ntemp = *a;\n*a = *b;\n*b = temp;\n}\nIncrementAndSwap(int *a, int *b)\n{\n(*a)++;\n(*b)++;\nSwap(a, b); /* don't need & here since a and b are already */\n/* int*'s */\n}",
+            "similarity": 0.524028,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "d8d3680371dc492f859ececbff558da8",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 29,
+            "chapter": "",
+            "locator": "第 29 页",
+            "excerpt": "LE *out);  Writes char to file, returns EOF on err.\nint ungetc(int ch, FILE *in); Push one fgetc char back, may not ungetc EOF, EOF on err\nprintf\n%d int, %s (char*), %f double, %e (double, scientific notation)\nstandard, automatically open FILE*'s: stdin, stdout, stderr\neg printf(\"%d %s\\n\", 4, \"string\"); ==> prints:4 string\nprintf goes to stdout by default, fprintf(FILE *out,...) takes a FILE *param\nctype.h\nMacros for testing the type of a character: isalpha(ch) alphabetic upper or lower,\nislower(ch), isupper(), isspace(ch) tab space newline etc., isdigit(ch)\ntolower(ch) and toupper(ch) conversions- work on any char, no need to test first\nstring.h\nNone of the string routines allocate memory, the client is responsible for making sure there\nis enough space. Most of these return the string just written which is mostly useless.\nsize_t strlen(const char* string);  ret the number of chars. strl",
+            "similarity": 0.453646,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "5fdbb98bfe28441392ac15e0b69643af",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 6,
+            "chapter": "",
+            "locator": "第 6 页",
+            "excerpt": "6\nConversions\nThere are a few built-in conversions which convert between different numeric types. The compiler\nwill use them when you assign different but convertible types. Assigning from an integer to a\nsmaller integer (e.g.. long to int, or int to char) drops the most significant bits. Assigning\nfrom a floating point type to an integer drops the fractional part of the number.\nchar c;\nint i;\ni = 321;\nc = i;\nThe assignment will drop the upper bits of the integer 321.  The lower 8 bits of the number 321\nrepresents the number 65 (321 - 256). So the value of c will be (char)65 which is 'A'.\nfloat pi;\nint i;\npi = 3.14159;\ni = pi;\nThe assignment from a float to an integer will drop the fractional part of the number, so the result\nwill be to give i the value 3. This conversion will whenever you have an expression of type float\nbut need an int. This happens when assigning a float to an int or ",
+            "similarity": 0.481303,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          }
+        ],
+        "resource_gaps": [
+          {
+            "knowledge_id": "kp-01-01",
+            "kind": "exercise",
+            "message": "变量声明：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "kp-01-01",
+            "kind": "material_mapping",
+            "message": "变量声明：尚无明确绑定的课程资料，请教师确认覆盖范围。"
+          },
+          {
+            "knowledge_id": "kp-01-09",
+            "kind": "exercise",
+            "message": "算术运算：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "kp-01-09",
+            "kind": "material_mapping",
+            "message": "算术运算：尚无明确绑定的课程资料，请教师确认覆盖范围。"
+          },
+          {
+            "knowledge_id": "kp-02-01",
+            "kind": "exercise",
+            "message": "if条件：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "kp-02-01",
+            "kind": "material_mapping",
+            "message": "if条件：尚无明确绑定的课程资料，请教师确认覆盖范围。"
+          },
+          {
+            "knowledge_id": "kp-02-06",
+            "kind": "exercise",
+            "message": "for循环：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "kp-02-06",
+            "kind": "material_mapping",
+            "message": "for循环：尚无明确绑定的课程资料，请教师确认覆盖范围。"
+          }
+        ],
+        "graph_context": null,
+        "diagnostics": {
+          "version": "rag2.v1",
+          "scheme": "hybrid_rerank",
+          "route": "lexical",
+          "course_versions": {
+            "stage35c1a-essential-c": "b1da779ee44f4d81b50db3dbbd8c3e38"
+          },
+          "candidate_count": 16,
+          "dense_status": "available",
+          "lexical": "bm25",
+          "reranker_status": "applied",
+          "reranker_model": "BAAI/bge-reranker-v2-m3",
+          "reranker_tokens": null,
+          "reranker_estimate_cny": 0.013617,
+          "graph_expanded_nodes": 0,
+          "graph_added_chunks": 0,
+          "context_chars": 4268,
+          "elapsed_ms": 795.001,
+          "warnings": []
+        }
+      },
+      "citations": [
+        {
+          "chunk_id": "df8f28dfc0b0445ba33e35de89b1334a",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 11,
+          "chapter": "",
+          "locator": "第 11 页",
+          "excerpt": "11\nMathematical Operators\n+ Addition\n- Subtraction\n/ Division\n* Multiplication\n% Remainder\nvar++ Post-increment\n++var Pre-increment\nvar-- Post-decrement\n--var Pre-decrement\n\"/\" with two integer arguments will do integer division.  If either argument is a float, it does\nfloating point division.  So \"6 / 4\" evaluates to 1 while \"6 / 4.0\" evaluates to 1.5.  Pre-increment\nchanges the value of the variable before it is used; post-increment changes the value after it is used.\nPost-increment is bar far the most common form used.\nx = 1;\ny = 1;\nprintf(\"%d\\n\", x++); /* Output: 1 */\nprintf(\"%d\\n\", ++y); /* Output: 2 */\nprintf(\"%d\\n\", x); /* Output: 2 */\nprintf(\"%d\\n\", y); /* Output: 2 */\nLogical Operators\nRemember that a value of 0 is consider false, anything else is considered true. The operators\nevaluate left to right and stop as soon as the truth or falsity of the expression can be deduced.\n(Suc",
+          "similarity": 0.544741,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "\"/\" with two integer arguments will do integer division.  If either argument is a float, it does\nfloating point division.  So \"6 / 4\" evaluates to 1 while \"6 / 4.0\" evaluates to 1.5."
+        },
+        {
+          "chunk_id": "5fdbb98bfe28441392ac15e0b69643af",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 6,
+          "chapter": "",
+          "locator": "第 6 页",
+          "excerpt": "6\nConversions\nThere are a few built-in conversions which convert between different numeric types. The compiler\nwill use them when you assign different but convertible types. Assigning from an integer to a\nsmaller integer (e.g.. long to int, or int to char) drops the most significant bits. Assigning\nfrom a floating point type to an integer drops the fractional part of the number.\nchar c;\nint i;\ni = 321;\nc = i;\nThe assignment will drop the upper bits of the integer 321.  The lower 8 bits of the number 321\nrepresents the number 65 (321 - 256). So the value of c will be (char)65 which is 'A'.\nfloat pi;\nint i;\npi = 3.14159;\ni = pi;\nThe assignment from a float to an integer will drop the fractional part of the number, so the result\nwill be to give i the value 3. This conversion will whenever you have an expression of type float\nbut need an int. This happens when assigning a float to an int or ",
+          "similarity": 0.481303,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "Assigning\nfrom a floating point type to an integer drops the fractional part of the number."
+        }
+      ]
+    },
+    {
+      "session_id": "837659190d4a4297872029c1547a1e8d",
+      "mode": "llm",
+      "body_chars": 2218,
+      "body": "在C语言中，数组和指针虽然经常互换使用（特别是在函数参数传递时），但它们在本质上是不同的概念。结合课程材料，我们可以从内存布局、下标运算和指针算术来理解它们的关系与区别。\n\n### 1. 核心区别：对象 vs 地址\n*   **数组**是一个连续内存块的对象，用于存储多个相同类型的元素。数组名代表这块内存的起始地址。\n*   **指针**是一个变量，其值存储的是另一个变量的内存地址。\n\n**关键差异：**\n*   **可修改性**：指针变量的值（即它指向的地址）是可以改变的；而数组名代表的基地址是常量，不能被重新赋值或移动。\n*   **大小计算 (`sizeof`)**：`sizeof(array)` 返回整个数组占用的字节数（元素个数 × 单个元素大小）；`sizeof(pointer)` 仅返回指针本身的大小（例如在64位系统上通常是8字节）。\n\n### 2. 内存布局与下标关系\n根据教材第23页的描述，数组在内存中是线性排列的。假设 `int intArray[6]`，且每个 `int` 占4字节：\n*   **索引 (Index)**：0, 1, 2, 3, 4, 5\n*   **偏移量 (Offset in bytes)**：$n \\times \\text{elem\\_size}$。例如，索引3的偏移量是 $3 \\times 4 = 12$ 字节。\n*   **地址计算**：`&intArray[3]` 等价于 `intArray + 3`。\n\n教材指出：“The array name acts like a pointer to the first element”（数组名表现得像指向首元素的指针）。这意味着在许多表达式中，数组名会自动转换为指向其第一个元素的指针。\n\n### 3. 指针算术与 `[]` 运算符\n教材第26页强调：“the compiler does not distinguish meaningfully between arrays and pointers— they both just look like pointers.”（编译器在大多数情况下不区分数组和指针——它们看起来都像指针。）\n\n*   **等价性**：对于任何指针或数组名 `P` 和整数 `i`，表达式 `P[i]` 完全等价于 `*(P + i)`。\n*   **实现机制**：当你写 `intArray[3] = 13;` 时，编译器实际上是在做指针算术：取 `intArray` 的首地址，加上 `3 * sizeof(int)` 的偏移量，然后在该地址写入值。\n\n### 4. 为什么需要区分？（常见陷阱）\n尽管语法相似，但在以下情况必须严格区分：\n1.  **声明阶段**：`int arr[10];` 分配了40字节的栈空间；`int *ptr;` 只分配了指针大小的空间（如8字节），并未分配数据存储空间。\n2.  **赋值操作**：你不能执行 `arr = ptr;` 或 `arr++`，因为数组名是常量左值；但你可以执行 `ptr = arr;` 或 `ptr++`。\n3.  **越界检查**：教材第27页提到，“Array out of bounds references are an extremely common form of C run-time error... C doesn't do any bounds checking.”（数组越界引用是极常见的运行时错误……C不做边界检查。）无论是通过数组下标还是指针算术访问内存，如果超出合法范围，都会导致未定义行为。建议使用 `assert()` 进行调试保护。\n\n### 总结示例\n```c\n#include <stdio.h>\n#include <assert.h>\n\nint main() {\n    int intArray[6]; // 数组：占据 6 * sizeof(int) 的连续内存\n    int *intPtr;     // 指针：占据 sizeof(int*) 的内存，存储一个地址\n\n    // 初始化数组\n    for(int i=0; i<6; i++) {\n        intArray[i] = i * 10;\n    }\n\n    // 指针指向数组首元素\n    intPtr = intArray; \n\n    // 验证等价性：intArray[3] 和 *(intPtr + 3) 应该相同\n    assert(intArray[3] == *(intPtr + 3));\n    printf(\"Value at index 3: %d\\n\", intArray[3]); // 输出 30\n\n    // 区别演示：\n    // intArray++; // 编译错误！数组名不可自增\n    intPtr++;      // 合法！指针可以移动，现在指向 intArray[1]\n    \n    return 0;\n}\n```\n\n**学习建议：**\n理解“数组退化为指针”的规则及其例外（`sizeof` 和 `&` 操作符）是掌握C语言内存模型的关键。请重点复习变量声明（kp-01-01）和算术运算（kp-01-09）中的类型兼容性部分。",
+      "model_usage": {
+        "status": "reported",
+        "model": "qwen3.8-flash",
+        "pricing_basis": "aliyun-beijing-list-2026-11-04",
+        "input_tokens": 7448,
+        "output_tokens": 1491,
+        "estimate_cny": 0.0099841
+      },
+      "model_attempts": 1,
+      "model_error": null,
+      "citation_verification": {
+        "version": "citation-verification.v1",
+        "status": "verified",
+        "exact_count": 3,
+        "normalized_count": 0,
+        "unverified_count": 0,
+        "missing_count": 0,
+        "reasons": []
+      },
+      "lesson_context": null,
+      "course_materials": {
+        "version": "course-retrieval.v1",
+        "status": "available",
+        "message": "检索片段仅提供课程依据，不代表已证实学生薄弱知识。",
+        "sources": [
+          {
+            "chunk_id": "edfb0f77df2c43f2885aaf657c97ffa2",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 26,
+            "chapter": "",
+            "locator": "第 26 页",
+            "excerpt": "26\nArrays and Pointers\nOne effect of the C array scheme is that the compiler does not distinguish meaningfully between\narrays and pointers— they both just look like pointers. In the following example, the value of\nintArray is a pointer to the first element in the array so it's an (int*). The value of the\nvariable intPtr is also (int*) and it is set to point to a single integer i. So what's the\ndifference between intArray and intPtr? Not much as far as the compiler is concerned. They\nare both just (int*) pointers, and the compiler is perfectly happy to apply the [] or + syntax to\neither. It's the programmer's responsibility to ensure that the elements referred to by a [] or +\noperation really are there. Really its just the same old rule that C doesn't do any bounds checking.\nC thinks of the single integer i as just a sort of degenerate array of size 1.\n{\nint intArray[6];\nint *intPtr;\nint ",
+            "similarity": 0.646105,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "0593028e87b247c1b7a0e3475b1816c2",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 4,
+            "chapter": "",
+            "locator": "第 4 页",
+            "excerpt": "4\nThe pointer type declarations follow the same rule of thumb as the arrays— think of the right hand\nside as a sample expression where the left hand side is the type of that expression. Here are a few\nmore obscure variable types:\nstruct fraction **fp;    /* a pointer to a pointer to a struct fraction */\nstruct fraction fract_array[20];  /* an array of 20 struct fractions */\nstruct fraction *fract_ptr_array[20];   /* an array of 20 pointers to */\n                                        /* struct fractions           */\nOne nice thing about the C type syntax is that it avoids the circular definition problems which come\nup when a pointer structure needs to refer to itself. The following definition defines a node in a\nlinked list. Note that no forward references are needed.\nstruct node {\n    int data;\n    struct node *next;\n}\nAddress Operators\n* Dereference\n-> Dereference pointer and select a",
+            "similarity": 0.630774,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "6c31e8eb025e417ea3f0dfa8b5ce7901",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 1,
+            "chapter": "",
+            "locator": "第 1 页",
+            "excerpt": "s are constructed. The indicated sizes are just common choices— the language does not\ndepend on specific sizes.\nIntegral Types\nchar characters (1 byte)\nshort small integers (2 bytes)\nint default integer (2 or 4 bytes)\nlong large integers (also 4 bytes)\nThe integer types can be preceded by the qualifier \"unsigned\" which makes it impossible to\nrepresent negative numbers, but doubles the size of the largest positive number possible. Pointers\nare a form of unsigned int. The integral types are all \"compatible\" with each other since they all are\nreally just integers. Characters and the various integers can be combined in arithmetic expressions\nsuch as ('b' + 5).\nFloating point Types\nfloat real number (4 bytes)\ndouble real number (8 bytes)\nVariables\nIn C variable and parameter declaration, the type comes first. Multiple variables can be declared to\nbe the same type be separating them with comma",
+            "similarity": 0.600876,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "186394724c45407e8b15ffc217f81544",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 27,
+            "chapter": "",
+            "locator": "第 27 页",
+            "excerpt": "27\nAssert\nArray out of bounds references are an extremely common form of C run-time error. You can use\nthe assert() function to sprinkle your code with your own bounds checks. A few seconds putting in\nassert statements can save you hours of debugging.\n#include <assert.h>\n{\nint ints[MAX_INTS];\ni = foo(<something complicated>); // i should be in bounds,\n// but is it really?\nassert(i>=0);\nassert(i<MAX_INTS);\nints[i] = 0;\nArray Names Are Const\nOne subtle distinction between an array and a pointer, is that the pointer which represents the base\naddress of an array cannot be changed in the code. Technically, the array base address is a const\npointer. The constraint applies to the name of the array where it is declared in the code— the\nvariable ints in the example below.\n{\nint ints[100]\nint *p;\nint i;\narray = NULL; // no, cannot change the base addr ptr\narray = &i; // no\narray = array + 1; // no",
+            "similarity": 0.619284,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "518cd401c969491192730cdec60e75e0",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 23,
+            "chapter": "",
+            "locator": "第 23 页",
+            "excerpt": "23\n{\nint intArray[6];\nintArray[3] = 13;\n}\n0 1 2 3 4 5\nintArray (intArray+3)\nIndex\nOffset\nin bytes =\n n * elem_size\n0 4 8 12 16 20\nAssume sizeof(int) = 4i.e. Each array \nelement takes up 4 bytes.\n13\n12 bytes of offset\n'+' Syntax\nIn a closely related piece of syntax, a + between a pointer and an integer does the same offset\ncomputation, but leaves the result as a pointer.",
+            "similarity": 0.596267,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          }
+        ],
+        "resource_gaps": [
+          {
+            "knowledge_id": "kp-01-01",
+            "kind": "exercise",
+            "message": "变量声明：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "kp-01-01",
+            "kind": "material_mapping",
+            "message": "变量声明：尚无明确绑定的课程资料，请教师确认覆盖范围。"
+          },
+          {
+            "knowledge_id": "kp-01-09",
+            "kind": "exercise",
+            "message": "算术运算：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "kp-01-09",
+            "kind": "material_mapping",
+            "message": "算术运算：尚无明确绑定的课程资料，请教师确认覆盖范围。"
+          },
+          {
+            "knowledge_id": "kp-02-01",
+            "kind": "exercise",
+            "message": "if条件：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "kp-02-01",
+            "kind": "material_mapping",
+            "message": "if条件：尚无明确绑定的课程资料，请教师确认覆盖范围。"
+          },
+          {
+            "knowledge_id": "kp-02-06",
+            "kind": "exercise",
+            "message": "for循环：当前课程缺少映射的练习。"
+          },
+          {
+            "knowledge_id": "kp-02-06",
+            "kind": "material_mapping",
+            "message": "for循环：尚无明确绑定的课程资料，请教师确认覆盖范围。"
+          }
+        ],
+        "graph_context": {
+          "status": "no_matches",
+          "backend": "neo4j",
+          "seed_ids": [
+            "23b0290c3a4144f181647c6a408ad2df",
+            "ce8e5058dcba4a3da0ed19777eabf49e"
+          ],
+          "nodes": [
+            {
+              "id": "23b0290c3a4144f181647c6a408ad2df",
+              "name": "数组表达式到首元素指针的转换",
+              "description": "许多表达式中数组会转换为指向首元素的指针，但数组对象不等于指针，存在sizeof和取地址等例外。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 22 页",
+                "quote": "The array name acts like a pointer to the \nfirst element- in this case an (int*).",
+                "chunk_id": "6d01542b9de7418ab42aecdc38f890f8",
+                "char_start": 405,
+                "char_end": 486
+              }
+            },
+            {
+              "id": "ce8e5058dcba4a3da0ed19777eabf49e",
+              "name": "用assert辅助检查下标",
+              "description": "assert可以辅助调试检查，条件需覆盖有效范围且断言未被关闭；不能将其作为唯一的生产边界防护。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 27 页",
+                "quote": "assert(i<MAX_INTS);",
+                "chunk_id": "186394724c45407e8b15ffc217f81544",
+                "char_start": 389,
+                "char_end": 408
+              }
+            }
+          ],
+          "relations": []
+        },
+        "diagnostics": {
+          "version": "rag2.v1",
+          "scheme": "hybrid_rerank_graph",
+          "route": "relational",
+          "course_versions": {
+            "stage35c1a-essential-c": "b1da779ee44f4d81b50db3dbbd8c3e38"
+          },
+          "candidate_count": 16,
+          "dense_status": "available",
+          "lexical": "bm25",
+          "reranker_status": "applied",
+          "reranker_model": "BAAI/bge-reranker-v2-m3",
+          "reranker_tokens": null,
+          "reranker_estimate_cny": 0.013988,
+          "graph_expanded_nodes": 0,
+          "graph_added_chunks": 0,
+          "context_chars": 4498,
+          "elapsed_ms": 745.887,
+          "warnings": []
+        }
+      },
+      "citations": [
+        {
+          "chunk_id": "edfb0f77df2c43f2885aaf657c97ffa2",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 26,
+          "chapter": "",
+          "locator": "第 26 页",
+          "excerpt": "26\nArrays and Pointers\nOne effect of the C array scheme is that the compiler does not distinguish meaningfully between\narrays and pointers— they both just look like pointers. In the following example, the value of\nintArray is a pointer to the first element in the array so it's an (int*). The value of the\nvariable intPtr is also (int*) and it is set to point to a single integer i. So what's the\ndifference between intArray and intPtr? Not much as far as the compiler is concerned. They\nare both just (int*) pointers, and the compiler is perfectly happy to apply the [] or + syntax to\neither. It's the programmer's responsibility to ensure that the elements referred to by a [] or +\noperation really are there. Really its just the same old rule that C doesn't do any bounds checking.\nC thinks of the single integer i as just a sort of degenerate array of size 1.\n{\nint intArray[6];\nint *intPtr;\nint ",
+          "similarity": 0.646105,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "One effect of the C array scheme is that the compiler does not distinguish meaningfully between\narrays and pointers— they both just look like pointers."
+        },
+        {
+          "chunk_id": "518cd401c969491192730cdec60e75e0",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 23,
+          "chapter": "",
+          "locator": "第 23 页",
+          "excerpt": "23\n{\nint intArray[6];\nintArray[3] = 13;\n}\n0 1 2 3 4 5\nintArray (intArray+3)\nIndex\nOffset\nin bytes =\n n * elem_size\n0 4 8 12 16 20\nAssume sizeof(int) = 4i.e. Each array \nelement takes up 4 bytes.\n13\n12 bytes of offset\n'+' Syntax\nIn a closely related piece of syntax, a + between a pointer and an integer does the same offset\ncomputation, but leaves the result as a pointer.",
+          "similarity": 0.596267,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "In a closely related piece of syntax, a + between a pointer and an integer does the same offset\ncomputation, but leaves the result as a pointer."
+        },
+        {
+          "chunk_id": "186394724c45407e8b15ffc217f81544",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 27,
+          "chapter": "",
+          "locator": "第 27 页",
+          "excerpt": "27\nAssert\nArray out of bounds references are an extremely common form of C run-time error. You can use\nthe assert() function to sprinkle your code with your own bounds checks. A few seconds putting in\nassert statements can save you hours of debugging.\n#include <assert.h>\n{\nint ints[MAX_INTS];\ni = foo(<something complicated>); // i should be in bounds,\n// but is it really?\nassert(i>=0);\nassert(i<MAX_INTS);\nints[i] = 0;\nArray Names Are Const\nOne subtle distinction between an array and a pointer, is that the pointer which represents the base\naddress of an array cannot be changed in the code. Technically, the array base address is a const\npointer. The constraint applies to the name of the array where it is declared in the code— the\nvariable ints in the example below.\n{\nint ints[100]\nint *p;\nint i;\narray = NULL; // no, cannot change the base addr ptr\narray = &i; // no\narray = array + 1; // no",
+          "similarity": 0.619284,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "Array out of bounds references are an extremely common form of C run-time error."
+        }
+      ]
+    },
+    {
+      "session_id": "fec0be06a2e24a048c3c80d10cf80be4",
+      "mode": "llm",
+      "body_chars": 1483,
+      "body": "### 为什么必须先让指针指向有效对象才能解引用？\n\n在 C 语言中，**解引用（Dereference）**操作符 `*` 的作用是“访问指针所指向的内存地址中的数据”。如果指针没有指向一个有效的、已分配且处于生命周期内的对象，解引用就会尝试读取或写入非法内存，导致**未定义行为（Undefined Behavior）**，通常表现为程序崩溃（Segmentation Fault）。\n\n#### 1. 课程原文依据\n根据检索到的课程材料，这一要求被明确列为知识图谱中的必要先修关系：\n- **先修概念**：“The pointer must be set to point to something before you can dereference it.”（在解引用之前，必须让指针指向某个对象。）\n- **目标概念**：“指针解引用运算符（*）”\n- **关系类型**：**PREREQUISITE_OF**（必要先修）。这意味着如果不满足前者，后者的使用就是不安全或无效的。\n\n此外，课程还强调了局部变量的生命周期限制：\n> \"i exists only as long as foo is executing. Therefore any pointers which were initialized with &i are valid only as long as foo is executing.\" \n> （变量 i 仅在 foo 执行期间存在。因此，用 &i 初始化的指针也仅在 foo 执行期间有效。）\n\n这说明“有效对象”不仅指指针非空，还指该对象在解引用时刻依然存在于内存中。\n\n#### 2. 普通关联 vs. 必要先修\n- **必要先修 (Prerequisite)**：如上述 `PREREQUISITE_OF` 关系。如果你不知道“指针需指向有效对象”，你就无法安全地使用“解引用”。这是逻辑上的依赖，违反会导致错误。\n- **普通关联 (Similarity/Association)**：例如 `SIMILAR_TO`。比如“结构体成员访问 `->`”与“指针解引用 `*`”是相关的，因为 `p->x` 等价于 `(*p).x`。但知道其中一个并不强制要求你先精通另一个才能开始学习，它们更多是语法糖或不同表现形式之间的关联，而非严格的因果依赖。\n\n#### 3. 安全的小例子\n以下代码展示了如何遵循这一先修原则：\n\n```c\n#include <stdio.h>\n\nvoid safe_dereference_example() {\n    int value = 42;\n    int *ptr; // 声明指针，此时 ptr 的值是未定义的（垃圾值），不能直接解引用！\n\n    // 步骤 1: 让指针指向有效对象 (满足先修条件)\n    ptr = &value; \n\n    // 步骤 2: 现在可以安全解引用\n    printf(\"Value via pointer: %d\\n\", *ptr); // 输出 42\n\n    // 对比：危险操作\n    // int *bad_ptr; \n    // printf(\"%d\", *bad_ptr); // 未定义行为！bad_ptr 未初始化，不指向有效对象\n}\n```\n\n**总结**：解引用依赖于指针的有效性。课程知识图谱将“设置指针指向对象”标记为“解引用”的必要先修，是为了确保学习者理解内存模型的基本约束，避免常见的运行时错误。",
+      "model_usage": {
+        "status": "reported",
+        "model": "qwen3.8-flash",
+        "pricing_basis": "aliyun-beijing-list-2026-11-04",
+        "input_tokens": 5740,
+        "output_tokens": 994,
+        "estimate_cny": 0.0072758
+      },
+      "model_attempts": 1,
+      "model_error": null,
+      "citation_verification": {
+        "version": "citation-verification.v1",
+        "status": "verified",
+        "exact_count": 1,
+        "normalized_count": 1,
+        "unverified_count": 0,
+        "missing_count": 0,
+        "reasons": []
+      },
+      "lesson_context": null,
+      "course_materials": {
+        "version": "course-retrieval.v1",
+        "status": "available",
+        "message": "检索片段仅提供课程依据，不代表已证实学生薄弱知识。",
+        "sources": [
+          {
+            "chunk_id": "423924a59c5742dab930e95aebd9311d",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 4,
+            "chapter": "",
+            "locator": "第 4 页",
+            "excerpt": "t data;\n    struct node *next;\n}\nAddress Operators\n* Dereference\n-> Dereference pointer and select a field of a record\n& Address of something\nThe & operator takes the address of its argument. The argument can be any variable which takes up\nspace in the stack or heap. So &i and &(p->next) are ok, but &6 is not. Use & when you have\nan object and you want a pointer to that object.\nvoid foo() {\n  int *p;  /* p is a pointer to an integer */\n  int i;   /* i is an integer */\n  p = &i;  /* Make p point to i */\n  *p = 0;  /* Change what p points to -- in this case i -- to 0 */\n  ...\n}\nWhen using pointer to an object created with &, it is important to only use the pointer so long as the\nobject exists. A local variable exists only as long as the function where it is declared is still\nexecuting. In the above example, i exists only as long as foo is executing. Therefore any pointers\nwhich were initia",
+            "similarity": 0.524697,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "bfa6698acae94250b0545ea0030d3c3e",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 4,
+            "chapter": "",
+            "locator": "第 4 页",
+            "excerpt": "e above example, i exists only as long as foo is executing. Therefore any pointers\nwhich were initialized with &i are valid only as long as foo is executing.",
+            "similarity": 0.517782,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "b9ff4dfc7fdc4f00b1568d319641731a",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 20,
+            "chapter": "",
+            "locator": "第 20 页",
+            "excerpt": "20\n**:  Call by Reference and Pointers\nSimulate reference parameters when passing pointers uses exactly the same techniques shown\nabove, but the syntax is especially confusing because you must deal with pointers to pointers. If\nthe object is a pointer, then its address will be a pointer to a pointer. If you want to pass an object\nas a reference parameter, pass the address of that object. You may or may not need to use the &\noperator depending on whether the expression you have already represents a pointer to the object\nof interest.\nThe following is a recursive C function which inserts a character into a sorted linked list. It's an\nexample of using parameters which are pointers to pointers.\nstruct listrec {\n    char data;\n    struct listrec *next;\n};\nmain()\n{\n    struct listrec *head;\n    head = NULL;\n    insert(&head, 'a'); /* Pass the address of head */\n    insert(&head, 'b');\n}\nvoid In",
+            "similarity": 0.554203,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "4a21e6dbf503417d8673724387f7f78e",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 3,
+            "chapter": "",
+            "locator": "第 3 页",
+            "excerpt": "ct fractions */\nThe Floating *\nActually the star is allowed to be anywhere between the base type and the variable name. So the\nabove declaration of intPtr could be written equivalently...\nint  *intPtr; /* these are all the same */\nint * intPtr;\nint*  intPtr;\nProgrammer's have their own conventions— I generally stick the * to the variable.\nPointer Dereferencing\nIn an expression, a * to the left of a pointer dereferences the pointer. C is unique in that the pointer\ndereferencing operator goes on the left of the variable instead of the right as in Pascal and Ada.\nGiven the above declaration of f1:\nExpression Type\nf1 (struct fraction*)  i.e.. a pointer to a struct fraction\n*f1 struct fraction\n(*f1).numerator int\nThere's a alternate, more readable syntax available to dereference a pointer to a struct. A \"->\" at\nthe right of the pointer can access any of the fields in the struct. So the refere",
+            "similarity": 0.473584,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          },
+          {
+            "chunk_id": "9bfcb03a0c14426da77a210d455d5d2e",
+            "document_id": "f1dff526e975455cbe328c2426625bab",
+            "document_name": "Essential_C.pdf",
+            "course_id": "stage35c1a-essential-c",
+            "page": 18,
+            "chapter": "",
+            "locator": "第 18 页",
+            "excerpt": "s of a and b in the Swap routine itself.\nAlthough C does not provide call by reference parameters, it does provide tools that allow the\nprogrammer to achieve the same effect. To pass an object X as a reference parameter, the\nprogrammer usually passes the address of X. In other  words, a pointer to X gets sent. This is\naccomplished using the address-of operator &. On the receiving side, the dereference operator * is\nused to follow the pointer back to the original object X. Here is an example of a correct call to a\nSwap function:\nSwap(&a, &b);\nSince the operator & produces the address of a variable, &a is a pointer to a.  In Swap itself, the\n",
+            "similarity": 0.51379,
+            "document_revision": "2026-11-03T06:01:11.979848",
+            "excerpt_start": 0
+          }
+        ],
+        "resource_gaps": [],
+        "graph_context": {
+          "status": "available",
+          "backend": "neo4j",
+          "seed_ids": [
+            "7ea90787abde4b25a016992f31818255"
+          ],
+          "nodes": [
+            {
+              "id": "0d97faddb9df497a95567431dfba9330",
+              "name": "指针解引用运算符（*）",
+              "description": "通过有效指针访问所指对象；解引用要求指针满足有效性、对象生命周期等约束。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 3 页",
+                "quote": "In an expression, a * to the left of a pointer dereferences the pointer.",
+                "chunk_id": "4a21e6dbf503417d8673724387f7f78e",
+                "char_start": 363,
+                "char_end": 435
+              }
+            },
+            {
+              "id": "7ea90787abde4b25a016992f31818255",
+              "name": "The pointer must be set to point to something before you can dereference it.",
+              "description": "解引用前必须让指针指向某对象。",
+              "source": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 5 页",
+                "quote": "The pointer must be set to point to something before you can dereference it.",
+                "chunk_id": "29054ab925e64cd49d729f214d11178c",
+                "char_start": 157,
+                "char_end": 233
+              }
+            }
+          ],
+          "relations": [
+            {
+              "source": "7ea90787abde4b25a016992f31818255",
+              "target": "0d97faddb9df497a95567431dfba9330",
+              "kind": "PREREQUISITE_OF",
+              "reason": "必须先让指针指向对象才能解引用。",
+              "provenance": {
+                "kind": "document",
+                "reference_id": "f1dff526e975455cbe328c2426625bab",
+                "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+                "locator": "第 5 页",
+                "quote": "The pointer must be set to point to something before you can dereference it.",
+                "chunk_id": "29054ab925e64cd49d729f214d11178c",
+                "char_start": 157,
+                "char_end": 233
+              }
+            }
+          ]
+        },
+        "diagnostics": {
+          "version": "rag2.v1",
+          "scheme": "hybrid_rerank_graph",
+          "route": "relational",
+          "course_versions": {
+            "stage35c1a-essential-c": "b1da779ee44f4d81b50db3dbbd8c3e38"
+          },
+          "candidate_count": 16,
+          "dense_status": "available",
+          "lexical": "bm25",
+          "reranker_status": "applied",
+          "reranker_model": "BAAI/bge-reranker-v2-m3",
+          "reranker_tokens": null,
+          "reranker_estimate_cny": 0.01258,
+          "graph_expanded_nodes": 1,
+          "graph_added_chunks": 0,
+          "context_chars": 4419,
+          "elapsed_ms": 914.675,
+          "warnings": []
+        }
+      },
+      "citations": [
+        {
+          "chunk_id": "bfa6698acae94250b0545ea0030d3c3e",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 4,
+          "chapter": "",
+          "locator": "第 4 页",
+          "excerpt": "e above example, i exists only as long as foo is executing. Therefore any pointers\nwhich were initialized with &i are valid only as long as foo is executing.",
+          "similarity": 0.517782,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "i exists only as long as foo is executing. Therefore any pointers\nwhich were initialized with &i are valid only as long as foo is executing."
+        },
+        {
+          "chunk_id": "423924a59c5742dab930e95aebd9311d",
+          "document_id": "f1dff526e975455cbe328c2426625bab",
+          "document_name": "Essential_C.pdf",
+          "course_id": "stage35c1a-essential-c",
+          "page": 4,
+          "chapter": "",
+          "locator": "第 4 页",
+          "excerpt": "t data;\n    struct node *next;\n}\nAddress Operators\n* Dereference\n-> Dereference pointer and select a field of a record\n& Address of something\nThe & operator takes the address of its argument. The argument can be any variable which takes up\nspace in the stack or heap. So &i and &(p->next) are ok, but &6 is not. Use & when you have\nan object and you want a pointer to that object.\nvoid foo() {\n  int *p;  /* p is a pointer to an integer */\n  int i;   /* i is an integer */\n  p = &i;  /* Make p point to i */\n  *p = 0;  /* Change what p points to -- in this case i -- to 0 */\n  ...\n}\nWhen using pointer to an object created with &, it is important to only use the pointer so long as the\nobject exists. A local variable exists only as long as the function where it is declared is still\nexecuting. In the above example, i exists only as long as foo is executing. Therefore any pointers\nwhich were initia",
+          "similarity": 0.524697,
+          "document_revision": "2026-11-03T06:01:11.979848",
+          "excerpt_start": 0,
+          "quote": "* Dereference"
+        }
+      ]
+    }
+  ],
+  "history_reload": "PASS: selected saved session after reload, both turns and verification notice restored",
+  "context_scope_fix": {
+    "session_id": "fec0be06a2e24a048c3c80d10cf80be4",
+    "resource_gaps": [],
+    "no_borrowed_learning_card_in_body": true
+  },
+  "limitations": [
+    "Generated code reviewed statically only; no Judge0 execution this round",
+    "Semantic errors in earlier real answers retained; verified quotation does not prove all conclusions"
+  ]
+}

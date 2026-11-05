@@ -11,6 +11,7 @@ from app.models import CourseDocument, DocumentChunk, Problem, ProblemKnowledge
 from .course_scope import course_ids  # shared/re-exported for existing callers
 from . import course_scope as curriculum_scope
 from .source_versions import timestamp_matches
+from app.rag_contract import GraphEvidence, RagTrace
 
 
 class Source(BaseModel):
@@ -25,6 +26,7 @@ class Source(BaseModel):
     excerpt: str
     similarity: float
     document_revision: str
+    excerpt_start: int = Field(default=0, ge=0)
 
 
 class Retrieval(BaseModel):
@@ -34,6 +36,8 @@ class Retrieval(BaseModel):
     message: str
     sources: list[Source] = Field(default_factory=list)
     resource_gaps: list[dict[str, str]] = Field(default_factory=list)
+    graph_context: GraphEvidence | None = None
+    diagnostics: RagTrace | None = None
 
 
 def document_public(db, document):
@@ -63,16 +67,19 @@ def document_public(db, document):
             "parse": "complete",
             "chunk": "complete" if count else "empty",
             "embedding": "complete" if vector_count == count and count else "pending",
-            "index": "complete" if document.status == "indexed" and vector_count == count and count
-            and document.embedding_space == space(get_settings()) else "pending",
+            "index": "complete"
+            if document.status == "indexed"
+            and vector_count == count
+            and count
+            and document.embedding_space == space(get_settings())
+            else "pending",
             "vector_count": vector_count,
             "error": document.error,
         },
     }
 
 
-def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, course_scope=None, document_scope=None):
-    settings = get_settings()
+def retrieval_documents(db, user, problem=None, course_scope=None, document_scope=None):
     courses = course_ids(db, user)
     if course_scope is not None:
         courses = [c for c in courses if c in course_scope]
@@ -94,11 +101,50 @@ def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, co
             .order_by(CourseDocument.id)
         )
     )
+    return courses, documents
+
+
+def embedding_query(query, problem=None, knowledge=(), assessment=None):
+    parts = [query[:3000]]
+    if problem:
+        parts += [problem.title, problem.description[:1500]]
+    parts += [k.name for k in knowledge]
+    if assessment and assessment.applicability == "current":
+        parts.append(assessment.status)
+        parts += [f"{r.status}: {r.compile_error[:300]} {r.runtime_error[:200]}" for r in assessment.public_results[:3]]
+    return "\n".join(parts)[:6000]
+
+
+def dense_ranks(chunks, vector, minimum):
+    ranked = []
+    for chunk in chunks:
+        if not chunk.vector or len(chunk.vector) != len(vector):
+            continue
+        similarity = sum(a * b for a, b in zip(vector, chunk.vector))
+        if similarity >= minimum:
+            ranked.append((similarity, chunk))
+    return sorted(ranked, key=lambda pair: (-pair[0], pair[1].id))
+
+
+def retrieve(db, user, *, lesson_sources=(), question=None, **kwargs):
+    if get_settings().rag_mode == "rag2":
+        from .rag2 import retrieve as enhanced
+
+        return enhanced(db, user, lesson_sources=lesson_sources, question=question, **kwargs)
+    return dense_retrieve(db, user, **kwargs)
+
+
+def resource_gaps(db, user, courses, documents, knowledge):
     relevant = {k.id: k.name for k in knowledge}
     exercised = set(
-        db.scalars(select(ProblemKnowledge.knowledge_id).join(Problem).where(
-            Problem.course_id.in_(courses), Problem.id.in_(curriculum_scope.resource_ids(db, user, "problem", courses))
-        ))
+        db.scalars(
+            select(ProblemKnowledge.knowledge_id)
+            .join(Problem)
+            .where(
+                Problem.course_id.in_(courses),
+                Problem.id.in_(curriculum_scope.resource_ids(db, user, "problem", courses)),
+            )
+        )
     )
     gaps = []
     for kid, name in relevant.items():
@@ -112,6 +158,26 @@ def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, co
                     "message": f"{name}：尚无明确绑定的课程资料，请教师确认覆盖范围。",
                 }
             )
+    return gaps
+
+
+def dense_retrieve(
+    db,
+    user,
+    *,
+    query,
+    problem=None,
+    knowledge=(),
+    assessment=None,
+    course_scope=None,
+    document_scope=None,
+    _limit=5,
+    _query_vector=None,
+):
+    """Preserved original ranking; private limit/vector support equal-input ablation only."""
+    settings = get_settings()
+    courses, documents = retrieval_documents(db, user, problem, course_scope, document_scope)
+    gaps = resource_gaps(db, user, courses, documents, knowledge)
     eligible = [d for d in documents if d.status == "indexed" and d.embedding_space == space(settings)]
     if not eligible:
         return Retrieval(
@@ -131,28 +197,18 @@ def retrieve(db, user, *, query, problem=None, knowledge=(), assessment=None, co
     )
     # Only the question and task-specific public summaries go to the embedding provider.
     # No user identifiers, hidden tests, code history or personal learner records are sent.
-    parts = [query[:3000]]
-    if problem:
-        parts += [problem.title, problem.description[:1500]]
-    parts += list(relevant.values())
-    if assessment and assessment.applicability == "current":
-        parts.append(assessment.status)
-        parts += [f"{r.status}: {r.compile_error[:300]} {r.runtime_error[:200]}" for r in assessment.public_results[:3]]
     try:
-        vector = embed(settings, ["\n".join(parts)[:6000]])[0]
+        vector = (
+            _query_vector
+            if _query_vector is not None
+            else embed(settings, [embedding_query(query, problem, knowledge, assessment)])[0]
+        )
     except EmbeddingUnavailable as exc:
         return Retrieval(status="unavailable", message=str(exc), resource_gaps=gaps)
-    ranked = []
-    for chunk in chunks:
-        if len(chunk.vector) != len(vector):
-            continue
-        similarity = sum(a * b for a, b in zip(vector, chunk.vector))
-        if similarity >= settings.rag_min_similarity:
-            ranked.append((similarity, chunk))
-    ranked.sort(key=lambda pair: (-pair[0], pair[1].id))
+    ranked = dense_ranks(chunks, vector, settings.rag_min_similarity)
     by_id = {d.id: d for d in eligible}
     sources = []
-    for similarity, chunk in ranked[:5]:
+    for similarity, chunk in ranked[:_limit]:
         doc = by_id[chunk.document_id]
         sources.append(
             Source(
@@ -186,11 +242,58 @@ def sources_current(db, user, retrieval, document_scope=None):
     for source in retrieval.sources:
         chunk = db.get(DocumentChunk, source.chunk_id)
         doc = db.get(CourseDocument, source.document_id)
-        if (not chunk or not doc or chunk.document_id != doc.id or doc.course_id not in courses
-                or doc.id not in document_ids):
+        if (
+            not chunk
+            or not doc
+            or chunk.document_id != doc.id
+            or doc.course_id not in courses
+            or doc.id not in document_ids
+        ):
             return False
-        if not doc.published or doc.status != "indexed" or not timestamp_matches(source.document_revision, doc.updated_at):
+        if source.course_id != doc.course_id or source.document_name != doc.filename:
             return False
-        if chunk.content != source.excerpt or doc.embedding_space != space(get_settings()):
+        if source.page != chunk.page or source.locator != chunk.locator or source.chapter != chunk.chapter:
+            return False
+        if (
+            not doc.published
+            or doc.status != "indexed"
+            or not timestamp_matches(source.document_revision, doc.updated_at)
+        ):
+            return False
+        start = source.excerpt_start
+        if (
+            not source.excerpt
+            or chunk.content[start : start + len(source.excerpt)] != source.excerpt
+            or doc.embedding_space != space(get_settings())
+        ):
+            return False
+    if retrieval.diagnostics:
+        current = curriculum_scope.versions(db, retrieval.diagnostics.course_versions)
+        if current != retrieval.diagnostics.course_versions or not set(current) <= courses:
+            return False
+    if retrieval.graph_context:
+        from .rag2 import graph_current
+
+        if not graph_current(db, user, retrieval):
             return False
     return True
+
+
+def validate_history_sources(db, user, messages):
+    """Never resend withdrawn/course-revoked evidence via otherwise valid old dialogue."""
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+
+    for message in messages:
+        raw = (message.evidence or {}).get("course_materials") if message.role == "assistant" else None
+        if not isinstance(raw, dict):
+            continue
+        try:
+            retrieval = Retrieval.model_validate(raw)
+            if any(s.course_id not in set(course_ids(db, user)) for s in retrieval.sources):
+                raise HTTPException(404, "课程不存在或没有权限")
+            valid = sources_current(db, user, retrieval)
+        except ValidationError:
+            valid = False
+        if not valid:
+            raise HTTPException(409, "会话资料或发布版本已变化，请重新开始问答")

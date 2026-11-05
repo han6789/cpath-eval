@@ -147,3 +147,7 @@ def test_code_edit_must_match_code_and_hint_policy_never_executes(client, header
     result = send(client, h, current_code=code, hint_level=level).json()["data"]
     assert result["mode"] == ("llm" if case == "valid" else "rules")
     assert business_snapshot(factory) == before
+
+
+# Historical research contracts are tested explicitly; production defaults remain off.
+pytestmark = pytest.mark.usefixtures("legacy_learning")

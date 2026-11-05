@@ -29,7 +29,7 @@ def normalize(vector):
     return [v / norm for v in vector]
 
 
-def embed(settings, texts: list[str]) -> list[list[float]]:
+def embed(settings, texts: list[str], *, on_response=None) -> list[list[float]]:
     if not settings.embedding_api_key or not settings.embedding_model or not settings.embedding_base_url:
         raise EmbeddingUnavailable(
             "Embedding 未配置：请设置 EMBEDDING_API_KEY、EMBEDDING_BASE_URL 和 EMBEDDING_MODEL。"
@@ -45,7 +45,10 @@ def embed(settings, texts: list[str]) -> list[list[float]]:
                 timeout=45,
             )
             response.raise_for_status()
-            rows = response.json()["data"]
+            data = response.json()
+            if on_response is not None:
+                on_response(data)
+            rows = data["data"]
             if not isinstance(rows, list) or sorted(r["index"] for r in rows) != list(range(len(batch))):
                 raise ValueError("incomplete embedding response")
             vectors.extend(normalize(r["embedding"]) for r in sorted(rows, key=lambda r: r["index"]))

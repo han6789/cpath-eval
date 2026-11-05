@@ -199,3 +199,17 @@ it("test_mock: display model maps error codes and strips known status lines", ()
   expect(answered.answerText).toBe("提示。");
   expect(mapSendError(new Error("问答连接中断")).message).toContain("请重试");
 });
+
+
+it("test_mock: two different quotes from one chunk remain visible without duplicate React keys", () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  render(<CitationList citations={[
+    { ...source("same-chunk", 12), quote: "第一段需要核对的原文" },
+    { ...source("same-chunk", 12), quote: "第二段需要核对的原文" },
+  ]} />);
+  fireEvent.click(screen.getByText("参考了 2 处教材依据"));
+  expect(screen.getByText("第一段需要核对的原文")).toBeVisible();
+  expect(screen.getByText("第二段需要核对的原文")).toBeVisible();
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
+});

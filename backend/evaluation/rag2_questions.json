@@ -1,0 +1,955 @@
+[
+  {
+    "id": "q01",
+    "question": "为什么 C 语言里 int 的大小不能假定一定是 4 字节？请结合教材说明。",
+    "type": "concept",
+    "section_id": "plan-46fde50e55234139b685bae2789146bc",
+    "section_title": "整数类型与表示范围",
+    "knowledge_ids": [
+      "b30baace15c045bbb9bbaba2d18ec03b"
+    ],
+    "relevant_chunk_ids": [
+      "6c31e8eb025e417ea3f0dfa8b5ce7901"
+    ],
+    "expected_terms": [
+      "int",
+      "类型",
+      "实现",
+      "现相"
+    ]
+  },
+  {
+    "id": "q02",
+    "question": "unsigned 限定符会怎样影响整数能表示的范围？",
+    "type": "concept",
+    "section_id": "plan-46fde50e55234139b685bae2789146bc",
+    "section_title": "整数类型与表示范围",
+    "knowledge_ids": [
+      "ab56bad0003b40b7974c08823403fe5a"
+    ],
+    "relevant_chunk_ids": [
+      "6c31e8eb025e417ea3f0dfa8b5ce7901"
+    ],
+    "expected_terms": [
+      "unsigned",
+      "整数",
+      "数限",
+      "限定"
+    ]
+  },
+  {
+    "id": "q03",
+    "question": "C 语言中两个整数相除和至少一个浮点数相除有什么区别？",
+    "type": "code",
+    "section_id": "plan-0fc1dda0cc6f4b3d9f3966b0b4fbdef3",
+    "section_title": "算术运算符与自增自减",
+    "knowledge_ids": [
+      "db53aaa2368c46d986d2a3f17f9352dd"
+    ],
+    "relevant_chunk_ids": [
+      "df8f28dfc0b0445ba33e35de89b1334a"
+    ],
+    "expected_terms": [
+      "integer",
+      "division",
+      "float",
+      "整数"
+    ]
+  },
+  {
+    "id": "q04",
+    "question": "前置自增 ++i 与后置自增 i++ 在什么时候改变变量的值？",
+    "type": "code",
+    "section_id": "plan-0fc1dda0cc6f4b3d9f3966b0b4fbdef3",
+    "section_title": "算术运算符与自增自减",
+    "knowledge_ids": [
+      "23f41de3d7724424b20d25d96ad3fdff"
+    ],
+    "relevant_chunk_ids": [
+      "df8f28dfc0b0445ba33e35de89b1334a"
+    ],
+    "expected_terms": [
+      "Pre",
+      "increment",
+      "changes",
+      "value"
+    ]
+  },
+  {
+    "id": "q05",
+    "question": "赋值表达式 x = y = z = 10 为什么可以连续写？赋值表达式返回什么？",
+    "type": "code",
+    "section_id": "plan-bd9219cc8c9d4ba2b969d814063249fe",
+    "section_title": "赋值运算符与复合赋值",
+    "knowledge_ids": [
+      "d08c9f2ed0084a848f56e9c25b7ce692"
+    ],
+    "relevant_chunk_ids": [
+      "35e32a972bc0416f8b36c5bdfd1c5681"
+    ],
+    "expected_terms": [
+      "assignment",
+      "returns",
+      "new",
+      "value"
+    ]
+  },
+  {
+    "id": "q06",
+    "question": "x += 10 和 x = x + 10 有区别吗？条件里 if ((ch = getchar()) >= 'A') 又是什么意思？",
+    "type": "code",
+    "section_id": "plan-bd9219cc8c9d4ba2b969d814063249fe",
+    "section_title": "赋值运算符与复合赋值",
+    "knowledge_ids": [
+      "d62e70c866d246a686ade2b3028adccf"
+    ],
+    "relevant_chunk_ids": [
+      "6932561bd6e043929d69a0c9b4eac737"
+    ],
+    "expected_terms": [
+      "利用",
+      "用赋",
+      "赋值",
+      "值返"
+    ]
+  },
+  {
+    "id": "q07",
+    "question": "C 语言里 == 和 = 有什么区别？为什么条件里误用 = 很危险？",
+    "type": "code",
+    "section_id": "plan-9a5ecd76e9224a6db1ab347694f9ef5f",
+    "section_title": "关系运算符、逻辑运算符与位运算符",
+    "knowledge_ids": [
+      "7bb3ffb1181e40e184d546a8149d3c17"
+    ],
+    "relevant_chunk_ids": [
+      "5ba60853599b45d2b0fa3303628049f1"
+    ],
+    "expected_terms": [
+      "uses",
+      "double",
+      "equal",
+      "test"
+    ]
+  },
+  {
+    "id": "q08",
+    "question": "逻辑与 && 的短路求值是什么？位运算 & 和逻辑运算 && 有什么区别？",
+    "type": "code",
+    "section_id": "plan-9a5ecd76e9224a6db1ab347694f9ef5f",
+    "section_title": "关系运算符、逻辑运算符与位运算符",
+    "knowledge_ids": [
+      "750d09bfd70b4f2e98e24f486e6d4d81",
+      "6352ff38f73f4fa6b7d1125a47772a5f"
+    ],
+    "relevant_chunk_ids": [
+      "389ae1ff55914b00b6d662804102f66b",
+      "86dcc129ecec4ed18e0d0988725dc30a"
+    ],
+    "expected_terms": [
+      "short",
+      "circuiting",
+      "逻辑",
+      "辑运",
+      "confuse"
+    ]
+  },
+  {
+    "id": "q09",
+    "question": "把浮点数转换成 int 时，C 语言会怎样处理小数部分？超出范围时能按讲义的简化说法理解吗？",
+    "type": "concept",
+    "section_id": "plan-d3a491cc6e934915a849e9b4eda097c6",
+    "section_title": "类型转换与强制类型转换",
+    "knowledge_ids": [
+      "1e971a187a8d4996b0ee61621a675802"
+    ],
+    "relevant_chunk_ids": [
+      "5fdbb98bfe28441392ac15e0b69643af"
+    ],
+    "expected_terms": [
+      "浮点",
+      "整数",
+      "截断",
+      "目标"
+    ]
+  },
+  {
+    "id": "q10",
+    "question": "强制类型转换 cast 怎么写？整数除法过早截断会怎样导致结果错误？",
+    "type": "code",
+    "section_id": "plan-d3a491cc6e934915a849e9b4eda097c6",
+    "section_title": "类型转换与强制类型转换",
+    "knowledge_ids": [
+      "46d5f503c7b3450a99c387c2fd4f49be",
+      "f4505f65e9bd4c4793734cb95088dfbb"
+    ],
+    "relevant_chunk_ids": [
+      "96ef9f00aa3f42338d4f038a70ddccbb",
+      "a5a0b7ca402a4885897d928c2b01ecad"
+    ],
+    "expected_terms": [
+      "cast",
+      "用括",
+      "括号",
+      "号括",
+      "float"
+    ]
+  },
+  {
+    "id": "q11",
+    "question": "if 和 if-else 的基本语法是什么？条件表达式外面的括号可以省略吗？",
+    "type": "concept",
+    "section_id": "plan-2cd6a51f2cbe4cd189a036a0074634e5",
+    "section_title": "条件分支：if与三元运算符",
+    "knowledge_ids": [
+      "8d62055b5e0f4a52bbb7735d75129a4d"
+    ],
+    "relevant_chunk_ids": [
+      "86dcc129ecec4ed18e0d0988725dc30a"
+    ],
+    "expected_terms": [
+      "Statement",
+      "else",
+      "表达",
+      "达式"
+    ]
+  },
+  {
+    "id": "q12",
+    "question": "三元运算符 ?: 和 if-else 有什么关系？它是语句还是表达式？",
+    "type": "concept",
+    "section_id": "plan-2cd6a51f2cbe4cd189a036a0074634e5",
+    "section_title": "条件分支：if与三元运算符",
+    "knowledge_ids": [
+      "5a7659880085456b9b0d08d2959ae934"
+    ],
+    "relevant_chunk_ids": [
+      "21baf21a8d0c4ac395c13cda7dc8019c"
+    ],
+    "expected_terms": [
+      "Ternary",
+      "Operator",
+      "else",
+      "条件"
+    ]
+  },
+  {
+    "id": "q13",
+    "question": "switch 语句如何根据表达式的值跳转到 case？",
+    "type": "concept",
+    "section_id": "plan-c4f7dd220f934491be0ef377c0649dc5",
+    "section_title": "switch语句与break",
+    "knowledge_ids": [
+      "b9fe0c9b146f44d9a2f35e82a6ba5bb5"
+    ],
+    "relevant_chunk_ids": [
+      "4f5c59f118ae40dfb686dafc0b20206c"
+    ],
+    "expected_terms": [
+      "control",
+      "jumps",
+      "appropriate",
+      "point"
+    ]
+  },
+  {
+    "id": "q14",
+    "question": "如果 case 后面不写 break 会发生什么？为什么通常每个 case 后都要加 break？",
+    "type": "code",
+    "section_id": "plan-c4f7dd220f934491be0ef377c0649dc5",
+    "section_title": "switch语句与break",
+    "knowledge_ids": [
+      "cae6c0b83f2244d98a34e022cdc0756a",
+      "39341c713f614e71bdda4fedc290dd15"
+    ],
+    "relevant_chunk_ids": [
+      "44e8b24d46ef4bf18c5af3e30aa9427b",
+      "d14312cbe9db4d59b048f2469f9aa0d1"
+    ],
+    "expected_terms": [
+      "program",
+      "keep",
+      "running",
+      "case",
+      "put"
+    ]
+  },
+  {
+    "id": "q15",
+    "question": "while、do-while 和 for 循环的执行流程有什么不同？do-while 为什么至少执行一次？",
+    "type": "concept",
+    "section_id": "plan-cebe47a4d7c94eeb81d1d351f4711d5f",
+    "section_title": "while、do-while与for循环",
+    "knowledge_ids": [
+      "61b62f437b3c4cef80c66ee0a5a9ecf3",
+      "5e03b02918b7498bad7a265fb5022826",
+      "5171602f2601462da6212b7b9c507795"
+    ],
+    "relevant_chunk_ids": [
+      "d14312cbe9db4d59b048f2469f9aa0d1"
+    ],
+    "expected_terms": [
+      "Evaluates",
+      "test",
+      "every",
+      "loop",
+      "condition"
+    ]
+  },
+  {
+    "id": "q16",
+    "question": "for 循环头部的初始化、条件和动作分别什么时候执行？可以用逗号写多个表达式吗？",
+    "type": "concept",
+    "section_id": "plan-cebe47a4d7c94eeb81d1d351f4711d5f",
+    "section_title": "while、do-while与for循环",
+    "knowledge_ids": [
+      "87e31116f5d54b608db7330513f12d22",
+      "4b67504bb8534f688f0f5e00617250d2"
+    ],
+    "relevant_chunk_ids": [
+      "818d6d559e9e4e74862028294af9fc81",
+      "16744ae8ccc34b9ab20fe7f743e07365"
+    ],
+    "expected_terms": [
+      "initialization",
+      "occurs",
+      "once",
+      "body",
+      "statements"
+    ]
+  },
+  {
+    "id": "q17",
+    "question": "break 和 continue 在循环中有什么区别？continue 在 for、while、do-while 中分别怎样进入下一次迭代？",
+    "type": "code",
+    "section_id": "plan-e6f8ad5ca0d14bcfa7bc805230e8c638",
+    "section_title": "循环控制：break与continue",
+    "knowledge_ids": [
+      "f3e150186d2641778a83d5915e3dcd91",
+      "4851ceb1cbd84e299e9dc37ba7033d5e",
+      "d6fc4fbe102446bcbb0cfe6ff2764f48"
+    ],
+    "relevant_chunk_ids": [
+      "16744ae8ccc34b9ab20fe7f743e07365",
+      "c1b56fbb75d8400d80c111c2d194643f"
+    ],
+    "expected_terms": [
+      "break",
+      "statement",
+      "move",
+      "control",
+      "Break"
+    ]
+  },
+  {
+    "id": "q18",
+    "question": "break 能跳出 if 吗？为什么说 break 只作用于循环或 switch？",
+    "type": "concept",
+    "section_id": "plan-e6f8ad5ca0d14bcfa7bc805230e8c638",
+    "section_title": "循环控制：break与continue",
+    "knowledge_ids": [
+      "4851ceb1cbd84e299e9dc37ba7033d5e"
+    ],
+    "relevant_chunk_ids": [
+      "c1b56fbb75d8400d80c111c2d194643f"
+    ],
+    "expected_terms": [
+      "Break",
+      "out",
+      "switch",
+      "只作"
+    ]
+  },
+  {
+    "id": "q19",
+    "question": "C 语言函数参数是按值传递还是按引用传递？传指针时复制的到底是什么？",
+    "type": "concept",
+    "section_id": "plan-4c95ee99b694464e85701bcbb138a5e6",
+    "section_title": "函数定义与参数传递",
+    "knowledge_ids": [
+      "22bb4c3dd00d4680bf8e72f23a7c3b24"
+    ],
+    "relevant_chunk_ids": [
+      "18fa9f80597046658aa5e194e56bc02c",
+      "fabab9b4946b45f9ab18554030694a40"
+    ],
+    "expected_terms": [
+      "函数",
+      "数参",
+      "参数",
+      "数按"
+    ]
+  },
+  {
+    "id": "q20",
+    "question": "旧式函数声明 int OldStyleFunction(x,y,z) 为什么不推荐？void 表示什么？",
+    "type": "concept",
+    "section_id": "plan-4c95ee99b694464e85701bcbb138a5e6",
+    "section_title": "函数定义与参数传递",
+    "knowledge_ids": [
+      "edaede78d7054d2d97236d738f8b37c5",
+      "199482e36ecf466db0a46df5a96fdedf"
+    ],
+    "relevant_chunk_ids": [
+      "e1394ecf3b154fc58beab1d4302cd93c"
+    ],
+    "expected_terms": [
+      "int",
+      "OldStyleFunction",
+      "ANSI",
+      "旧式",
+      "Void"
+    ]
+  },
+  {
+    "id": "q21",
+    "question": "static 局部变量为什么能在函数调用之间保留值？它的作用域是什么？",
+    "type": "concept",
+    "section_id": "plan-08af9be29da84cec8ba01db89c6612c8",
+    "section_title": "存储类：auto、static、extern、register",
+    "knowledge_ids": [
+      "2cc6d19184d7466e84dd2a7480980e65"
+    ],
+    "relevant_chunk_ids": [
+      "22f9684f79304ad6aa3449c53f664f57"
+    ],
+    "expected_terms": [
+      "static",
+      "变量",
+      "量归",
+      "归函"
+    ]
+  },
+  {
+    "id": "q22",
+    "question": "auto、extern、register 分别表示什么？register 的旧建议是否强制寄存器分配？",
+    "type": "concept",
+    "section_id": "plan-08af9be29da84cec8ba01db89c6612c8",
+    "section_title": "存储类：auto、static、extern、register",
+    "knowledge_ids": [
+      "ccf4f2e5e7d1468eaf46f1e42ee3af6a",
+      "3b7c59cb239a47b393b31e5e555434f2"
+    ],
+    "relevant_chunk_ids": [
+      "22f9684f79304ad6aa3449c53f664f57",
+      "e8d390ce01894671acf418e94f8884a4"
+    ],
+    "expected_terms": [
+      "auto",
+      "自动",
+      "动存",
+      "存储",
+      "register"
+    ]
+  },
+  {
+    "id": "q23",
+    "question": "声明指针时变量左边的 * 是什么意思？& 取地址和 * 解引用分别做什么？",
+    "type": "code",
+    "section_id": "plan-d8d1907fb04442c9a956f3b01eada4da",
+    "section_title": "指针基础：声明、取地址与解引用",
+    "knowledge_ids": [
+      "b416a69cda964228a5383533d7f21762",
+      "8886e47978664488a4d08a27e4693a5f",
+      "15654941f0724080b9eec481bb949af5"
+    ],
+    "relevant_chunk_ids": [
+      "ccab57c2e44c42b08520f1d8ba5ef59a",
+      "423924a59c5742dab930e95aebd9311d",
+      "9bfcb03a0c14426da77a210d455d5d2e",
+      "bfa6698acae94250b0545ea0030d3c3e"
+    ],
+    "expected_terms": [
+      "declare",
+      "pointer",
+      "variable",
+      "add",
+      "取地"
+    ]
+  },
+  {
+    "id": "q24",
+    "question": "解引用指针前为什么必须先让它指向一个有效对象？用 & 取局部变量地址的指针能活多久？",
+    "type": "concept",
+    "section_id": "plan-d8d1907fb04442c9a956f3b01eada4da",
+    "section_title": "指针基础：声明、取地址与解引用",
+    "knowledge_ids": [
+      "7ea90787abde4b25a016992f31818255",
+      "15654941f0724080b9eec481bb949af5"
+    ],
+    "relevant_chunk_ids": [
+      "29054ab925e64cd49d729f214d11178c",
+      "bfa6698acae94250b0545ea0030d3c3e"
+    ],
+    "expected_terms": [
+      "pointer",
+      "set",
+      "point",
+      "something",
+      "valid"
+    ]
+  },
+  {
+    "id": "q25",
+    "question": "C 数组为什么从 0 开始索引？语言会自动检查下标越界吗？",
+    "type": "concept",
+    "section_id": "plan-8887130523244a02b7d643b48a44f0c2",
+    "section_title": "数组基础与边界",
+    "knowledge_ids": [
+      "add6d16654fe4d69b4d2ae2b8fde082e",
+      "54201dcf4c0b49668e91139dfbbb968c"
+    ],
+    "relevant_chunk_ids": [
+      "c5761b91f782449c94bdeb293d71af7a",
+      "edfb0f77df2c43f2885aaf657c97ffa2"
+    ],
+    "expected_terms": [
+      "arrays",
+      "always",
+      "indexed",
+      "数组",
+      "组边"
+    ]
+  },
+  {
+    "id": "q26",
+    "question": "数组越界写入会覆盖什么？为什么错误有时要到后面读取时才显现？assert 能完全防止越界吗？",
+    "type": "concept",
+    "section_id": "plan-8887130523244a02b7d643b48a44f0c2",
+    "section_title": "数组基础与边界",
+    "knowledge_ids": [
+      "76003901218743e198ffe0979517210a",
+      "ce8e5058dcba4a3da0ed19777eabf49e"
+    ],
+    "relevant_chunk_ids": [
+      "05db822e3b9a4e25b9754fb829345edb",
+      "186394724c45407e8b15ffc217f81544"
+    ],
+    "expected_terms": [
+      "integer",
+      "reserved",
+      "here",
+      "越界",
+      "assert"
+    ]
+  },
+  {
+    "id": "q27",
+    "question": "数组元素在内存中怎样排列？intArray[3] 和 *(intArray + 3) 为什么等价？",
+    "type": "code",
+    "section_id": "plan-d6ee562d96d842b7908745edf3fa2279",
+    "section_title": "数组布局、下标与指针算术",
+    "knowledge_ids": [
+      "10f78e0efeec423bb26a868787d7cebf",
+      "be5fa80d0ac94b21bb26469e6d7c3885",
+      "154ac6120f4c4549957c574cfdf4be62"
+    ],
+    "relevant_chunk_ids": [
+      "6d01542b9de7418ab42aecdc38f890f8",
+      "518cd401c969491192730cdec60e75e0",
+      "2d00d5e0dd2c4008a0c938ae584c5a78"
+    ],
+    "expected_terms": [
+      "array",
+      "formed",
+      "laying",
+      "out",
+      "pointer"
+    ]
+  },
+  {
+    "id": "q28",
+    "question": "指针 p 加 1 移动多少字节？如果 p 是 int*，p = p + 12 实际增加多少？",
+    "type": "code",
+    "section_id": "plan-d6ee562d96d842b7908745edf3fa2279",
+    "section_title": "数组布局、下标与指针算术",
+    "knowledge_ids": [
+      "4bbffc5c7b654cda8e4112fc8f7357fe",
+      "cc5d82d6ac29459c95e78e1b682ebe72"
+    ],
+    "relevant_chunk_ids": [
+      "9e8d8335f657425a9c3ffb423c23b9f1"
+    ],
+    "expected_terms": [
+      "code",
+      "above",
+      "increments",
+      "ints",
+      "telling"
+    ]
+  },
+  {
+    "id": "q29",
+    "question": "while ((*dest++ = *source++) != '\u0000') 这种写法怎样完成字符串复制？",
+    "type": "code",
+    "section_id": "plan-f4a7b4320b7d48548f2b41fd3bf66b56",
+    "section_title": "指针运算与数组参数",
+    "knowledge_ids": [
+      "0b1040cf966a48579c217b8a80a3cdfb"
+    ],
+    "relevant_chunk_ids": [
+      "7e5b952854c4437d9886dbae436be418"
+    ],
+    "expected_terms": [
+      "dest",
+      "source",
+      "strcpy",
+      "利用"
+    ]
+  },
+  {
+    "id": "q30",
+    "question": "数组形参 int a[] 和 int *a 在函数参数里为什么等价？越界写数组参数会有什么风险？",
+    "type": "code",
+    "section_id": "plan-f4a7b4320b7d48548f2b41fd3bf66b56",
+    "section_title": "指针运算与数组参数",
+    "knowledge_ids": [
+      "ed6cc5bfe28341ae8b10ad08cfcfd754"
+    ],
+    "relevant_chunk_ids": [
+      "f6c8e55be9a641eebe146c249676e12e"
+    ],
+    "expected_terms": [
+      "Array",
+      "parameters",
+      "passed",
+      "pointers"
+    ]
+  },
+  {
+    "id": "q31",
+    "question": "结构体字段访问什么时候用 .，什么时候用 ->？",
+    "type": "code",
+    "section_id": "plan-a0bdf7ea08294c5c9be513811f13b90c",
+    "section_title": "结构体字段访问与typedef别名",
+    "knowledge_ids": [
+      "be6fb9b13f674695b0c0352b669c7601",
+      "f3da1968e2904283a2f8ef26769698a0"
+    ],
+    "relevant_chunk_ids": [
+      "c5761b91f782449c94bdeb293d71af7a",
+      "20d8cf7c918e4f948bf724f0991042b9"
+    ],
+    "expected_terms": [
+      "uses",
+      "period",
+      "access",
+      "fields",
+      "numerator"
+    ]
+  },
+  {
+    "id": "q32",
+    "question": "typedef struct treenode *Tree; 这种 typedef 定义了什么类型？结构体声明末尾为什么要有分号？",
+    "type": "code",
+    "section_id": "plan-a0bdf7ea08294c5c9be513811f13b90c",
+    "section_title": "结构体字段访问与typedef别名",
+    "knowledge_ids": [
+      "5a6347546130418dbf647859f21d6c84",
+      "b0772d57b9614ec7aee96290bd9ad636"
+    ],
+    "relevant_chunk_ids": [
+      "eef7d03690bd400aa7458b52c93efec9"
+    ],
+    "expected_terms": [
+      "typedef",
+      "type",
+      "name",
+      "语句",
+      "struct"
+    ]
+  },
+  {
+    "id": "q33",
+    "question": "void* 通用指针有什么用途？它和具体类型指针转换时要注意什么？",
+    "type": "concept",
+    "section_id": "plan-7006aed378b94fbd9238dfb86bb17d0e",
+    "section_title": "通用指针与二级指针",
+    "knowledge_ids": [
+      "d69974b43a404aa7ad2d67d649a7e24a"
+    ],
+    "relevant_chunk_ids": [
+      "3e62bf28269545aba2b04a2ba6026b7f"
+    ],
+    "expected_terms": [
+      "void",
+      "ADT",
+      "指向",
+      "向特"
+    ]
+  },
+  {
+    "id": "q34",
+    "question": "struct listrec **headRef 为什么是指向指针的指针？在链表头插入时为什么要传 &head？",
+    "type": "code",
+    "section_id": "plan-7006aed378b94fbd9238dfb86bb17d0e",
+    "section_title": "通用指针与二级指针",
+    "knowledge_ids": [
+      "d3f72759cac946e1b5de6c83cc9bee8e",
+      "78a522330c5c4c49a213ad390c82b306"
+    ],
+    "relevant_chunk_ids": [
+      "3d2ad78f328544619070700c1328b5ff",
+      "b9ff4dfc7fdc4f00b1568d319641731a"
+    ],
+    "expected_terms": [
+      "struct",
+      "listrec",
+      "headRef",
+      "指针",
+      "insert"
+    ]
+  },
+  {
+    "id": "q35",
+    "question": "int (*f)(int) 声明的是什么？怎样通过函数指针调用函数？",
+    "type": "code",
+    "section_id": "plan-8d9a064f8b094ddfb9dda73840e47ccc",
+    "section_title": "函数指针与回调",
+    "knowledge_ids": [
+      "1c54746cbc3f42eabde79348811609db",
+      "4c3a35d784dc4a45aa69c2e0ff0b0356"
+    ],
+    "relevant_chunk_ids": [
+      "ed35270fd1df4a83881b43b7f2430847"
+    ],
+    "expected_terms": [
+      "int",
+      "指向",
+      "向接",
+      "接受",
+      "通过"
+    ]
+  },
+  {
+    "id": "q36",
+    "question": "Map(theArray, AddOne) 为什么可以把函数名当参数传入？回调函数有什么作用？",
+    "type": "code",
+    "section_id": "plan-8d9a064f8b094ddfb9dda73840e47ccc",
+    "section_title": "函数指针与回调",
+    "knowledge_ids": [
+      "8fce8d366a904660bd67262c856100d0"
+    ],
+    "relevant_chunk_ids": [
+      "fabab9b4946b45f9ab18554030694a40"
+    ],
+    "expected_terms": [
+      "Map",
+      "theArray",
+      "AddOne",
+      "函数"
+    ]
+  },
+  {
+    "id": "q37",
+    "question": "Swap(int *a, int *b) 怎样通过指针交换调用者的两个变量？",
+    "type": "code",
+    "section_id": "plan-e0c57c92cdae48e39303e71601d57436",
+    "section_title": "模拟引用传递",
+    "knowledge_ids": [
+      "fb9f444458cd4d2284b221e2ab0efbfd",
+      "cc4a2ce3e0704ce5a7df0c198ff4f161"
+    ],
+    "relevant_chunk_ids": [
+      "9bfcb03a0c14426da77a210d455d5d2e"
+    ],
+    "expected_terms": [
+      "Swap",
+      "int",
+      "用指",
+      "指针",
+      "传地"
+    ]
+  },
+  {
+    "id": "q38",
+    "question": "调用 Swap 时已经持有指针，为什么直接传指针而不是再取地址？",
+    "type": "code",
+    "section_id": "plan-e0c57c92cdae48e39303e71601d57436",
+    "section_title": "模拟引用传递",
+    "knowledge_ids": [
+      "9fa1dc2a7be749d8b8a880be8e349b7a"
+    ],
+    "relevant_chunk_ids": [
+      "797f681f84b942cc96e39d443ed1a7a8"
+    ],
+    "expected_terms": [
+      "IncrementAndSwap",
+      "int",
+      "Swap",
+      "指针"
+    ]
+  },
+  {
+    "id": "q39",
+    "question": "malloc 和 free 为什么必须成对使用？如果忘记 free 会怎样？",
+    "type": "code",
+    "section_id": "plan-8943458d527e4ba6941b8904019f2cfd",
+    "section_title": "动态内存管理",
+    "knowledge_ids": [
+      "02dd4343751d45e093b2bd664ad2b9ec",
+      "170237ca04a447d8aa145e78bd0e1406"
+    ],
+    "relevant_chunk_ids": [
+      "3d2ad78f328544619070700c1328b5ff",
+      "2977833a052547b5ad22c9821c76ed73"
+    ],
+    "expected_terms": [
+      "malloc",
+      "分配",
+      "配指",
+      "指定",
+      "free"
+    ]
+  },
+  {
+    "id": "q40",
+    "question": "realloc 调整内存大小时怎样处理失败？为什么不能把结果直接赋给原指针？sizeof(int)*1000 分配了什么？",
+    "type": "code",
+    "section_id": "plan-8943458d527e4ba6941b8904019f2cfd",
+    "section_title": "动态内存管理",
+    "knowledge_ids": [
+      "5aaf36f3b1584e9385bd1e478c33947b",
+      "8569136249d94e18847863e3d748d4d9",
+      "d9b25b78e45e46288f589edac65379af"
+    ],
+    "relevant_chunk_ids": [
+      "88c19fb18a3b4a0cac7757149618fe70",
+      "a2cb8f9d4c2f441ebc27a8d366fa10e1"
+    ],
+    "expected_terms": [
+      "realloc",
+      "失败",
+      "败处",
+      "处理",
+      "malloc"
+    ]
+  },
+  {
+    "id": "q41",
+    "question": "fopen 打开文件失败时返回什么？使用文件指针前为什么要检查？",
+    "type": "code",
+    "section_id": "plan-37a1333dbb294fea9ceb559c2251632e",
+    "section_title": "输入输出与字符处理",
+    "knowledge_ids": [
+      "645a14ed253b44a996e475fc57cb3869"
+    ],
+    "relevant_chunk_ids": [
+      "92a18c0561744e4f8ae40c19e73ec364"
+    ],
+    "expected_terms": [
+      "FILE",
+      "fopen",
+      "const",
+      "char"
+    ]
+  },
+  {
+    "id": "q42",
+    "question": "%d、%s、%f 分别对应什么类型？stdin、stdout、stderr 是什么？fprintf 和 printf 有什么区别？",
+    "type": "code",
+    "section_id": "plan-37a1333dbb294fea9ceb559c2251632e",
+    "section_title": "输入输出与字符处理",
+    "knowledge_ids": [
+      "6bf3ea8d40824c88935d33bdfb5273a3",
+      "e6ce47a2e0934bd2862e1086b2cd8669",
+      "e3645c61ee7044e2bf9c52fa6afed4d1",
+      "cb9562414f034dca8a70e72131b775e2"
+    ],
+    "relevant_chunk_ids": [
+      "d8d3680371dc492f859ececbff558da8"
+    ],
+    "expected_terms": [
+      "int",
+      "char",
+      "double",
+      "scientific",
+      "standard"
+    ]
+  },
+  {
+    "id": "q43",
+    "question": "strlen、strcpy、strcmp 分别做什么？strcmp 的返回值代表什么？",
+    "type": "code",
+    "section_id": "plan-87c534580f344d20aa6f73e1b425d38d",
+    "section_title": "字符串与内存操作",
+    "knowledge_ids": [
+      "874679dffefb49cc8cdaff1a2d66131f",
+      "9ad5ea83ca01469c8a75d5a159c75c6b",
+      "002b67cf028641b89dd8a43c919dbe45"
+    ],
+    "relevant_chunk_ids": [
+      "4881b2c706d94f6890439f5a4b7ee8d5"
+    ],
+    "expected_terms": [
+      "size_t",
+      "strlen",
+      "const",
+      "char",
+      "strcpy"
+    ]
+  },
+  {
+    "id": "q44",
+    "question": "memcpy 和 memmove 有什么区别？什么情况下必须用 memmove？",
+    "type": "code",
+    "section_id": "plan-87c534580f344d20aa6f73e1b425d38d",
+    "section_title": "字符串与内存操作",
+    "knowledge_ids": [
+      "b76bbcc72b324bc592bc44dea96401d4",
+      "a0768a4e0c8f48458924ae3925faeea6"
+    ],
+    "relevant_chunk_ids": [
+      "4881b2c706d94f6890439f5a4b7ee8d5"
+    ],
+    "expected_terms": [
+      "void",
+      "memcpy",
+      "dest",
+      "const",
+      "memmove"
+    ]
+  },
+  {
+    "id": "q45",
+    "question": "rand 和 srand 有什么关系？为什么通常用 time(NULL) 设置种子？",
+    "type": "code",
+    "section_id": "plan-9715923a98e0422fb775976313ef188c",
+    "section_title": "随机数与通用算法",
+    "knowledge_ids": [
+      "88b3f74d868742cdabc8f53684d9768c",
+      "82a5858eb0cd45a793aeb0451a805270"
+    ],
+    "relevant_chunk_ids": [
+      "88cd63a6212f4fb88a5f23dfb62c571b"
+    ],
+    "expected_terms": [
+      "int",
+      "rand",
+      "void",
+      "返回",
+      "srand"
+    ]
+  },
+  {
+    "id": "q46",
+    "question": "qsort 和 bsearch 为什么都需要比较函数？bsearch 对数组有什么前提？",
+    "type": "code",
+    "section_id": "plan-9715923a98e0422fb775976313ef188c",
+    "section_title": "随机数与通用算法",
+    "knowledge_ids": [
+      "0f4f7208e0764cddafb50ae99a392b3b",
+      "927d3902103d47f4a23959dd14db0c6a"
+    ],
+    "relevant_chunk_ids": [
+      "88cd63a6212f4fb88a5f23dfb62c571b"
+    ],
+    "expected_terms": [
+      "qsort",
+      "cmp",
+      "比较",
+      "较函",
+      "bsearch"
+    ]
+  }
+]

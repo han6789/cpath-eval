@@ -43,8 +43,10 @@ def main():
         require_schema(db.connection(), columns=True)
     judge = Judge0(get_settings())
     stop = Event()
-    adjustments = Thread(target=adjustment_loop, args=(SessionLocal, stop), daemon=True, name="route-adjustments")
-    adjustments.start()
+    adjustments = None
+    if get_settings().legacy_learning_enabled:
+        adjustments = Thread(target=adjustment_loop, args=(SessionLocal, stop), daemon=True, name="route-adjustments")
+        adjustments.start()
     books = Thread(target=book_loop, args=(SessionLocal, stop), daemon=True, name="book-analysis")
     books.start()
     try:
@@ -57,7 +59,8 @@ def main():
                 time.sleep(3)
     finally:
         stop.set()
-        adjustments.join(timeout=2)
+        if adjustments:
+            adjustments.join(timeout=2)
         books.join(timeout=2)
         judge.close()
 

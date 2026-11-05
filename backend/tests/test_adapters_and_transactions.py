@@ -46,6 +46,7 @@ def test_graph_failure_never_silently_falls_back(monkeypatch):
         graph.query(["kp-01-01"])
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_failed_state_path_transaction_rolls_back_all_evidence(client, headers, factory, monkeypatch):
     id = submit(client, headers())
 
@@ -62,6 +63,7 @@ def test_failed_state_path_transaction_rolls_back_all_evidence(client, headers, 
         assert not list(db.scalars(select(LearningPath)))
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_new_failure_reintroduces_review_after_reading(client, headers, factory):
     h = headers()
     p = client.post("/api/v1/learning/path", headers=h, json={"goals": ["kp-01-01"]}).json()["data"]

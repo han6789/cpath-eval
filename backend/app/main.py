@@ -1,12 +1,13 @@
 import logging
 import time
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException
 from sqlalchemy import text
 from app.adapters.graph import GraphUnavailable
+from app.product import require_legacy_learning
 from app.config import get_settings
 from app.db import SessionLocal
 from app.api.routes import router, ok
@@ -31,7 +32,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 app = FastAPI(
-    title="CPathEval API", version="0.1.0", description="知识图谱驱动的个性化 C 语言自动评测；API 前缀 /api/v1"
+    title="CPathEval API", version="3.6.0-rc.1", description="C语言课程教学、在线编程评测与AI学伴；API 前缀 /api/v1"
 )
 app.add_middleware(
     CORSMiddleware,
@@ -42,9 +43,9 @@ app.add_middleware(
 )
 app.include_router(router)
 app.include_router(teacher_router)
-app.include_router(project_router)
+app.include_router(project_router, dependencies=[Depends(require_legacy_learning)])
 app.include_router(materials_router)
-app.include_router(teaching_router)
+app.include_router(teaching_router, dependencies=[Depends(require_legacy_learning)])
 app.include_router(curriculum_router)
 app.include_router(extraction_router)
 app.include_router(lesson_router)

@@ -352,7 +352,7 @@ export default function Practice() {
                 <h3>关联知识</h3>
                 <div className="tags">
                   {p.knowledge_ids.map((k) => (
-                    <Link className="badge" key={k} to={`/graph?center=${k}`}>
+                    <Link className="badge" key={k} to={scopedHref(`/graph?center=${encodeURIComponent(k)}`, { courseId: courseSource?.from_course || params.get("course") || undefined, editionId: courseSource?.from_edition || params.get("edition") || undefined })}>
                       {knowledgeName(k)}
                     </Link>
                   ))}
@@ -623,8 +623,7 @@ export default function Practice() {
               </>
             )}
             <p className="fine editor-note">
-              代码仅在配置的 Judge0
-              隔离环境执行。自测不判题；只有正式提交的有效评测证据会更新掌握度和学习路径。
+              代码通过 Judge0 在隔离环境执行。自测用于调试；正式提交后记录评测结果和成绩。
             </p>
           </Panel>
         </div>

@@ -1,0 +1,11 @@
+{
+  "app/services/rag2.py": "c20a39826ad1a3e9f4ea63b7760e69dfd5b795bf9ee72ce11fe64421145b9065",
+  "app/services/rag_lexical.py": "f01e2c0a3b7150bfefe6984d73a2c315c811cc0d6fd6466edd8f5fbbdc05dd65",
+  "app/services/materials.py": "f2200b7dbdcbe54c51fa33790e804b51e180ffcf872ac78dae869ed32a2adf88",
+  "app/adapters/embedding.py": "1c1a584b91d4a750c88c429e23354731e9b936bdb8608615f7406dc55c9121dc",
+  "app/adapters/reranker.py": "c84453b47b88571df63f23ae764eff01f75082dae5b7b69bcc19e6642979b208",
+  "app/adapters/graph.py": "628937ff2100ebc85763c9effa218d685da2df00b4246dc29bfe2d05d58a9a07",
+  "app/adapters/llm.py": "4d0b0dc4d8e70c146cfa1ef7a0c6224318496c07e916274b0e5bebfd4ddcae74",
+  "app/adapters/llm_pricing.py": "45376d0d4455336d442e8707d7e2131e377f993f82d81df3a59ded35273ef331",
+  "tools/evaluate_rag36.py": "21f6c1d2e7b4e0d5dbba5585284cad35bd20b36fbccf10ddf89d8f0126d19866"
+}

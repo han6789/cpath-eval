@@ -62,15 +62,7 @@ export default function TutorReplyView({
         <Badge tone="neutral">学习提示</Badge>
       )}
       <AnswerMarkdown text={answerText} />
-      {!!display.hypotheses.length && (
-        <details className="tutor-hypotheses">
-          <summary>学伴的初步判断（尚未验证）</summary>
-          {display.hypotheses.map((statement, i) => (
-            <p key={i}>{statement}</p>
-          ))}
-        </details>
-      )}
-      <CitationList citations={citations} retrieval={retrieval} />
+      <CitationList citations={citations} retrieval={retrieval} verification={reply.evidence?.citation_verification} />
       {after}
     </>
   );

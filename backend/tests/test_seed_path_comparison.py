@@ -1,5 +1,7 @@
 """Inspect the existing 22/52 resource pool in a copied temporary seed database."""
 
+import pytest
+
 from sqlalchemy import select
 from app.models import GraphNode, KnowledgeState
 from app.services.learning import generate_path, path_public
@@ -41,3 +43,7 @@ def test_seed_pool_selection_and_explanations(factory, path_cases):
                 },
             }
         )
+
+
+# Historical research contracts are tested explicitly; production defaults remain off.
+pytestmark = pytest.mark.usefixtures("legacy_learning")

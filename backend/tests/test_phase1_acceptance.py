@@ -16,7 +16,7 @@ from app.services.judging import process_one
 from .test_api import TestJudge
 from .test_path_regressions import assess, factory as factory, record, request_path
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("legacy_learning")]
 
 
 def current(client, h):

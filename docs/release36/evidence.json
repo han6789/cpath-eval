@@ -1,0 +1,182 @@
+{
+  "date": "2026-11-05",
+  "profile": "3.6 release defaults; isolated database; real services, no test_mock",
+  "pytest": {
+    "passed": 623,
+    "failed": 0,
+    "warning": "existing Starlette/httpx deprecation"
+  },
+  "vitest": {
+    "files": 46,
+    "passed": 314,
+    "failed": 0
+  },
+  "ruff": "PASS",
+  "typescript_build": "PASS",
+  "compose_config": "PASS; no containers deployed",
+  "oj": {
+    "id": "de62d958f6674cbfb12826ba8cc0e3c5",
+    "status": "accepted",
+    "score": 100.0,
+    "judge_mode": "judge0",
+    "public_cases_visible": 1,
+    "teacher_submission_count": 2
+  },
+  "new_upload": {
+    "filename": "C_Programming_Loops_Chapter.docx",
+    "status": "indexed",
+    "published": false
+  },
+  "chat": [
+    {
+      "session_id": "9a84cedfcba446c7a8134214da4d54e5",
+      "mode": "llm",
+      "characters": 867,
+      "focus": "draft",
+      "citations": 2,
+      "verification": "verified",
+      "policy": "teaching-answer.v1",
+      "model_error": null,
+      "model_attempts": 1
+    },
+    {
+      "session_id": "628e289ba6094301b59e93c5da649e9a",
+      "mode": "llm",
+      "characters": 606,
+      "focus": "submission",
+      "citations": 2,
+      "verification": "verified",
+      "policy": "teaching-answer.v2",
+      "model_error": null,
+      "model_attempts": 1
+    },
+    {
+      "session_id": "894f67d784c14611bef7a891e02c286c",
+      "mode": "llm",
+      "characters": 568,
+      "focus": "draft",
+      "citations": 3,
+      "verification": "verified",
+      "policy": "teaching-answer.v2",
+      "model_error": null,
+      "model_attempts": 1
+    },
+    {
+      "session_id": "894f67d784c14611bef7a891e02c286c",
+      "mode": "llm",
+      "characters": 245,
+      "focus": "draft",
+      "citations": 0,
+      "verification": "not_requested",
+      "policy": "teaching-answer.v2",
+      "model_error": null,
+      "model_attempts": 1
+    }
+  ],
+  "permissions": {
+    "student_teacher_api": 403,
+    "other_student_submission": 404,
+    "other_student_chat": 404,
+    "private_upload_student": 404,
+    "private_upload_teacher": 200
+  },
+  "retired_state_counts": {
+    "mastery_evidence": {
+      "before": 1,
+      "after": 1
+    },
+    "learner_knowledge_states": {
+      "before": 2,
+      "after": 2
+    },
+    "learning_paths": {
+      "before": 1,
+      "after": 1
+    }
+  },
+  "migration": {
+    "status": "PASS",
+    "from": "0008",
+    "to": [
+      [
+        "0015"
+      ]
+    ],
+    "original_tables_preserved": 33,
+    "original_record_counts": {
+      "users": 4,
+      "courses": 1,
+      "graph_nodes": 565,
+      "auth_sessions": 18,
+      "classes": 1,
+      "graph_edges": 1102,
+      "problems": 22,
+      "projects": 52,
+      "learning_resources": 224,
+      "learner_knowledge_states": 2,
+      "learning_paths": 15,
+      "course_enrollments": 2,
+      "test_cases": 71,
+      "problem_knowledge_mappings": 44,
+      "project_knowledge_mappings": 284,
+      "project_problem_mappings": 57,
+      "submissions": 9,
+      "chat_sessions": 3,
+      "submission_test_results": 36,
+      "mastery_evidence": 4,
+      "learning_path_items": 92,
+      "chat_messages": 6,
+      "project_works": 0,
+      "course_documents": 0,
+      "document_chunks": 0,
+      "teaching_decisions": 0,
+      "route_proposals": 0,
+      "route_adjustments": 0,
+      "teaching_activities": 0,
+      "teaching_activity_steps": 0,
+      "course_editions": 0,
+      "course_publications": 0,
+      "course_reviews": 0
+    },
+    "restored_all_tables_match": true,
+    "original_database_read_only": true,
+    "original_database_records_unchanged": true,
+    "comparison": "Original table columns and all row values; SQLite backup files need not be byte-identical"
+  },
+  "local_upgrade": {
+    "status": "PASS",
+    "upgraded_local_database": true,
+    "from": "0008",
+    "to": "0015",
+    "original_tables": 33,
+    "all_original_values_preserved": true,
+    "backup_outside_repository": true
+  },
+  "local_health": "ok",
+  "local_model": {
+    "host": "api.deepseek.com",
+    "model": "deepseek-flash",
+    "rag_mode": "rag2"
+  },
+  "costs": {
+    "new_calls_conservative_cny": 2.2,
+    "deepseek_phase_conservative_cny": 3.5427860000000004,
+    "cumulative_conservative_cny": 10.74026719999998,
+    "phase_cap": 5,
+    "cumulative_cap": 20,
+    "basis": "Unknown settlements retain full reservation; not provider billing"
+  },
+  "not_run": [
+    "independent teacher semantic review",
+    "new full-book generation after integration",
+    "production PostgreSQL/HTTPS/load/fault recovery"
+  ],
+  "diff_check": {
+    "source_and_current_delivery": "PASS",
+    "full_staged_check": "Historical quoted evidence has trailing whitespace",
+    "preserved_directories": [
+      "docs/stage36b/teacher_review",
+      "docs/stage36b/blind_answers"
+    ]
+  }
+}

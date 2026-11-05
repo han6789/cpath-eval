@@ -78,7 +78,7 @@ export function WorkspaceShell({
             <Network size={24} />
           </span>
           <span>
-            CPathEval<small>知识驱动 · 自适应学习</small>
+            CPathEval<small>课程学习 · 在线编程</small>
           </span>
         </NavLink>
         <details className="mobile-account" ref={account}>

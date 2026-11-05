@@ -1,4 +1,4 @@
-from neo4j import GraphDatabase
+from neo4j import GraphDatabase, Query
 from sqlalchemy import select
 from app.models import GraphNode, GraphEdge
 from app.course_contract import EDGE_TYPES, NODE_KINDS
@@ -69,6 +69,34 @@ class Neo4jGraph:
             raise
         except Exception as exc:
             raise GraphUnavailable("Neo4j 查询不可用，未自动回退 SQL") from exc
+
+    def expand(self, seeds, allowed_ids, *, depth=1):
+        """Read-only, bounded discovery. SQL publication must validate every returned edge."""
+        if depth not in {1, 2} or len(seeds) > 3 or not set(seeds) <= set(allowed_ids):
+            raise ValueError("invalid graph expansion scope")
+        if not seeds:
+            return {"found_seeds": [], "paths": []}
+        query = Query(
+            "MATCH p=(s:Entity)-[:PREREQUISITE_OF|SIMILAR_TO*1.." + str(depth) + "]-(n:Entity) "
+            "WHERE s.id IN $seeds AND all(v IN nodes(p) WHERE v.id IN $allowed) "
+            "AND all(r IN relationships(p) WHERE r.managed = 'cpatheval') "
+            "RETURN [v IN nodes(p) | v.id] AS nodes, "
+            "[r IN relationships(p) | {source:startNode(r).id,target:endNode(r).id,kind:type(r)}] AS edges, "
+            "length(p) AS depth,n.id AS target ORDER BY depth,target LIMIT 32",
+            timeout=3,
+        )
+        try:
+            with self.driver.session(default_access_mode="READ", **self.session_options) as session:
+                found = [
+                    r["id"]
+                    for r in session.run(
+                        Query("MATCH (n:Entity) WHERE n.id IN $ids RETURN n.id AS id", timeout=3), ids=seeds
+                    )
+                ]
+                paths = [dict(r) for r in session.run(query, seeds=seeds, allowed=list(allowed_ids))]
+                return {"found_seeds": found, "paths": paths}
+        except Exception as exc:
+            raise GraphUnavailable("Neo4j 邻居查询失败，未将SQL结果冒充图查询") from exc
 
     def close(self):
         self.driver.close()

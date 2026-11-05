@@ -68,3 +68,25 @@ it("does not silently relabel a changed publication and offers explicit recovery
   await waitFor(() => expect(screen.getByLabelText("地图位置")).toHaveTextContent("edition=e"));
   expect(screen.getByLabelText("地图位置")).not.toHaveTextContent("private-old");
 });
+
+
+it("test_mock: global entry opens a published course ahead of an empty legacy course", async () => {
+  vi.mocked(api).mockImplementation(async path => {
+    if (path === "/courses") return [{ id: "empty", title: "旧目录", published_id: null }, { id: "c", title: "已发布课程", published_id: "e" }] as never;
+    if (path.startsWith("/courses/c/knowledge-map")) return data as never;
+    throw new Error("Must not open the empty course: " + path);
+  });
+  mount("/graph");
+  expect(await screen.findByText("2个显示节点")).toBeVisible();
+  expect(screen.getByLabelText("知识地图课程")).toHaveValue("c");
+});
+
+it("test_mock: knowledge details distinguish prerequisite and related relationships", async () => {
+  const original = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async path => path.startsWith("/courses/c/knowledge-map") ? {
+    ...data, relations: [{ source: "k0", target: "k1", kind: "PREREQUISITE_OF", reason: "先理解基础" }, { source: "k1", target: "k2", kind: "SIMILAR_TO", reason: "相关概念" }],
+  } as never : original(path));
+  mount("/graph?course=c&edition=e&map_node=k1");
+  expect(await screen.findByRole("button", { name: /先修：知识0/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: /相关：知识2/ })).toBeVisible();
+});

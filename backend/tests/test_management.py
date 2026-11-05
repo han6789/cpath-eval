@@ -1,3 +1,4 @@
+import pytest
 import hashlib
 
 from sqlalchemy import select
@@ -158,3 +159,7 @@ def test_knowledge_crud_and_non_cycles(client, headers):
     )
     assert edge.status_code == 201
     assert client.delete("/api/v1/teacher/graph/edges/" + edge.json()["data"]["id"], headers=teacher).status_code == 200
+
+
+# test_mock: legacy authoring and project contracts are archival compatibility only.
+pytestmark = pytest.mark.usefixtures("legacy_learning")

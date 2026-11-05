@@ -1,4 +1,4 @@
-import { api, post } from "./api";
+import { post } from "./api";
 import { TUTOR_CONTEXT_VERSION } from "./types";
 import type { TutorReply, TutorRequest } from "./types";
 
@@ -18,14 +18,12 @@ export async function buildTutorRequest(input: {
   requestId?: string;
   extras?: Partial<TutorRequest>;
 }): Promise<TutorRequest> {
-  const path = await api<{ id: string } | null>("/learning/path");
   return {
     context_version: TUTOR_CONTEXT_VERSION,
     session_id: input.sessionId,
     problem_id: input.problemId,
     message: input.message,
     hint_level: input.hintLevel,
-    expected_path_id: path?.id ?? null,
     ...(input.currentCode != null ? { current_code: input.currentCode } : {}),
     ...(input.requestId ? { request_id: input.requestId } : {}),
     ...input.extras,

@@ -337,13 +337,18 @@ def test_chat_true_citations_and_business_state_unchanged(client, factory, rag, 
     else:
         assert response.status_code == 200, response.text
         result = response.json()["data"]
-        assert result["mode"] == ("llm" if case == "valid" else "rules")
+        assert result["mode"] == ("rules" if case == "quoted_solution" else "llm")
         assert bool(result["evidence"]["course_citations"]) == (case == "valid")
-        if case != "valid":
+        if case == "quoted_solution":
             assert result["evidence"]["model_error"]
+        elif case != "valid":
+            assert result["evidence"]["citation_verification"]["status"] == "unverified"
+            assert "先核对输入变量类型与格式说明符。" in result["content"]
+            assert result["warning"] and result["evidence"]["model_error"] is None
     assert business_snapshot(factory) == before
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_assessment_retrieval_then_existing_mastery_and_path_chain(client, factory, rag):
     teacher, student = rag
     publish(client, teacher)

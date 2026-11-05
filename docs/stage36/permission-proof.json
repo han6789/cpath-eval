@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "statuses": {
+    "foreign_document": 404,
+    "foreign_course": 404,
+    "foreign_chat": 404,
+    "teacher_preview": 403
+  },
+  "accessible_source_sha256": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+  "foreign_course_excluded": true,
+  "model_calls": 0
+}

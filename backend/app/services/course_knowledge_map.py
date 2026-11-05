@@ -16,7 +16,7 @@ def read_map(db, user, course_id, expected_edition_id=None):
     snapshot = curriculum.student_structure(db, user, course_id)
     if not head:
         return dict(version="course-knowledge-map.v1", course_id=course.id, title=course.title,
-                    edition_id=None, number=None, status="unpublished", nodes=[], edges=[],
+                    edition_id=None, number=None, status="unpublished", nodes=[], edges=[], relations=[],
                     counts=dict(chapters=0, sections=0, knowledge_points=0), message=snapshot["message"])
     kinds = {"Chapter": "Course", "Section": "Chapter", "KnowledgePoint": "Section"}
     nodes = [n for n in snapshot["nodes"] if n["kind"] in kinds]
@@ -49,6 +49,9 @@ def read_map(db, user, course_id, expected_edition_id=None):
                 nodes=[dict(id=course.id, kind="Course", name=course.title, description=course.description,
                             parent_id=None, position=0, chapter_id=None, section_ids=[], source=None), *projected],
                 edges=[dict(source=n["parent_id"], target=n["id"], kind="CONTAINS") for n in projected],
+                relations=[r for r in snapshot.get("relations", [])
+                           if r["kind"] in {"PREREQUISITE_OF", "SIMILAR_TO"}
+                           and r["source"] in by_id and r["target"] in by_id],
                 counts=dict(chapters=sum(n["kind"] == "Chapter" for n in nodes),
                             sections=sum(n["kind"] == "Section" for n in nodes),
                             knowledge_points=sum(n["kind"] == "KnowledgePoint" for n in nodes)))

@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, ChartNoAxesCombined, CheckCircle2, Network, Route, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, ChartNoAxesCombined, CheckCircle2, Network, Sparkles } from "lucide-react";
 import { CourseCover, StudioHeading } from "../../components/Studio";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { scopedHref } from "../../app/navigation";
@@ -113,7 +113,7 @@ export default function CourseHome() {
       </section><aside className="studio-course-sidebar">
         <Panel title="你的学习进度" className="studio-progress-card">{summary ? <><div className="studio-progress-value"><strong>{summary.totals.read_sections}<small> / {summary.totals.sections}</small></strong><span>小节已阅</span></div><progress aria-label="课程阅读进度" value={summary.totals.read_sections} max={summary.totals.sections || 1} /><p className="fine">{`阅读进度：已阅 ${summary.totals.read_sections}/${summary.totals.sections}；当前可学习 ${summary.totals.available_sections}。`}</p><small>阅读记录与编程评测结果分别计算。</small></> : <p className="fine muted">{summaryQuery.error ? "学习进度暂不可用，请稍后重试；不影响阅读已发布正文与练习。" : "正在读取真实学习进度…"}</p>}</Panel>
         <section className="studio-ai-card"><span className="studio-icon-ai"><Sparkles size={21} /></span><h2>带着问题，继续探索</h2><p>AI 学伴结合课程正文与资料，陪你理解知识、分析代码。</p><Link className="studio-ai-link" to={scopedHref("/chat", scope)}>打开 AI 学伴 <ArrowRight size={16} /></Link></section>
-        <Panel title="学习工具"><nav className="studio-quick-links"><Link to={scopedHref("/graph", scope)}><Network size={18} /><span>课程知识图谱</span><ArrowRight size={15} /></Link><Link to={scopedHref("/practice", scope)}><BookOpen size={18} /><span>编程练习</span><ArrowRight size={15} /></Link><Link to={scopedHref("/practice?type=single_choice", scope)}><BookOpen size={18} /><span>客观题练习</span><ArrowRight size={15} /></Link><Link to={scopedHref("/path", scope)}><Route size={18} /><span>学习路径</span><ArrowRight size={15} /></Link><Link to={scopedHref("/report", scope)}><ChartNoAxesCombined size={18} /><span>学习报告</span><ArrowRight size={15} /></Link></nav></Panel>
+        <Panel title="学习工具"><nav className="studio-quick-links"><Link to={scopedHref("/graph", scope)}><Network size={18} /><span>课程知识图谱</span><ArrowRight size={15} /></Link><Link to={scopedHref("/practice", scope)}><BookOpen size={18} /><span>编程练习</span><ArrowRight size={15} /></Link><Link to={scopedHref("/practice?type=single_choice", scope)}><BookOpen size={18} /><span>客观题练习</span><ArrowRight size={15} /></Link><Link to={scopedHref("/report", scope)}><ChartNoAxesCombined size={18} /><span>学习报告</span><ArrowRight size={15} /></Link></nav></Panel>
       </aside></div>
     </div>
   );

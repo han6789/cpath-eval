@@ -30,7 +30,10 @@ def test_course_creation_is_scoped_idempotent_and_enrolls(client, headers, facto
     with factory() as db:
         assert len(list(db.scalars(select(Classroom).where(Classroom.course_id == "test-course")))) == 1
     student_courses = client.get("/api/v1/courses", headers=headers()).json()["data"]
-    assert "test-course" in [c["id"] for c in student_courses]
+    assert "test-course" not in [c["id"] for c in student_courses]
+    from app.services.course_scope import course_ids
+    with factory() as db:
+        assert "test-course" in course_ids(db, db.get(User, student_id))
     payload["title"] = "不能重写已创建课程"
     assert client.post("/api/v1/teacher/course-management", headers=teacher, json=payload).status_code == 409
     payload.update(id="not-allowed", student_ids=["foreign-student"])

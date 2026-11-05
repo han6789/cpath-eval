@@ -1,3 +1,4 @@
+import pytest
 from sqlalchemy import select
 from app.adapters.judge0 import JudgeResult, JudgeUnavailable
 from app.models import KnowledgeState, Submission, TestCase as Case, TestResult as Result, User
@@ -61,6 +62,7 @@ def test_password_change_revokes_all_sessions(client, headers):
     assert client.get("/api/v1/auth/me", headers=b).status_code == 401
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_hidden_tests_protected_in_problem_and_result(client, headers, factory):
     student = headers()
     data = client.get("/api/v1/problems/problem-001", headers=student).json()["data"]
@@ -89,6 +91,7 @@ def test_hidden_tests_protected_in_problem_and_result(client, headers, factory):
     assert client.get(f"/api/v1/submissions/{id}", headers=headers("student2")).status_code == 404
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_hidden_only_failure_does_not_generate_public_diagnostics(client, headers, factory):
     class HiddenFailure(TestJudge):
         def poll(self, token):
@@ -130,6 +133,7 @@ def test_hidden_only_failure_does_not_generate_public_diagnostics(client, header
         assert "9.876" not in response_text
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_submission_to_mastery_and_path_end_to_end_mock(client, headers, factory):
     student = headers()
     first = submit(client, student)
@@ -177,6 +181,7 @@ def test_pending_limit_and_code_validation(client, headers):
     )
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_graph_search_and_path_ownership(client, headers):
     s = headers()
     other = headers("student2")
@@ -224,9 +229,11 @@ def test_teacher_class_boundary_and_export(client, headers, factory):
     assert client.get("/api/v1/teacher/overview", headers=outsider).json()["data"]["students"] == []
     assert client.get("/api/v1/teacher/students/student", headers=outsider).status_code == 404
     report = client.get("/api/v1/teacher/report.csv", headers=headers("teacher"))
-    assert report.status_code == 200 and "未观测" in report.text
+    assert report.status_code == 200 and "编程提交数" in report.text
+    assert "掌握度" not in report.text
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_dag_mutation_cycle_rejected(client, headers):
     r = client.post(
         "/api/v1/teacher/graph/edges",

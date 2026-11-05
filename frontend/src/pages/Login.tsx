@@ -5,7 +5,7 @@ import { post } from "../api";
 import { ErrorBox } from "../components";
 import type { User } from "../types";
 export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
-  const [username, setUsername] = useState("student"),
+  const [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
     [error, setError] = useState<Error>(),
     [busy, setBusy] = useState(false);
@@ -35,14 +35,14 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
           </span>
           CPathEval
         </div>
-        <p className="eyebrow">KNOWLEDGE → PRACTICE → GROWTH</p>
+        <p className="eyebrow">课程学习 · 编程实践</p>
         <h1>
           看见知识的连接，
           <br />
-          找到你的编程路径。
+          学会编程的每一步。
         </h1>
         <p>
-          以知识图谱理解课程，以评测证据认识自己。
+          按课程学习，用练习检验理解，遇到问题随时提问。
           <br />
           从第一行 C 代码开始，一步一步建立解决问题的能力。
         </p>
@@ -57,7 +57,7 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
           </span>
           <span>
             <Route />
-            自适应学习路径
+            AI 学伴答疑
           </span>
         </div>
         <div className="orbit-art">
@@ -80,6 +80,7 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
             用户名
             <input
               autoComplete="username"
+              placeholder="请输入用户名"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -102,13 +103,11 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
           </button>
           <p className="fine">
             <ShieldCheck size={16} />
-            本地演示账号：student / teacher / admin
-            <br />
-            密码由本地 DEMO_PASSWORD 配置，参见 README。
+            请使用教师或管理员提供的账户。忘记密码时请联系管理员。
           </p>
         </form>
         <span className="login-note">
-          Knowledge Graph-Driven Adaptive Programming Assessment
+          C 语言课程与在线编程学习空间
         </span>
       </div>
     </div>

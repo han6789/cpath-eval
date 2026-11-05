@@ -1,0 +1,22 @@
+{
+  "unchanged": {
+    "D:\\CPathEval\\.env": true,
+    "D:\\CPathEval\\backend\\cpatheval.db": true,
+    "D:\\CPathEval\\backend\\outputs\\stage35c1d-20261103\\acceptance.db": true,
+    "D:\\CPathEval\\backend\\evaluation\\rag36_questions.v1.json": true
+  },
+  "git_branch": "feature/3.6-rag2",
+  "head": "fe6d4ccbc5f75f5cc813e0fa55e1a0041a80d408",
+  "committed": false,
+  "pushed": false,
+  "final_worktree_statuses": {
+    "D:/CPathEval-i2-backend": "",
+    "D:/CPathEval-i2-frontend": "",
+    "D:/CPathEval-i3-backend": "",
+    "D:/CPathEval-i3-frontend": "",
+    "D:/CPathEval-product": "?? docs/STAGE36B_PRODUCT_AUDIT.md",
+    "D:/CPathEval-v1-backend": "",
+    "D:/CPathEval-v1-frontend": ""
+  },
+  "externally_appeared_worktree_preserved": "D:/CPathEval-product"
+}

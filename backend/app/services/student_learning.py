@@ -190,6 +190,8 @@ def _latest_submissions(db, user_id, problem_ids):
 def _practice_admission(db, user, problem, test_problem_ids, path_items, admitted):
     if problem.id not in test_problem_ids:
         return {"ready": False, "message": "题目缺少可评测的真实测试用例，请联系教师。"}
+    if not get_settings().legacy_learning_enabled:
+        return {"ready": True, "message": "题目可用，可以开始练习。"}
     items = path_items.get(problem.id, [])
     if not items:
         return {"ready": True, "message": "资源可用；当前个人路线未设置该题额外准入门槛。"}

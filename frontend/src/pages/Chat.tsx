@@ -33,6 +33,7 @@ export default function Chat() {
     [course, setCourse] = useState(params.get("course") || "");
   const [progress, setProgress] = useState("");
   const lastText = useRef("");
+  const requestId = useRef(crypto.randomUUID());
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
   const courses = useQuery({ queryKey: ["chat-courses"], queryFn: () => api<{ id: string; title: string }[]>("/courses") });
@@ -47,6 +48,7 @@ export default function Chat() {
   });
   const send = useMutation({
     mutationFn: async (text: string) => {
+      if (text !== lastText.current) requestId.current = crypto.randomUUID();
       lastText.current = text;
       // 自由问答不绑定题目，也不附代码草稿：不需要提示分级，统一按“详细解释”请求。
       const request = await buildTutorRequest({
@@ -54,19 +56,23 @@ export default function Chat() {
         problemId: null,
         message: text,
         hintLevel: 3,
+        requestId: requestId.current,
         ...(course ? { extras: { course_id: course } } : {}),
       });
       abort.current = new AbortController();
       return streamTutorMessage(request, { signal: abort.current.signal, onProgress: setProgress });
     },
     onSuccess: (r) => {
+      requestId.current = crypto.randomUUID();
       setSession(r.session_id);
+      setParams(previous => { const next = new URLSearchParams(previous); next.set("session", r.session_id); next.delete("question"); return next; }, { replace: true });
       setMessage("");
       client.invalidateQueries({ queryKey: ["chat-history", r.session_id] });
       client.invalidateQueries({ queryKey: ["chat-sessions"] });
     },
   });
   const newSession = () => {
+    requestId.current = crypto.randomUUID();
     setSession(null);
     setMessage("");
     send.reset();
@@ -109,7 +115,7 @@ export default function Chat() {
               >
                 <MessagesSquare size={16} />
                 <span>
-                  {s.course_id ? courses.data?.find(c => c.id === s.course_id)?.title || "课程问答" : "自由问答"}
+                  {s.problem_id ? "编程问答" : s.course_id ? courses.data?.find(c => c.id === s.course_id)?.title || "课程问答" : "自由问答"}
                   <small>
                     {new Date(s.created_at).toLocaleString("zh-CN")}
                   </small>
@@ -190,7 +196,10 @@ export default function Chat() {
             className="chat-compose"
             onSubmit={(e) => {
               e.preventDefault();
-              if (message.trim()) send.mutate(message.trim());
+              if (message.trim() && !send.isPending) {
+                requestId.current = crypto.randomUUID();
+                send.mutate(message.trim());
+              }
             }}
           >
             <textarea

@@ -23,7 +23,7 @@ from .test_tutor_contract import business_snapshot, enable_model, output, respon
 from .test_tutor_contract import factory as factory  # noqa: F401 -- isolated chain DB
 from .test_workbench_tutor import read_context
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("legacy_learning")]
 
 
 @pytest.fixture(autouse=True)

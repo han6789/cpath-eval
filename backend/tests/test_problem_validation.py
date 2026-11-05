@@ -482,7 +482,7 @@ def test_idempotent_reports_and_publish_remain_readable_during_outage(client, he
     assert validate_draft(client, teacher, draft)["id"] == report["id"]
     assert publish_draft(client, teacher, draft, report["id"]).json()["data"]["problem_id"] == pid
     assert len(judge.calls) == calls
-    assert client.get("/api/v1/graph", headers=headers(), params={"center": pid}).status_code == 404
+    assert client.get("/api/v1/graph", headers=headers(), params={"center": pid}).status_code == 410
     override_runtime()
     bind_problem_to_course(client, teacher, pid)
     assert publish_draft(client, teacher, draft, report["id"]).json()["data"]["student_visible"] is True

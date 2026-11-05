@@ -24,11 +24,9 @@ import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 const Practice = lazy(() => import("./pages/Practice"));
 const Graph = lazy(() => import("./pages/Graph"));
-const Path = lazy(() => import("./pages/Path"));
 const Report = lazy(() => import("./pages/Report"));
 const Chat = lazy(() => import("./pages/Chat"));
 const Teacher = lazy(() => import("./pages/Teacher"));
-const Projects = lazy(() => import("./pages/Projects"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Courses = lazy(() => import("./pages/courses/Courses"));
 const CourseHome = lazy(() => import("./pages/courses/CourseHome"));
@@ -122,8 +120,8 @@ export default function App() {
           element={<ScopedStudentPage kind="practice" />}
         />
         <Route path="graph" element={<Graph />} />
-        <Route path="path" element={<Path />} />
-        <Route path="projects/:id?" element={<Projects />} />
+        <Route path="path" element={<Navigate to="/courses" replace />} />
+        <Route path="projects/:id?" element={<Navigate to="/courses" replace />} />
         <Route path="report" element={<Report />} />
         <Route path="chat" element={<ScopedStudentPage kind="chat" />} />
       </Route>
@@ -145,7 +143,7 @@ export default function App() {
         </Route>
         <Route
           path="maintenance/graph"
-          element={<Teacher workspace="legacy-graph" />}
+          element={<Navigate to="/teacher/courses" replace />}
         />
         <Route path=":workspace" element={<TeacherPage />} />
       </Route>
@@ -213,7 +211,7 @@ function TeacherPage() {
   const courses = useQuery({
     queryKey: ["curriculum-courses"],
     queryFn: () =>
-      api<{ id: string; title: string }[]>("/teacher/curriculum/courses"),
+      api<{ id: string; title: string; published_id?: string | null }[]>("/teacher/curriculum/courses"),
     enabled:
       !scope.courseId &&
       ["materials", "curriculum", "graph", "problems"].includes(value),
@@ -235,7 +233,7 @@ function TeacherPage() {
   if (!scope.courseId && courses.data?.length && ["materials", "curriculum", "graph", "problems"].includes(value))
     return (
       <Navigate
-        to={teacherHref(value, { courseId: courses.data[0].id })}
+        to={teacherHref(value, { courseId: (courses.data.find(item => item.published_id) || courses.data[0]).id })}
         replace
       />
     );

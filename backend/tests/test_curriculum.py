@@ -75,6 +75,7 @@ def publish(client, header, row):
     return transition(client, header, row, "publish")
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_teacher_arrange_review_publish_student_read_and_history(client, headers, factory):
     teacher, student = headers("teacher"), headers()
     data = pilot(factory)
@@ -181,6 +182,7 @@ def test_invalid_candidate_never_becomes_formal(client, headers, factory, bad):
         assert db.get(GraphNode, "pilot-section") is None
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_stale_review_rejection_foreign_course_and_schema(client, headers, factory):
     teacher, student = headers("teacher"), headers()
     data = pilot(factory)
@@ -374,6 +376,7 @@ def test_health_reports_schema_not_ready_without_writes(client, factory):
         assert err.value.status_code == 503
 
 
+@pytest.mark.usefixtures("legacy_learning")
 def test_published_course_preserves_judge_tutor_and_planner_chain(client, headers, factory):
     from app.models import ChatSession, MasteryEvidence, KnowledgeState, LearningPath
     from app.schemas import ChatInput

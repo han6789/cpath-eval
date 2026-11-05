@@ -50,6 +50,11 @@ export function mapModelError(
     [code ? `model_error.code=${code}` : null, warning].filter(Boolean).join("；") ||
     "模型服务未返回可用回答";
   const byCode: Record<string, string> = {
+    output_truncated: "学伴这轮回答未能完整返回。",
+    incomplete_response: "学伴这轮回答未能完整返回。",
+    provider_auth: "学伴服务暂时不可用，已记录故障。",
+    provider_timeout: "学伴响应超时。",
+    provider_rate_limit: "学伴现在比较忙。",
     provider_unavailable: "学伴刚才没能完成这次回答，可能是模型服务暂时不可用。",
     invalid_schema: "学伴这轮回答没有通过内容核验，为保证准确没有展示。",
     invalid_course_citation: "学伴这轮回答的教材引用没有通过原文核验，为保证准确没有展示。",
@@ -83,7 +88,7 @@ export function toTutorDisplay(reply: {
   const retrievalMessage = evidence.course_materials?.message ?? null;
   const modelError = evidence.model_error ?? null;
   // 后端把模型失败降级为 rules 回复并持久化；model_error / warning 是失败标记。
-  const failed = reply.mode !== "llm" && !!(modelError || reply.warning);
+  const failed = reply.mode !== "llm" && !!(modelError || reply.warning || evidence.warning);
   if (failed) {
     return {
       kind: "failed",
@@ -101,7 +106,7 @@ export function toTutorDisplay(reply: {
       kind: "answer",
       answerText: clean,
       basis:
-        validated?.course_answer_status === "used"
+        validated?.course_answer_status === "used" && evidence.citation_verification?.status !== "unverified"
           ? "course"
           : validated
             ? "general"

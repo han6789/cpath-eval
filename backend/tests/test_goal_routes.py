@@ -26,7 +26,7 @@ from .test_teaching import enrolled as enrolled
 from .test_tutor_contract import business_snapshot
 
 factory = chain_factory
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("legacy_learning")]
 
 
 def match():

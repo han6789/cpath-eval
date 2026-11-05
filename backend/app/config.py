@@ -26,15 +26,29 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
+    chat_max_output_tokens: int = Field(default=4096, ge=1024, le=8192)
+    chat_answer_quality_enabled: bool = True
+    chat_timeout_seconds: int = Field(default=60, ge=15, le=120)
     embedding_base_url: str = "https://api.siliconflow.cn/v1"
     embedding_api_key: str = ""
     embedding_model: str = "BAAI/bge-m3"
     rag_min_similarity: float = Field(default=0.45, ge=0, le=1)
+    rag_mode: Literal["dense", "rag2"] = "dense"
+    rag_reranker_enabled: bool = False
+    rag_reranker_base_url: str = ""
+    rag_reranker_api_key: str = ""
+    rag_reranker_model: str = "BAAI/bge-reranker-v2-m3"
+    rag_graph_enabled: bool = False
+    rag_graph_depth: int = Field(default=1, ge=1, le=2)
+    rag_context_chars: int = Field(default=4500, ge=1000, le=10000)
     allow_demo_accounts: bool = False
     demo_password: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     token_hours: int = 12
     max_pending_per_user: int = 3
+    # Historical research workflows are retained for data compatibility only.
+    # The 3.6 teaching product does not plan routes or infer mastery.
+    legacy_learning_enabled: bool = False
     worker_stale_seconds: int = 600
     path_policy: PlanningPolicy = Field(default_factory=PlanningPolicy)
     adjustment_policy: AdjustmentPolicy = Field(default_factory=AdjustmentPolicy)

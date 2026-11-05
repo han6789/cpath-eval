@@ -50,7 +50,7 @@ it("test_mock: an empty report offers learning actions without fabricated scores
   expect(screen.getByRole("link", { name: "进入课程" })).toHaveAttribute("href", "/courses");
   expect(screen.queryByText("50%")).not.toBeInTheDocument();
   expect(screen.queryByText("客观评分趋势")).not.toBeInTheDocument();
-  expect(screen.getByText("未开始")).toBeInTheDocument();
+  expect(screen.queryByText("已掌握知识点")).not.toBeInTheDocument();
 });
 
 it("test_mock: report keeps objective attempts separate from mastery evidence", async () => {
@@ -65,7 +65,7 @@ it("test_mock: report keeps objective attempts separate from mastery evidence", 
   mount(<Report />);
   expect(await screen.findByText("客观题记录")).toBeVisible();
   expect(screen.getByText("50%")).toBeInTheDocument();
-  expect(screen.getByText(/不影响编程练习的掌握度/)).toBeInTheDocument();
+  expect(screen.getByText(/成绩来自实际作答/)).toBeInTheDocument();
   expect(screen.getByText("变量判断")).toBeInTheDocument();
 });
 

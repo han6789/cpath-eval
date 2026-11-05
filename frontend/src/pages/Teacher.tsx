@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { teacherHref, type TeacherWorkspace } from "../app/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { BookOpen, CheckCircle2, Code2, Download, GraduationCap, ListFilter, Users } from "lucide-react";
-import type { EChartsOption } from "echarts";
 import { api, apiBlob, downloadBlob } from "../api";
 import {
   Badge,
-  Chart,
   Empty,
   ErrorBox,
   Loading,
@@ -15,9 +13,7 @@ import {
   Panel,
 } from "../components";
 import type { State } from "../types";
-import ResourceManager from "./teacher/ResourceManager";
-import GraphManager from "./teacher/GraphManager";
-import ProjectReviews from "./teacher/ProjectReviews";
+import ProblemAuthoring from "./teacher/ProblemAuthoring";
 import CourseMaterials from "./teacher/CourseMaterials";
 import CoursePlanningWorkspace from "./teacher/CoursePlanningWorkspace";
 import BatchLessonWorkspace from "./teacher/BatchLessonWorkspace";
@@ -91,12 +87,12 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const planningAnalysisId = params.get("analysis"), planningProposalId = params.get("plan");
   const planningBodyId = params.get("body_plan");
   useEffect(() => { if (planningBodyId) setPlanning("body"); else if (planningAnalysisId || planningProposalId) setPlanning("extract"); }, [planningAnalysisId, planningProposalId, planningBodyId]);
-  const planningCourses = useQuery({ queryKey: ["planning-course-selector"], enabled: tab === "curriculum", queryFn: () => api<{ id: string; title: string }[]>("/teacher/curriculum/courses") });
+  const planningCourses = useQuery({ queryKey: ["planning-course-selector"], enabled: tab === "curriculum", queryFn: () => api<{ id: string; title: string; published_id?: string | null }[]>("/teacher/curriculum/courses") });
   // 直接进入“AI课程规划”时：自动选中有权限的第一门课程，并打开当前发布版，
   // 教师不再先面对“请选择课程 / 请选择版本”两个空态。
   useEffect(() => {
     if (tab !== "curriculum" || course || !planningCourses.data?.length) return;
-    setCourse(planningCourses.data[0].id);
+    setCourse((planningCourses.data.find(item => item.published_id) || planningCourses.data[0]).id);
   }, [tab, course, planningCourses.data]);
   const curriculumEditions = useQuery({
     queryKey: ["curriculum-editions", course],
@@ -148,43 +144,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       ),
   });
   const d = overview.data;
-  const labels = useMemo(
-    () => Array.from(new Set(d?.students.flatMap((s) => s.states.map((k) => k.name)) ?? [])),
-    [d?.students],
-  );
-  const heatmapOption = useMemo<EChartsOption | null>(() => {
-    if (!d || !labels.length) return null;
-    return {
-      tooltip: { position: "top" },
-      grid: { left: 90, right: 15, bottom: 95, top: 15 },
-      xAxis: {
-        type: "category",
-        data: labels,
-        axisLabel: { rotate: 50 },
-      },
-      yAxis: {
-        type: "category",
-        data: d.students.map((s) => s.display_name),
-      },
-      visualMap: {
-        min: 0,
-        max: 1,
-        calculable: true,
-        orient: "horizontal",
-        left: "center",
-        bottom: 0,
-        inRange: { color: ["#f4dcc0", "#f6f6ec", "#73b99d"] },
-      },
-      series: [
-        {
-          type: "heatmap",
-          data: d.students.flatMap((s, y) =>
-            s.states.map((k) => [labels.indexOf(k.name), y, k.mastery]),
-          ),
-        },
-      ],
-    };
-  }, [d, labels]);
+  if (["projects", "reviews", "legacy-graph"].includes(tab)) return <Navigate to="/teacher/courses" replace />;
   return (
     <>
       {!(tab === "curriculum" && planning === "edit") && <PageTitle
@@ -278,27 +238,15 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                   <small>{d.programming?.pass_rate == null ? "暂无提交" : `通过率 ${Math.round(d.programming.pass_rate * 100)}%`}</small>
                 </div>
               </div>
-              <Panel title="知识点掌握度（编程评测证据）">
-                {heatmapOption ? (
-                  <Chart height={330} option={heatmapOption} />
-                ) : (
-                  <Empty>暂无实际提交，热力图将在评测后生成。</Empty>
-                )}
-                <p className="fine">
-                  Judge0 提交 {d.programming?.judge0_count ?? 0} 次；客观题成绩不计入掌握度。
-                </p>
-              </Panel>
               <Panel title="学生学习情况">
                 <div className="table-scroll">
                   <table>
                     <thead>
                       <tr>
                         <th>学生</th>
-                        <th>有效观测知识</th>
-                        <th>平均掌握度推断</th>
                         <th>客观题</th>
                         <th>编程提交</th>
-                        <th>阅读进度</th>
+                        <th>阅读过的小节</th>
                         <th>详情</th>
                       </tr>
                     </thead>
@@ -306,15 +254,9 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                       {d.students.map((s) => (
                         <tr key={s.id}>
                           <td>{s.display_name}</td>
-                          <td>{s.observed_knowledge}</td>
-                          <td>
-                            {s.mean_mastery !== null
-                              ? `${Math.round(s.mean_mastery * 100)}%`
-                              : "未观测"}
-                          </td>
                           <td>{s.objective_attempts ?? "—"}</td>
                           <td>{s.programming_submissions ?? s.submissions}</td>
-                          <td>{s.tracked_sections ? `${s.read_sections ?? 0}/${s.tracked_sections}` : "—"}</td>
+                          <td>{s.read_sections ?? 0}</td>
                           <td>
                             <button
                               className="text-link"
@@ -337,20 +279,10 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                     <ErrorBox error={detail.error} />
                   ) : (
                     <>
-                      <div className="tags">
-                        {detail.data?.states
-                          .filter((s) => s.observations)
-                          .map((s) => (
-                            <Badge key={s.knowledge_id}>
-                              {s.name} {Math.round(s.mastery * 100)}% ·{" "}
-                              {s.observations}次
-                            </Badge>
-                          ))}
-                      </div>
                       <div className="detail-summary-grid">
                         <div><span>客观题</span><strong>{detail.data?.objective.attempt_count ?? 0}</strong><small>{detail.data?.objective.accuracy == null ? "暂无正确率" : `正确率 ${Math.round(detail.data.objective.accuracy * 100)}%`}</small></div>
                         <div><span>编程提交</span><strong>{detail.data?.programming.submission_count ?? 0}</strong><small>{detail.data?.programming.pass_rate == null ? "暂无通过率" : `通过率 ${Math.round(detail.data.programming.pass_rate * 100)}%`}</small></div>
-                        <div><span>阅读记录</span><strong>{detail.data?.progress?.courses.reduce((sum, item) => sum + item.read_sections, 0) ?? 0}</strong><small>已记录小节</small></div>
+                        <div><span>阅读过的小节</span><strong>{detail.data?.progress?.courses.reduce((sum, item) => sum + item.read_sections, 0) ?? 0}</strong><small>已记录小节</small></div>
                       </div>
                       {courseFilter && <div className="analytics-detail-links"><Link className="secondary" to={teacherHref("problems", { courseId: courseFilter })}>查看本课题目</Link><Link className="secondary" to={teacherHref("graph", { courseId: courseFilter })}>查看本课知识地图</Link><span className="fine">详情数据来自当前课程筛选范围内的真实作答、Judge0 提交与阅读记录。</span></div>}
                       <div className="table-scroll analytics-records"><table><thead><tr><th>时间</th><th>类型</th><th>题目</th><th>结果</th><th>评测</th></tr></thead><tbody>
@@ -370,12 +302,8 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
         </>
       ) : tab === "graph" ? (
         <CourseKnowledgeGraph key={course} initialCourseId={course} onCourseChange={setCourse} />
-      ) : tab === "legacy-graph" ? (
-        <GraphManager />
-      ) : tab === "reviews" ? (
-        <ProjectReviews />
       ) : (
-        <ResourceManager kind={tab as "problems" | "projects"} key={`${tab}:${course}`} initialCourseId={course} onCourseChange={setCourse} />
+        <ProblemAuthoring key={course} initialCourseId={course} onCourseChange={setCourse} />
       )}
       {planningStarted && <div className="authoring-route" hidden={tab !== "curriculum"}>
           <div className="tabs page-tabs">

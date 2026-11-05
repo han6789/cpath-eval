@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import Chat from "../pages/Chat";
 import { api, post } from "../api";
 
@@ -27,6 +27,8 @@ beforeEach(() => {
   });
 });
 
+function CurrentLocation() { return <output aria-label="当前对话地址">{useLocation().search}</output>; }
+
 function mount() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -36,13 +38,13 @@ function mount() {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/chat?problem=p"]}>
-        <Chat />
+        <Chat /><CurrentLocation />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-it("sends a free-form question with the freshly read effective path version", async () => {
+it("test_mock: sends a free-form question without depending on the retired route planner", async () => {
   vi.mocked(api).mockImplementation(async (url) => {
     if (url === "/problems") return [{ id: "p", title: "测试题" }] as never;
     if (url === "/learning/path") return { id: "fresh-path" } as never;
@@ -69,7 +71,7 @@ it("sends a free-form question with the freshly read effective path version", as
       problem_id: null,
       message: "如何检查？",
       hint_level: 3,
-      expected_path_id: "fresh-path",
+      request_id: expect.any(String),
     }),
   );
   // 模型失败轮次对学生只显示友好提示；原始 warning 收进折叠的技术详情。
@@ -77,6 +79,7 @@ it("sends a free-form question with the freshly read effective path version", as
     await screen.findByText(/学伴这轮回答没有通过内容核验/),
   ).toBeInTheDocument();
   expect(screen.queryByText(/请检查模型配置/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText("当前对话地址")).toHaveTextContent("session=s");
 });
 
 it("does not send another user's draft when the current user has none", async () => {

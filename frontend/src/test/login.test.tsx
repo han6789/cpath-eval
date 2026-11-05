@@ -16,6 +16,7 @@ describe("login", () => {
     } as Response);
     const done = vi.fn();
     render(<Login onLogin={done} />);
+    fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "student" } });
     fireEvent.change(screen.getByLabelText("密码"), {
       target: { value: "a-long-test-password" },
     });
@@ -31,6 +32,7 @@ describe("login", () => {
     } as Response);
     const done = vi.fn();
     render(<Login onLogin={done} />);
+    fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "student" } });
     fireEvent.change(screen.getByLabelText("密码"), {
       target: { value: "bad" },
     });

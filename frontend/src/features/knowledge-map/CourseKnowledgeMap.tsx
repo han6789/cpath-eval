@@ -20,8 +20,9 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
   const [params, setParams] = useSearchParams();
   const identity = useQueryClient().getQueryData<{ id: string }>(["me"])?.id || "session";
   const courses = useQuery({ queryKey: ["knowledge-map-courses", teacher, identity],
-    queryFn: () => api<{ id: string; title: string }[]>(teacher ? "/teacher/curriculum/courses" : "/courses") });
-  const course = initialCourseId || params.get("course") || courses.data?.[0]?.id || "";
+    queryFn: () => api<{ id: string; title: string; published_id?: string | null }[]>(teacher ? "/teacher/curriculum/courses" : "/courses") });
+  const preferred = courses.data?.find(item => item.published_id) || courses.data?.[0];
+  const course = initialCourseId || params.get("course") || preferred?.id || "";
   const expectedEdition = params.get("edition") || "";
   const query = useQuery({ queryKey: ["course-knowledge-map", identity, course, expectedEdition], enabled: !!course,
     staleTime: 0, refetchOnWindowFocus: true, retry: false,
@@ -108,7 +109,7 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
     {query.error && "status" in query.error && query.error.status === 409 && <button className="secondary" onClick={() => { setFocus(""); update({ edition: null, map_open: null, map_node: null, map_chapter: null, center: null }); }}>打开当前发布版</button>}
     {(courses.isLoading || query.isLoading) && <Loading />}
     {!course && !courses.isLoading && !courses.error && <Empty>你还没有可访问的课程。</Empty>}
-    {data?.status === "unpublished" && <div className="km-node-empty"><Empty>{data.message}</Empty>{!teacher && <p><Link className="text-link" to={`/graph?legacy=1&course=${encodeURIComponent(course)}`}>继续使用原有知识复习 →</Link></p>}</div>}
+    {data?.status === "unpublished" && <div className="km-node-empty"><Empty>{data.message}</Empty>{!teacher && <p><Link className="text-link" to="/courses">返回课程列表 →</Link></p>}</div>}
     {data?.status === "published" && model && <>
       <div className="km-layout"><div className="km-stage"><div className="km-stage-top">课程 → 章节 → 小节 → 知识点</div>
         <MapCanvas key={`${teacher}:${course}:${data.edition_id}`} ref={canvas} model={model} selected={selected} focusId={focusId} storageKey={`knowledge-map:${identity}:${teacher}:${course}:${data.edition_id}`} onSelect={id => choose(id)} />
@@ -120,6 +121,15 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
           {selectedNode.chapter_id && <><h3>所属章节</h3><p>{nodeById.get(selectedNode.chapter_id)?.name}</p></>}
           {!!selectedNode.section_ids.length && <><h3>关联小节</h3>{selectedNode.section_ids.map(id => <Link className="km-child" key={id} to={sectionHref(id)}>{nodeById.get(id)?.name} →</Link>)}</>}
           {!!childNodes.length && <><h3>{selectedNode.kind === "Chapter" ? "本章小节" : "下一层知识"}</h3>{childNodes.map(n => <button className="km-child" key={n.id} onClick={() => choose(n.id, true)}>{n.name} →</button>)}</>}
+          {selectedNode.kind === "KnowledgePoint" && <><h3>知识关系</h3>
+            {(data.relations ?? []).filter(r => r.source === selectedNode.id || r.target === selectedNode.id).map((r, index) => {
+              const other = nodeById.get(r.source === selectedNode.id ? r.target : r.source);
+              if (!other) return null;
+              const label = r.kind === "SIMILAR_TO" ? "相关" : r.target === selectedNode.id ? "先修" : "后续";
+              return <button className="km-child" key={`${r.source}-${r.target}-${index}`} onClick={() => choose(other.id, true)}>{label}：{other.name}{r.reason && <small> · {r.reason}</small>}</button>;
+            })}
+            {!(data.relations ?? []).some(r => r.source === selectedNode.id || r.target === selectedNode.id) && <p>本发布版暂无关联关系。</p>}
+          </>}
           {selectedNode.source && <><h3>资料来源</h3><p>{selectedNode.source.locator || "未提供位置"}</p>{selectedNode.source.quote && <blockquote>{selectedNode.source.quote}</blockquote>}{selectedNode.source.kind === "restricted" && <p>原始资料未向当前学习视图公开。</p>}
             {teacher && selectedNode.source.kind === "document" && selectedNode.source.reference_id && <Link className="km-child" to={materialHref(course, data.edition_id || undefined, "library", selectedNode.source.reference_id)}>查看资料原文 →</Link>}
             {selectedNode.source.kind === "document" && selectedNode.source.reference_id && <button className="km-child" onClick={() => { setDownloadError(null); void downloadMaterial(selectedNode.source!.reference_id!, "课程原资料.pdf").catch(setDownloadError); }}>下载原始资料 →</button>}</>}

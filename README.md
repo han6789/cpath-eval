@@ -1,14 +1,14 @@
 # CPathEval
 
-**知识图谱驱动的个性化编程自动评测系统**
+**C 语言课程教学与在线编程学习系统 · 3.6.0-rc.1**
 
-Knowledge Graph-Driven Adaptive Programming Assessment System
+教师从教材整理、知识审核和课程发布开始教学；学生按课程继续学习，使用知识地图、AI 学伴、客观题和完整 OJ 编程练习；教师查看真实作答、提交与阅读记录。
 
-面向高校《C 语言程序设计》，提供“知识图谱 → 分层实践 → 隔离自动评测 → 证据诊断 → 掌握度更新 → 自适应路径 → 分级反馈”的本地可运行 Web 系统。
+3.6 已合并产品体验与 RAG 两条开发线，并停用自适应路线、未经教学校准的掌握度结论、项目审核及旧全局知识库入口。OJ 的题目验证、自测、正式 Judge0 判题、公开/隐藏用例隔离和提交历史完整保留。
 
-本版包含中文学生工作台、Monaco 在线练习、Cytoscape 局部图谱、可解释路径、学习报告、多轮学伴，以及教师班级分析、资源管理、CSV 报告和项目作品审核。初始资源是明确标记的通用 C 知识演示数据：**224 个知识点、1,102 条关系、52 个不同项目、22 道练习、71 个测试用例**。不预置学生成绩，不声称抽取自未提供教材，不包含教学实验结果。
+当前是集成候选版，工程检查与限定真实流程通过，不冒称独立教师教学质量评审和正式服务器验收已完成。当前交付范围、证据和未验收项见 [3.6 集成验收](docs/RELEASE_36.md)，升级/真实账号/备份恢复见 [部署与运维](docs/DEPLOYMENT_36.md)。后文保留的旧研究功能说明不作为现行产品功能承诺。
 
-当前运行记录见 [实施进度](docs/IMPLEMENTATION_STATUS.md)。SQL 是业务与知识图谱权威数据源，本机使用 SQLite，可配置 PostgreSQL；Neo4j 保留为可选图投影，不是课程 RAG 的前置依赖。Judge0、DeepSeek 学伴合同及独立 Embedding 检索已通过真实服务测试。
+SQL 是课程业务与知识地图的权威数据源；Neo4j 不是正式使用的前置依赖。演示资源保留来源与演示标记，不预置学生成绩。
 
 ## 技术栈与目录
 
@@ -69,7 +69,7 @@ JUDGE0_URL=https://ce.judge0.com
 
 `JUDGE0_URL` 留空仍可浏览资源、编写代码、规划路径和获取规则提示；提交会明确返回服务未配置，不会执行本机代码。配置上述公开 CE 地址时，自行提交的代码与用例会发送到该服务，公共排队延迟不由本系统控制；正式使用应改为自托管地址。
 
-已有项目升级只执行 `cd backend; python -m alembic upgrade head`，不要重新运行 bootstrap 或种子导入。本机已升级到 0003，新增课程资料两张表，原有业务表记录保持不变。
+已有项目升级只执行 `cd backend; python -m alembic upgrade head`，不要重新运行 bootstrap 或种子导入。本机 3.6 已升级到 0015；升级前已备份并核对原有记录。其他部署应先备份，再执行 Alembic，不复制验收数据库。
 
 以下初始化命令仅用于全新部署：
 
@@ -112,7 +112,7 @@ cd ..
 
 ## PostgreSQL / Neo4j 与 Docker Compose
 
-先让 Docker Desktop 的 Linux 引擎处于运行状态。在 `.env` 设置非空 `POSTGRES_PASSWORD`、至少8位 `NEO4J_PASSWORD`、演示密码与所需 Judge0 参数。PostgreSQL 密码将进入连接 URL，建议只使用随机字母数字、`-`、`_`，或正确 URL 编码。
+先让 Docker Desktop 的 Linux 引擎处于运行状态。在 `.env` 设置非空 `POSTGRES_PASSWORD` 与所需 Judge0、Embedding、LLM 参数；正式部署关闭演示账号。PostgreSQL 密码将进入连接 URL，建议只使用随机字母数字、`-`、`_`，或正确 URL 编码。
 
 ```powershell
 # 已运行本地服务时先 Ctrl+C 停止，释放 8000/5173 端口。
@@ -121,12 +121,13 @@ docker compose up --build -d
 docker compose logs -f init api worker
 ```
 
-Compose 会等待数据库健康 → Alembic 迁移 → seed 导入 → Neo4j 投影同步 → API/worker/web 启动。宿主端口仅绑定127.0.0.1，数据保存在命名卷；不要使用 `down -v` 清理已有教学数据。
+Compose 默认等待 PostgreSQL 健康 → Alembic 迁移 → API/worker/web 启动；不导入演示资源，不依赖 Neo4j。宿主端口仅绑定127.0.0.1，数据保存在命名卷；不要使用 `down -v` 清理已有教学数据。
 
 如果只使用数据库容器、本地运行 Python：
 
 ```powershell
-docker compose up -d postgres neo4j
+docker compose up -d postgres
+# Neo4j 仅为旧投影兼容选项，另配密码后显式使用 legacy-graph profile。
 # 编辑 .env：
 # DATABASE_URL=postgresql+psycopg://cpatheval:密码@localhost:5432/cpatheval
 # GRAPH_BACKEND=neo4j
@@ -285,6 +286,37 @@ npm run e2e
 
 更多文档：[架构](docs/ARCHITECTURE.md)、[数据模型](docs/DATABASE_SCHEMA.md)、[API](docs/API.md)、[测试计划](docs/TEST_PLAN.md)、[开发计划](PLANS.md)。Gitee 主分支为 master，遵守 AGENTS.md，不进行 force push，不提交 `.env`、密钥或 `.workbuddy/`。
 
+## 3.6 检索与学伴运行开关
+
+默认 `RAG_MODE=dense` 保留原始向量检索。启用增量链路时，在**隔离数据库**的后端进程环境中设置：
+
+```powershell
+$env:RAG_MODE='rag2'
+$env:RAG_RERANKER_ENABLED='true'
+$env:RAG_GRAPH_ENABLED='true'
+```
+
+这些变量不要求改写 `.env`。BM25 与 Dense 经 RRF 融合，再调用配置的 BGE Reranker；图谱仅在关联问题和当前小节路由中扩展，Neo4j 5.15 可用，SQL 发布版仍负责权限和事实复核。Reranker 默认复用同源 Embedding 服务凭据，异源服务须单独配置 `RAG_RERANKER_BASE_URL` / `RAG_RERANKER_API_KEY`。服务不可用时显示真实降级原因。切回 `RAG_MODE=dense` 并重启后端即可回退检索，引用容错政策独立于检索模式。
+
+普通问答和小节学伴默认 `CHAT_MAX_OUTPUT_TOKENS=4096`、`CHAT_TIMEOUT_SECONDS=60`。发生长度截断、空回答或不完整流时，最多重新生成一次，预算最多 8192 Token；服务超时、认证错误和限流不会自动连续重试。正文容量为 16000 字符，不会按旧的 2000 字符阈值丢弃完整回答。达到最终上限仍会明确提示，不能保证无限长度的回答。引导式 OJ 保留原提示等级和约束。
+
+正文允许转述。引文只对空白排版差异进行原文对齐；不能对应的引文不会进入已核验来源卡片，回答仍展示并标明未核验。原文匹配不代表回答的所有推论都已被教材证明。
+
+真实评测须使用已有累计账本和独立实验目录，例如在 `backend/` 执行：
+
+```powershell
+conda run -n cpatheval python tools/evaluate_rag36.py --database outputs/stage36-20261103/acceptance.db --output outputs/stage36-new-run --ledger outputs/stage36-20261103/evaluation/cost-ledger.json --run-id qwen-new-run --external --answers
+```
+
+该命令可能产生费用，执行前检查共享账本余额及是否已有进程在运行，并选择未用过的输出目录和run-id。每题只请求一次真实Embedding并让四组共用，证据预算为4500字符，词法通道使用有限C中英术语扩展。实验目录保存独立代码指纹、问题、真实生成输入和预算；已完成缓存不会重复调用，改动代码/模型/预算须使用新目录和独立run-id。账本跨目录累计、操作加锁，失败无回执时保留费用预留。连续两次模型失败停止付费评测。不得通过新建目录重置预算，也不得删除旧实验锁和缓存来覆盖历史结果。
+
+隔离演示库的账号口令需与本机 `DEMO_PASSWORD` 一致；历史副本可能保留旧哈希，不能从日志查找口令。本轮只在已备份的隔离库对齐演示账号，不改原开发库。验收资料、截图与费用记录见阶段报告。
+
+3.6-B为普通课程/小节问答加入`teaching-answer.v1`回答规范，`CHAT_ANSWER_QUALITY_ENABLED=false`进程变量可单独关闭；不影响`RAG_MODE=dense`的检索回退，也不将生成规范当作语义验证。当前质量仍BLOCKED，教师复核入口和真实DeepSeek对照见 [3.6-B专项报告](docs/STAGE36B_ACCEPTANCE.md)。DeepSeek验收只使用进程覆盖，没有改写`.env`。
+
+<details>
+<summary>历史研究功能说明（3.6 默认停用）</summary>
+
 ## 持续引导式 OJ 教学（MVP）
 
 本版在原 OJ 学伴内保存引导式教学活动。首次启用先在 Miniconda `cpatheval` 环境中执行：
@@ -301,3 +333,5 @@ python -m alembic upgrade head
 教学对话不计分、不更新掌握度或直接改路。有效正式评测仍走原 Judge0 → 掌握证据 → 路径流程，并附已记录帮助及形成性活动摘要。“理解检查通过 + 当前题通过”不会自动变成“独立迁移通过”；迁移须登记另一道真实、未尝试、满足先修的练习，再取得未记录站内帮助的有效正式评测。资源或先修不满足时明确显示原因。
 
 新功能隔离测试：`python -m pytest tests/test_guided_activities.py`。真实浏览器用例 `frontend/e2e/guided-teaching.spec.ts` 默认跳过，须显式设置 `E2E_GUIDED_REAL=1` 并预先准备独立测试库和账号；不能指向正式学生数据。
+
+</details>

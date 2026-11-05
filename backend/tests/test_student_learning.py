@@ -104,14 +104,14 @@ def test_published_summary_directory_and_empty_learner_facts(client, headers, fa
     assert teacher is not None
 
 
-def test_real_submission_updates_states_and_practice_admission(client, headers, factory, monkeypatch):
+def test_mock_release_submission_records_pass_without_mastery_or_adaptive_admission(client, headers, factory, monkeypatch):
     teacher, published = publish_learning_course(client, headers, factory, monkeypatch)
     student = headers()
     submission_id = make_accepted_submission(client, student, factory)
     data = summary(client, student).json()["data"]
     states = {row["knowledge_id"]: row for row in data["knowledge"]}
-    assert states["kp-02-06"]["observations"] >= 1
-    assert states["kp-02-06"]["mastery"] is not None
+    assert states["kp-02-06"]["observations"] == 0
+    assert states["kp-02-06"]["mastery"] is None
     assert states["kp-02-06"]["has_pass_evidence"] is True
     assert states["kp-02-15"]["has_pass_evidence"] is True
     assert states["kp-02-07"]["observations"] == 0
@@ -126,8 +126,8 @@ def test_real_submission_updates_states_and_practice_admission(client, headers, 
 
     force_llm_path_with_missing_admission(factory)
     blocked = summary(client, student).json()["data"]["practices"][0]
-    assert blocked["admission"]["ready"] is False
-    assert "先修" in blocked["admission"]["message"]
+    assert blocked["admission"]["ready"] is True
+    assert "先修" not in blocked["admission"]["message"]
     assert blocked["has_accepted"] is True
     assert teacher is not None and published is not None
 

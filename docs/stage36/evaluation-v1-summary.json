@@ -1,0 +1,46 @@
+{
+  "model": "deepseek-flash",
+  "aggregates": {
+    "dense": {
+      "recall_at_5": 0.6796875,
+      "mrr_at_10": 0.8029513888888888,
+      "ndcg_at_10": 0.7262075581460613,
+      "mean_elapsed_ms": 397.84225,
+      "questions": 32,
+      "reranker_applied": 0,
+      "graph_relations": 0
+    },
+    "hybrid": {
+      "recall_at_5": 0.6901041666666666,
+      "mrr_at_10": 0.8725198412698413,
+      "ndcg_at_10": 0.7829847955489033,
+      "mean_elapsed_ms": 411.43378125,
+      "questions": 32,
+      "reranker_applied": 0,
+      "graph_relations": 0
+    },
+    "hybrid_rerank": {
+      "recall_at_5": 0.7734375,
+      "mrr_at_10": 0.9104166666666667,
+      "ndcg_at_10": 0.8289142939845772,
+      "mean_elapsed_ms": 896.19096875,
+      "questions": 32,
+      "reranker_applied": 32,
+      "graph_relations": 0
+    },
+    "hybrid_rerank_graph": {
+      "recall_at_5": 0.7734375,
+      "mrr_at_10": 0.9104166666666667,
+      "ndcg_at_10": 0.8289142939845772,
+      "mean_elapsed_ms": 906.93734375,
+      "questions": 32,
+      "reranker_applied": 32,
+      "graph_relations": 43
+    }
+  },
+  "answer_attempts": 46,
+  "parseable_answers": 12,
+  "errors": 34,
+  "not_attempted": 82,
+  "warning": "Historical pipeline and DeepSeek run; never pooled with Qwen V2"
+}

@@ -86,7 +86,7 @@ def run_code(user_id, problem, payload, judge):
             "language": payload.language,
             "elapsed_seconds": round(time.monotonic() - started, 2),
             "purpose": "self_test",
-            "message": "仅运行自定义输入，不评分，不更新掌握度或学习路径。",
+            "message": "仅运行自定义输入，不计入正式成绩。",
         }
         response["analysis_receipt"] = issue(user_id, problem.id, payload.code, payload.stdin, response)
         return response

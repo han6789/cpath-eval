@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 from sqlalchemy import select
 
+from app.config import get_settings
 from app.models import (
     ChatMessage,
     LearningPath,
@@ -243,7 +244,7 @@ class Hypothesis(Contract):
 
 class Feedback(Contract):
     level: int = Field(ge=1, le=3)
-    text: str = Field(min_length=1, max_length=2000)
+    text: str = Field(min_length=1, max_length=16000)
 
 
 class Suggestion(Contract):
@@ -298,6 +299,17 @@ class TutorOutput(Contract):
         if bool(self.hypotheses) != (self.status == "hypotheses"):
             raise ValueError("status does not match hypotheses")
         return self
+
+
+class UnverifiedCourseCitation(Contract):
+    chunk_id: str
+    quote: str = Field(max_length=16000)
+
+
+class TutorDraftOutput(TutorOutput):
+    # Input-only attribution: oversized/empty quotes may be rejected separately
+    # without losing a valid answer. Never used as the verified output schema.
+    course_citations: list[UnverifiedCourseCitation] = Field(default_factory=list, max_length=5)
 
 
 def stored_lesson_context(db, session_id):
@@ -447,7 +459,9 @@ def build_lesson_context(db, user, session, payload, binding) -> TutorContext:
         for edge in edges
         if edge["source"] in related and edge["target"] in related
     ]
-    if "expected_path_id" in payload.model_fields_set:
+    if not get_settings().legacy_learning_enabled:
+        path = None
+    if get_settings().legacy_learning_enabled and "expected_path_id" in payload.model_fields_set:
         path = db.scalar(
             select(LearningPath)
             .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
@@ -541,6 +555,8 @@ def build_context(db, user, session, payload) -> TutorContext:
         .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
         .order_by(LearningPath.created_at.desc(), LearningPath.id)
     )
+    if not get_settings().legacy_learning_enabled:
+        path = None
     if "expected_path_id" in payload.model_fields_set and payload.expected_path_id != (path.id if path else None):
         raise HTTPException(409, "学习路径版本已变化，请刷新后重试")
     recent = (
@@ -577,7 +593,20 @@ def build_context(db, user, session, payload) -> TutorContext:
     related = set(direct_ids)
     from . import course_scope
 
-    edges = course_scope.prerequisites(db, user)
+    selected_course = payload.course_id
+    if selected_course is None:
+        first = db.scalar(select(ChatMessage).where(ChatMessage.session_id == session.id)
+                          .order_by(ChatMessage.created_at).limit(1))
+        selected_course = (first.evidence or {}).get("course_id") if first else None
+    scoped_knowledge = (
+        course_scope.knowledge_ids(db, user, [selected_course]) if selected_course else None
+    )
+    if scoped_knowledge is not None:
+        # An active path may belong to another enrolled course. Filter only the
+        # tutoring projection; never alter the stored path, mastery or scoring.
+        direct_ids &= scoped_knowledge
+        related = set(direct_ids)
+    edges = course_scope.prerequisites(db, user, [selected_course] if selected_course else None)
     while True:
         expanded = related | {e.source for e in edges if e.target in related}
         if expanded == related:
@@ -690,7 +719,7 @@ def build_context(db, user, session, payload) -> TutorContext:
     if len(items) > 40:
         raise HTTPException(422, "相关路径任务过多，请缩小学习目标")
     planning = all_items[0].evidence.get("_planning", {}) if all_items else {}
-    if not path:
+    if not path and get_settings().legacy_learning_enabled:
         limitations.append("尚无有效学习路径")
     if not problem:
         limitations.append("课程会话未选择题目，不发送其他题目的代码或评测")
@@ -702,6 +731,8 @@ def build_context(db, user, session, payload) -> TutorContext:
             .limit(6)
         )
     )[::-1]
+    from .materials import validate_history_sources
+    validate_history_sources(db, user, history)
     return TutorContext(
         user_id=user.id,
         session_id=session.id,
@@ -734,7 +765,7 @@ def build_context(db, user, session, payload) -> TutorContext:
         path=ActivePath(
             id=path.id,
             version=path.id,
-            goals=path.goals,
+            goals=[k for k in path.goals if scoped_knowledge is None or k in scoped_knowledge],
             semantic_signature=planning.get("signature"),
             tasks=[
                 PathTask(
@@ -786,8 +817,11 @@ class ContractViolation(ValueError):
         super().__init__(code)
 
 
-def validate_output(raw: str, context: TutorContext) -> TutorOutput:
-    output = TutorOutput.model_validate_json(raw, strict=True)
+def validate_output(raw: str, context: TutorContext, *, citation_audit: dict | None = None) -> TutorOutput:
+    output = (TutorDraftOutput if citation_audit is not None else TutorOutput).model_validate_json(raw, strict=True)
+    # Keep original quotes in all content/pedagogy checks, even when an invalid
+    # attribution is removed from the list of verified source cards below.
+    original_quotes = [c.quote for c in output.course_citations]
     if (not context.guidance and output.feedback.level != context.hint_level) or (
         context.guidance and output.feedback.level > context.hint_level
     ):
@@ -798,6 +832,11 @@ def validate_output(raw: str, context: TutorContext) -> TutorOutput:
         if output.code_edit.proposed_code == context.code.text:
             raise ContractViolation("unchanged_code_edit")
     sources = {s.chunk_id: s for s in context.course_materials.sources} if context.course_materials else {}
+    if citation_audit is not None:
+        from .citation_policy import reconcile_citations
+
+        citation_audit.clear()
+        citation_audit.update(reconcile_citations(output, sources))
     for citation in output.course_citations:
         source = sources.get(citation.chunk_id)
         if not source or citation.quote not in source.excerpt:
@@ -813,6 +852,7 @@ def validate_output(raw: str, context: TutorContext) -> TutorOutput:
             output.feedback.text,
             *[h.statement for h in output.hypotheses],
             *[c.quote for c in output.course_citations],
+            *original_quotes,
             *(
                 [output.guidance.question or "", output.guidance.check_reason, output.guidance.strategy_reason]
                 if output.guidance
@@ -852,4 +892,4 @@ def validate_output(raw: str, context: TutorContext) -> TutorOutput:
         validate_guidance(output, context)
     elif output.guidance:
         raise ContractViolation("unexpected_teaching_activity")
-    return output
+    return TutorOutput.model_validate(output.model_dump(), strict=True)

@@ -68,14 +68,14 @@ function HistoryControls() {
     </>
   );
 }
-function mount(path: string, role = "teacher") {
+function mount(path: string, role = "teacher", preferPublished = false) {
   vi.mocked(api).mockImplementation(async (url) => {
     if (url === "/auth/me")
       return { id: role, role, display_name: "导航验收" } as never;
     if (url === "/courses" || url === "/teacher/curriculum/courses")
       return [
         { id: "course-a", title: "课程 A" },
-        { id: "course-b", title: "课程 B" },
+        { id: "course-b", title: "课程 B", ...(preferPublished ? { published_id: "edition-b" } : {}) },
       ] as never;
     if (url === "/courses/course-a/structure")
       return { edition_id: "edition-a", number: 1 } as never;
@@ -225,4 +225,12 @@ it("test_mock: helpers retain anchors and never carry an edition without a cours
   expect(teacherHref("materials", { courseId: "a", editionId: "e" })).toBe(
     "/teacher/courses/a/materials?edition=e",
   );
+});
+
+
+it("test_mock: global teacher map opens published content instead of the first empty legacy course", async () => {
+  mount("/teacher/graph", "teacher", true);
+  await screen.findByRole("heading", { name: "教师功能 graph" });
+  await waitFor(() => expect(route()).toHaveTextContent("/teacher/courses/course-b/graph"));
+  expect(screen.getByText("业务课程 course-b")).toBeVisible();
 });

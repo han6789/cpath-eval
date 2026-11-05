@@ -14,9 +14,10 @@ services:
       timeout: 3s
       retries: 20
   neo4j:
+    profiles: ["legacy-graph"]
     image: neo4j:5.26-community
     environment:
-      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Set NEO4J_PASSWORD in .env}
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-}
       NEO4J_server_memory_heap_initial__size: 256m
       NEO4J_server_memory_heap_max__size: 512m
     ports: ["127.0.0.1:7474:7474", "127.0.0.1:7687:7687"]
@@ -31,14 +32,11 @@ services:
     env_file: .env
     environment: &backend-env
       DATABASE_URL: postgresql+psycopg://cpatheval:${POSTGRES_PASSWORD}@postgres:5432/cpatheval
-      GRAPH_BACKEND: neo4j
-      NEO4J_URI: bolt://neo4j:7687
-      NEO4J_USER: neo4j
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-    command: ["sh", "-c", "python -m app.bootstrap && python -m app.adapters.graph"]
+      GRAPH_BACKEND: sql
+      LEGACY_LEARNING_ENABLED: "false"
+    command: ["python", "-m", "alembic", "upgrade", "head"]
     depends_on:
       postgres: { condition: service_healthy }
-      neo4j: { condition: service_healthy }
   api:
     build: ./backend
     env_file: .env

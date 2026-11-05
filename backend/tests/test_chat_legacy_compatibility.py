@@ -145,3 +145,7 @@ def test_old_chat_history_and_context_revision_survive_new_optional_fields(clien
     after = client.get("/api/v1/chat/sessions/legacy-chat", headers=h).json()["data"]
     assert after[:2] == before.json()["data"]
     assert len(after) == 4
+
+
+# Historical research contracts are tested explicitly; production defaults remain off.
+pytestmark = pytest.mark.usefixtures("legacy_learning")

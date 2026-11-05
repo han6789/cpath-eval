@@ -70,7 +70,7 @@ def test_pipeline_overlaps_only_bounded_official_tests_and_keeps_results_durable
         for secret in ["PRIVATE_SOURCE_SENTINEL", "PRIVATE_HIDDEN_INPUT", "PRIVATE_HIDDEN_OUTPUT"]
     )
     with factory() as db:
-        assert db.scalar(select(func.count()).select_from(MasteryEvidence)) == 1
+        assert db.scalar(select(func.count()).select_from(MasteryEvidence)) == 0
         s = db.get(Submission, id)
         assert "timing" not in s.feedback
         statements = []

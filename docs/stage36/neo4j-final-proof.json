@@ -1,0 +1,153 @@
+{
+  "status": "PASS",
+  "version": "5.15.0",
+  "entity_count": 693,
+  "scope_nodes": 92,
+  "scope_relations": 18,
+  "depth1": {
+    "status": "available",
+    "backend": "neo4j",
+    "seed_ids": [
+      "7ea90787abde4b25a016992f31818255"
+    ],
+    "nodes": [
+      {
+        "id": "0d97faddb9df497a95567431dfba9330",
+        "name": "指针解引用运算符（*）",
+        "description": "通过有效指针访问所指对象；解引用要求指针满足有效性、对象生命周期等约束。",
+        "source": {
+          "kind": "document",
+          "reference_id": "f1dff526e975455cbe328c2426625bab",
+          "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+          "locator": "第 3 页",
+          "quote": "In an expression, a * to the left of a pointer dereferences the pointer.",
+          "chunk_id": "4a21e6dbf503417d8673724387f7f78e",
+          "char_start": 363,
+          "char_end": 435
+        }
+      },
+      {
+        "id": "7ea90787abde4b25a016992f31818255",
+        "name": "The pointer must be set to point to something before you can dereference it.",
+        "description": "解引用前必须让指针指向某对象。",
+        "source": {
+          "kind": "document",
+          "reference_id": "f1dff526e975455cbe328c2426625bab",
+          "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+          "locator": "第 5 页",
+          "quote": "The pointer must be set to point to something before you can dereference it.",
+          "chunk_id": "29054ab925e64cd49d729f214d11178c",
+          "char_start": 157,
+          "char_end": 233
+        }
+      }
+    ],
+    "relations": [
+      {
+        "source": "7ea90787abde4b25a016992f31818255",
+        "target": "0d97faddb9df497a95567431dfba9330",
+        "kind": "PREREQUISITE_OF",
+        "reason": "必须先让指针指向对象才能解引用。",
+        "provenance": {
+          "kind": "document",
+          "reference_id": "f1dff526e975455cbe328c2426625bab",
+          "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+          "locator": "第 5 页",
+          "quote": "The pointer must be set to point to something before you can dereference it.",
+          "chunk_id": "29054ab925e64cd49d729f214d11178c",
+          "char_start": 157,
+          "char_end": 233
+        }
+      }
+    ]
+  },
+  "depth2": {
+    "status": "available",
+    "backend": "neo4j",
+    "seed_ids": [
+      "7ea90787abde4b25a016992f31818255"
+    ],
+    "nodes": [
+      {
+        "id": "0d97faddb9df497a95567431dfba9330",
+        "name": "指针解引用运算符（*）",
+        "description": "通过有效指针访问所指对象；解引用要求指针满足有效性、对象生命周期等约束。",
+        "source": {
+          "kind": "document",
+          "reference_id": "f1dff526e975455cbe328c2426625bab",
+          "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+          "locator": "第 3 页",
+          "quote": "In an expression, a * to the left of a pointer dereferences the pointer.",
+          "chunk_id": "4a21e6dbf503417d8673724387f7f78e",
+          "char_start": 363,
+          "char_end": 435
+        }
+      },
+      {
+        "id": "7ea90787abde4b25a016992f31818255",
+        "name": "The pointer must be set to point to something before you can dereference it.",
+        "description": "解引用前必须让指针指向某对象。",
+        "source": {
+          "kind": "document",
+          "reference_id": "f1dff526e975455cbe328c2426625bab",
+          "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+          "locator": "第 5 页",
+          "quote": "The pointer must be set to point to something before you can dereference it.",
+          "chunk_id": "29054ab925e64cd49d729f214d11178c",
+          "char_start": 157,
+          "char_end": 233
+        }
+      },
+      {
+        "id": "f3da1968e2904283a2f8ef26769698a0",
+        "name": "f1->numerator",
+        "description": "用 -> 解引用结构体指针并访问字段。",
+        "source": {
+          "kind": "document",
+          "reference_id": "f1dff526e975455cbe328c2426625bab",
+          "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+          "locator": "第 3 页",
+          "quote": "the reference to the numerator\nfield could be written f1->numerator.",
+          "chunk_id": "20d8cf7c918e4f948bf724f0991042b9",
+          "char_start": 90,
+          "char_end": 158
+        }
+      }
+    ],
+    "relations": [
+      {
+        "source": "0d97faddb9df497a95567431dfba9330",
+        "target": "f3da1968e2904283a2f8ef26769698a0",
+        "kind": "SIMILAR_TO",
+        "reason": "-> 是解引用结构体指针并取字段的替代语法。",
+        "provenance": {
+          "kind": "document",
+          "reference_id": "f1dff526e975455cbe328c2426625bab",
+          "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+          "locator": "第 3 页",
+          "quote": "A \"->\" at\nthe right of the pointer can access any of the fields in the struct.",
+          "chunk_id": "20d8cf7c918e4f948bf724f0991042b9",
+          "char_start": 8,
+          "char_end": 86
+        }
+      },
+      {
+        "source": "7ea90787abde4b25a016992f31818255",
+        "target": "0d97faddb9df497a95567431dfba9330",
+        "kind": "PREREQUISITE_OF",
+        "reason": "必须先让指针指向对象才能解引用。",
+        "provenance": {
+          "kind": "document",
+          "reference_id": "f1dff526e975455cbe328c2426625bab",
+          "revision": "38cef678043eea0be8dd86eb7bb3222b68694b4c4c321d9e913d466980a4eda8",
+          "locator": "第 5 页",
+          "quote": "The pointer must be set to point to something before you can dereference it.",
+          "chunk_id": "29054ab925e64cd49d729f214d11178c",
+          "char_start": 157,
+          "char_end": 233
+        }
+      }
+    ]
+  },
+  "only_read_queries": true
+}

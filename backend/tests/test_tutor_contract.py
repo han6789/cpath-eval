@@ -121,7 +121,8 @@ def test_free_chat_answers_without_assessment_and_accepts_examples(client, heade
     enable_model(monkeypatch, responder)
     result = client.post("/api/v1/chat", headers=h, json={"message": question}).json()["data"]
     assert result["mode"] == "llm" and answer in result["content"]
-    assert "未引用课程教材" in result["content"]
+    assert result["content"] == answer
+    assert result["evidence"]["reply_meta"]["basis"] == "insufficient"
     assert result["evidence"]["validated_output"]["hypotheses"] == []
     assert "lesson_context" not in result["evidence"]
     assert business_snapshot(factory) == before
@@ -170,7 +171,7 @@ def test_current_code_assessment_state_path_and_no_hidden_data(client, factory, 
     enable_model(monkeypatch, responder)
     r = send(client, h, current_code="int main(void){return 0;}").json()["data"]
     assert r["mode"] == "llm" and r["evidence"]["validated_output"]["hypotheses"]
-    assert "诊断假设" in r["content"]
+    assert r["content"] == r["evidence"]["validated_output"]["feedback"]["text"]
     assert business_snapshot(factory) == before
     send(client, h, session_id=r["session_id"])
     assert len(captured[-1].history) == 2
@@ -390,3 +391,7 @@ def test_related_prerequisites_resources_and_unrelated_known_ids(client, factory
 
     with pytest.raises(GraphUnavailable):
         graph.query(["a"])
+
+
+# Historical research contracts are tested explicitly; production defaults remain off.
+pytestmark = pytest.mark.usefixtures("legacy_learning")

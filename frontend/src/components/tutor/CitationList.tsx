@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { downloadMaterial } from "../../CourseSources";
 import { ErrorBox } from "../../components";
-import type { CourseRetrieval, CourseSource } from "../../types";
+import type { CourseRetrieval, CourseSource, TutorReply } from "../../types";
 
 // 学生视角的引用展示：默认折叠为「参考了 N 处教材依据」，展开后显示
 // 文档名、页码和服务端核验过的原文引用；未被回答引用的检索片段、
@@ -44,9 +44,11 @@ function Citation({ source }: { source: CourseSource }) {
 export default function CitationList({
   citations,
   retrieval,
+  verification,
 }: {
   citations: CourseSource[];
   retrieval?: CourseRetrieval;
+  verification?: TutorReply["evidence"]["citation_verification"];
 }) {
   if (!citations.length && !retrieval) return null;
   const uncited = (retrieval?.sources ?? []).filter(
@@ -76,7 +78,9 @@ export default function CitationList({
     <div className="tutor-citations">
       <details>
         <summary>参考了 {citations.length} 处教材依据</summary>
-        {citations.map((source) => <Citation key={source.chunk_id} source={source} />)}
+        <p className="fine">引用原文供核对，不代表回答的每个结论均已确认。</p>
+        {verification && ["partial", "unverified"].includes(verification.status) && <p className="notice">部分引用未能核对，请结合教材原文判断。</p>}
+        {citations.map((source, index) => <Citation key={`${source.chunk_id}-${index}`} source={source} />)}
         {hasTechnical && (
           <details className="tutor-technical">
             <summary>回答是怎么来的（技术详情）</summary>

@@ -79,8 +79,8 @@ export default function SubmissionResult({
         <Empty>
           <Clock className="spin" />
           {s.status === "queued"
-            ? "提交已入队，等待评测 worker。"
-            : "Judge0 正在评测，公开样例结果会逐步更新。"}
+            ? "提交已入队，等待评测。"
+            : "正在评测，公开样例结果会逐步更新。"}
           {s.progress && (
             <p>
               公开样例已完成 {s.progress.completed}/{s.progress.total}，正式评测可能仍在继续，结果会自动刷新。
@@ -126,47 +126,10 @@ export default function SubmissionResult({
       </div>
       {s.feedback?.message && (
         <div className="feedback-box">
-          <Badge tone="mint">规则反馈</Badge>
+          <Badge tone="mint">评测反馈</Badge>
           <p>{s.feedback.message}</p>
-          <small>
-            {s.feedback.mastery_updated
-              ? "本次证据已更新掌握度和路径。"
-              : "相同代码或已达证据上限时，不重复增加掌握度。"}
-          </small>
+
         </div>
-      )}
-      {!!s.feedback?.static_signals?.length && (
-        <details>
-          <summary>代码静态检查信号（需人工确认）</summary>
-          {s.feedback.static_signals.map((f, i) => (
-            <p className="fine" key={i}>
-              第 {f.line} 行：{f.message} {f.limitation}
-            </p>
-          ))}
-        </details>
-      )}
-      {s.diagnostics?.length > 0 && (
-        <>
-          <h3>可能相关的知识点</h3>
-          <p className="fine">以下是依据失败样例做出的推测，不代表已经确认你哪里不会。</p>
-          {s.diagnostics.map((d) => (
-            <details className="diagnostic" key={d.knowledge_id}>
-              <summary>查看推断依据</summary>
-              <p>{d.review}</p>
-              {d.evidence.map((e, i) => (
-                <p key={i}>
-                  {statusLabel[e.status] || e.status}
-                </p>
-              ))}
-              <Link
-                className="text-link"
-                to={`/graph?center=${d.knowledge_id}`}
-              >
-                查看知识与资源
-              </Link>
-            </details>
-          ))}
-        </>
       )}
       <div className="flex-row">
         {!["queued", "judging", "service_error"].includes(s.status) && (
@@ -180,9 +143,7 @@ export default function SubmissionResult({
               : "查找本题课程资料"}
           </button>
         )}
-        <Link className="text-link" to="/path">
-          查看更新后的路径
-        </Link>
+        <Link className="text-link" to="/courses">继续课程学习</Link>
         <Link className="text-link" to="/chat">
           问 AI 学伴
         </Link>

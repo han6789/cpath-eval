@@ -443,7 +443,7 @@ describe("小节学习页", () => {
     await user.click(screen.getByRole("button", { name: "发送" }));
     await waitFor(() => expect(streamTutorMessage).toHaveBeenCalled());
     expect(vi.mocked(streamTutorMessage).mock.calls.at(-1)?.[0]).toEqual({
-      context_version: "tutor-context.v1", session_id: null, problem_id: null, expected_path_id: "path-1", hint_level: 3,
+      context_version: "tutor-context.v1", session_id: null, problem_id: null, request_id: expect.any(String), hint_level: 3,
       message: "关于“while 与 for 的区别是什么？”，我的回答是：while 先判断再执行",
       lesson_context: { course_id: "c1", edition_id: "ed-1", section_id: "s2", content_revision: 2, block_id: "b5" },
     });
@@ -721,11 +721,11 @@ describe("小节学习页", () => {
     expect(screen.getByText(/先修：/)).toBeInTheDocument();
   });
 
-  it("局部图展示知识状态、客观通过证据与来源", async () => {
+  it("test_mock: 局部图展示客观通过记录，不推断掌握度", async () => {
     summaryOk = true;
     renderAt("/courses/c1/sections/s2?edition=ed-1");
     await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
-    expect(screen.getAllByText(/掌握度 80% · 3 次观测 · 已有通过证据/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/关联练习有通过记录/).length).toBeGreaterThan(0);
     const graph = screen.getByLabelText("本节局部知识图谱（先修指向后续）");
     expect(graph).toBeInTheDocument();
   });

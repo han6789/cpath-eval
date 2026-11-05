@@ -47,3 +47,17 @@ def test_mock_other_compatible_providers_keep_their_request_contract(monkeypatch
     monkeypatch.setattr(httpx, "post", post)
     settings = Settings(llm_base_url="https://other.test/v1", llm_model="deepseek-flash", llm_api_key="test_mock")
     assert complete(settings, []) == "{}"
+
+
+def test_mock_streaming_retains_real_provider_usage_receipt(monkeypatch):
+    @contextmanager
+    def stream(method,url,**kwargs):
+        chunks=[dict(choices=[dict(delta=dict(content='{}'),finish_reason=None)]),
+                dict(choices=[dict(delta={},finish_reason='stop')],usage=dict(prompt_tokens=123,completion_tokens=8))]
+        text=''.join('data: '+json.dumps(c)+'\n\n' for c in chunks)+'data: [DONE]\n\n'
+        yield httpx.Response(200,text=text,request=httpx.Request(method,url))
+    monkeypatch.setattr(httpx,'stream',stream)
+    receipts=[]
+    value=complete(Settings(llm_base_url='https://api.deepseek.com/v1',llm_model='deepseek-flash',llm_api_key='test_mock'),
+                   [],on_delta=lambda text:None,on_response=receipts.append)
+    assert value=='{}' and receipts[-1]['usage']==dict(prompt_tokens=123,completion_tokens=8)

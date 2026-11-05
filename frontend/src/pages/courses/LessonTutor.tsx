@@ -26,6 +26,7 @@ export default function LessonTutor({ context, blocks, pendingPrompt, onConsumed
   const [blockId, setBlockId] = useState(blocks.find(b => b.type === "explanation")?.id || blocks[0]?.id || "");
   const [message, setMessage] = useState(""), [session, setSession] = useState<string | null>(null);
   const [progress, setProgress] = useState("");
+  const requestIdentity = useRef({ text: "", id: crypto.randomUUID() });
   const abort = useRef<AbortController | null>(null), generation = useRef(0);
   useEffect(() => () => { generation.current++; abort.current?.abort(); }, []);
   const sessions = useQuery({ queryKey: ["chat-sessions"], queryFn: () => api<BoundSession[]>("/chat/sessions") });
@@ -38,7 +39,8 @@ export default function LessonTutor({ context, blocks, pendingPrompt, onConsumed
       const turn = ++generation.current;
       abort.current = new AbortController();
       setProgress("正在核对本节正文与课程资料…");
-      const request = await buildTutorRequest({ sessionId: session, problemId: null, message: message.trim(), hintLevel: 3,
+      if (requestIdentity.current.text !== message.trim()) requestIdentity.current = { text: message.trim(), id: crypto.randomUUID() };
+      const request = await buildTutorRequest({ sessionId: session, problemId: null, message: message.trim(), hintLevel: 3, requestId: requestIdentity.current.id,
         extras: { lesson_context: { ...context, block_id: blockId } } });
       if (turn !== generation.current) throw new Error("学习内容已切换，请重新提问。");
       const reply = await streamTutorMessage(request, { signal: abort.current.signal,
@@ -47,12 +49,14 @@ export default function LessonTutor({ context, blocks, pendingPrompt, onConsumed
     },
     onSuccess: ({ reply, turn }) => {
       if (turn !== generation.current) return;
+      requestIdentity.current = { text: "", id: crypto.randomUUID() };
       setSession(reply.session_id); setMessage("");
       client.invalidateQueries({ queryKey: ["lesson-chat-history", reply.session_id] });
       client.invalidateQueries({ queryKey: ["chat-sessions"] });
     },
   });
   const reset = (id: string) => {
+    requestIdentity.current = { text: "", id: crypto.randomUUID() };
     generation.current++; abort.current?.abort(); setBlockId(id); setSession(null); setMessage(""); send.reset();
   };
   useEffect(() => {

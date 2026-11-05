@@ -1,0 +1,23 @@
+{
+  "pytest": [
+    {
+      "name": "pytest",
+      "errors": "0",
+      "failures": "0",
+      "skipped": "0",
+      "tests": "607",
+      "time": "434.298",
+      "timestamp": "2026-11-04T17:12:46.869528+08:00",
+      "hostname": "BMW"
+    }
+  ],
+  "frontend_exit_codes": {
+    "build": 0,
+    "vitest": 0,
+    "typescript": 0
+  },
+  "vitest_files": 42,
+  "vitest_tests": 300,
+  "ruff": "PASS",
+  "external_calls_separate": true
+}

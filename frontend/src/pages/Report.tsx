@@ -1,13 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
 import { api, statusLabel } from "../api";
 import { Badge, Chart, Empty, ErrorBox, Loading, PageTitle, Panel } from "../components";
-import type { State } from "../types";
+
 
 type ReportData = {
-  states: State[];
   trend: {
     id: string;
     at: string;
@@ -36,17 +35,7 @@ type ReportData = {
   }[];
 };
 
-// 掌握度只给学生三档结论，不展示后验分布和统计区间。
-function level(state: State) {
-  if (!state.observations) return { label: "未开始", tone: "neutral" };
-  return state.mastery >= 0.6
-    ? { label: "已掌握", tone: "mint" }
-    : { label: "需巩固", tone: "amber" };
-}
-
 export default function Report() {
-  const [filter, setFilter] = useState("");
-  const [showAll, setShowAll] = useState(false);
   const report = useQuery({
     queryKey: ["report"],
     queryFn: () => api<ReportData>("/learning/report"),
@@ -84,21 +73,16 @@ export default function Report() {
   const names = new Map(
     (Array.isArray(problems.data) ? problems.data : []).map((p) => [p.id, p.title]),
   );
-  const observed = data.states.filter((s) => s.observations > 0);
-  const visible = showAll || !observed.length ? data.states : observed;
-  const rows = visible
-    .filter((s) => !filter || s.name.includes(filter) || s.chapter.includes(filter))
-    .sort((a, b) => (b.observations > 0 ? 1 : 0) - (a.observations > 0 ? 1 : 0));
   return (
     <>
       <PageTitle
         eyebrow="学习记录"
         title="我的学习记录"
-        description="提交记录、题目反馈和已掌握的知识点都汇总在这里。"
+        description="查看真实提交、成绩与客观题作答记录。"
       />
       <div className="stats-grid">
         <div className="stat-card">
-          <div><span>已完成练习</span></div>
+          <div><span>正式提交</span></div>
           <strong>{data.trend.length}</strong>
           <small>次正式提交</small>
         </div>
@@ -106,11 +90,6 @@ export default function Report() {
           <div><span>全部通过</span></div>
           <strong>{data.trend.filter((t) => t.status === "accepted").length}</strong>
           <small>次评测</small>
-        </div>
-        <div className="stat-card">
-          <div><span>已掌握知识点</span></div>
-          <strong>{observed.filter((s) => s.mastery >= 0.6).length}</strong>
-          <small>有评测证据</small>
         </div>
         <div className="stat-card">
           <div><span>客观题正确率</span></div>
@@ -124,7 +103,7 @@ export default function Report() {
       </div>
       {!data.trend.length && (
         <Panel title="从第一次练习开始">
-          <p>目前还没有正式提交。阅读进度会保存在课程里；完成练习并得到评测后，这里会出现成绩和知识点记录。</p>
+          <p>目前还没有正式提交。阅读进度保存在课程里；完成正式提交后，这里会显示评测结果和成绩。</p>
           <div className="tags">
             <Link className="primary" to="/courses">进入课程</Link>
             <Link className="secondary" to="/practice">做一道练习</Link>
@@ -136,71 +115,9 @@ export default function Report() {
           <Chart option={trendOption!} />
         </Panel>
       )}
-      <Panel title="知识点状态">
-        {data.states.length ? (
-          <>
-            <div className="filter-bar">
-              <input
-                aria-label="搜索知识点"
-                placeholder="搜索知识点…"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={showAll}
-                  onChange={(e) => setShowAll(e.target.checked)}
-                />
-                显示还没开始的知识点
-              </label>
-            </div>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>知识点</th>
-                    <th>章节</th>
-                    <th>状态</th>
-                    <th>练习次数</th>
-                    <th>查看</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {!rows.length && (
-                    <tr><td colSpan={5}>没有匹配的知识点。</td></tr>
-                  )}
-                  {rows.map((s) => {
-                    const lv = level(s);
-                    return (
-                      <tr key={s.knowledge_id}>
-                        <td>{s.name}</td>
-                        <td>{s.chapter}</td>
-                        <td><Badge tone={lv.tone}>{lv.label}</Badge></td>
-                        <td>{s.observations}</td>
-                        <td>
-                          <Link className="text-link" to={`/graph?center=${s.knowledge_id}`}>
-                            相关题目 →
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <p className="fine">状态依据真实评测结果更新；没有练习过的知识点不会显示为已掌握。</p>
-          </>
-        ) : (
-          <Empty>
-            <p>还没有知识点掌握记录。完成一道练习后，这里会显示你掌握的内容。</p>
-            <Link className="primary" to="/practice">去练习</Link>
-          </Empty>
-        )}
-      </Panel>
       {data.objective_summary?.attempt_count ? (
         <Panel title="客观题记录">
-          <p className="fine">客观题单独记录，不影响编程练习的掌握度。</p>
+          <p className="fine">客观题与编程题分别记录，成绩来自实际作答。</p>
           <div className="table-scroll">
             <table>
               <thead>

@@ -9,6 +9,7 @@ export type KnowledgeMapData = {
   version: "course-knowledge-map.v1"; course_id: string; title: string;
   edition_id: string | null; number: number | null; status: "published" | "unpublished";
   counts: { chapters: number; sections: number; knowledge_points: number };
+  relations?: { source: string; target: string; kind: "PREREQUISITE_OF" | "SIMILAR_TO"; reason?: string }[];
   nodes: MapNode[]; edges: { source: string; target: string; kind: "CONTAINS" }[]; message: string;
 };
 export const kindLabel = { Course: "课程", Chapter: "章节", Section: "小节", KnowledgePoint: "知识点" };

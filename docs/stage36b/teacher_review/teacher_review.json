@@ -1,0 +1,866 @@
+[
+  {
+    "question_id": "ec36-01",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-02",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-03",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-04",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-05",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-06",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-07",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-08",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-09",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-10",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-11",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-12",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-13",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-14",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-15",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-16",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-17",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-18",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-19",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-20",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-21",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-22",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-23",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-24",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-25",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-26",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-27",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-28",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-29",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-30",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-31",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  },
+  {
+    "question_id": "ec36-32",
+    "reviewer": null,
+    "review_date": null,
+    "status": "NOT_RUN",
+    "confirmed_reference_answer": null,
+    "confirmed_criteria": null,
+    "criterion_disputes": [],
+    "retrieval": {
+      "relevance_confirmed": null,
+      "notes": null
+    },
+    "citation": {
+      "literal_accuracy": null,
+      "claim_support": null,
+      "notes": null
+    },
+    "correctness": {
+      "score_0_to_2": null,
+      "core_errors": [],
+      "missing_conditions": []
+    },
+    "readability": {
+      "score_1_to_5": null,
+      "notes": null
+    }
+  }
+]

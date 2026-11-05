@@ -1,0 +1,24 @@
+{
+  "deepseek_cap_cny": 5,
+  "deepseek_conservative_cny": 1.692786,
+  "deepseek_calls": {
+    "llm_quality": 64,
+    "llm_quality_browser": 3
+  },
+  "deepseek_status": {
+    "reported": 64,
+    "unknown_usage": 3
+  },
+  "qwen_auth_failures": 2,
+  "qwen_unknown_reserves_cny": 0.019032,
+  "cumulative_cap_cny": 20,
+  "cumulative_conservative_cny": 8.540267199999985,
+  "scoped_limits": {
+    "quality36b-deepseek-": {
+      "budget_cny": 5.0,
+      "authorization": "User explicitly limited this DeepSeek acceptance to CNY5, 2026-11-04"
+    }
+  },
+  "pricing_basis": "Existing conservative allowance CNY3/M input, CNY12/M output; not current provider invoice",
+  "browser_accounting": "Each combined retrieval/model call retains CNY0.35; do not add model usage a second time"
+}

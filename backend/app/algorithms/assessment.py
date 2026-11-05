@@ -22,6 +22,10 @@ def score_submission(results: list[dict], weights: dict, code: str, time_limit: 
         "quality": ratio * (0.5 + 0.5 * bool(re.search(r"\breturn\b", code))),
         "style": ratio * (0.5 + 0.5 * ("\n" in code and len(max(code.splitlines(), key=len, default="")) <= 120)),
     }
+    from app.config import get_settings
+
+    if not get_settings().legacy_learning_enabled:
+        return round(100 * ratio, 2), ratio
     return round(100 * sum(dimensions[k] * w for k, w in weights.items()), 2), ratio
 
 

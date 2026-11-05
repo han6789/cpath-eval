@@ -12,16 +12,20 @@ def test_published_map_is_complete_read_only_and_strictly_versioned(client, head
     teacher, student = headers("teacher"), headers()
     unpublished = client.get("/api/v1/courses/course-c/knowledge-map", headers=student).json()["data"]
     assert unpublished["status"] == "unpublished" and unpublished["nodes"] == []
+    assert client.get("/api/v1/courses", headers=student).json()["data"] == []
     row = publish(client, teacher, draft(client, teacher, pilot(factory)))
     with factory() as db:
         payload = deepcopy(db.get(CourseEdition, row["id"]).payload)
         graph = [(n.id, n.name) for n in db.scalars(select(GraphNode).order_by(GraphNode.id))]
     result = client.get(f"/api/v1/courses/course-c/knowledge-map?expected_edition_id={row['id']}", headers=student)
     assert result.status_code == 200
+    assert "course-c" in {c["id"] for c in client.get("/api/v1/courses", headers=student).json()["data"]}
     data = result.json()["data"]
     assert data["counts"] == dict(chapters=1, sections=1, knowledge_points=2)
     assert len(data["nodes"]) == 5 and len(data["edges"]) == 4
     assert {e["kind"] for e in data["edges"]} == {"CONTAINS"}
+    expected_relations = [r for r in payload["relations"] if r["kind"] in {"PREREQUISITE_OF", "SIMILAR_TO"}]
+    assert [(r["source"], r["target"], r["kind"]) for r in data["relations"]] == [(r["source"], r["target"], r["kind"]) for r in expected_relations]
     kid = next(n for n in data["nodes"] if n["kind"] == "KnowledgePoint")
     assert kid["chapter_id"] == "pilot-chapter" and kid["section_ids"] == ["pilot-section"]
     assert client.get("/api/v1/courses/course-c/knowledge-map?expected_edition_id=another-version", headers=student).status_code == 409

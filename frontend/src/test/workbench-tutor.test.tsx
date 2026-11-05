@@ -81,7 +81,7 @@ function mount(
   };
 }
 
-it("does not call the model on mount, typing or rerenders; sends explicit selection and latest draft", async () => {
+it("test_mock: does not call the model or route planner on mount, typing or rerenders; sends explicit selection and latest draft", async () => {
   const user = userEvent.setup();
   const view = mount({ selection: { start: 1, end: 5 } });
   await user.type(screen.getByLabelText("OJ 学伴消息"), "这行什么意思");
@@ -95,7 +95,7 @@ it("does not call the model on mount, typing or rerenders; sends explicit select
         current_code: "UPDATED_CODE",
         selection: { start: 1, end: 5 },
         focus: "draft",
-        expected_path_id: "current-path",
+        request_id: expect.any(String),
       }),
     ),
   );
@@ -190,109 +190,18 @@ it("a late edit proposal cannot overwrite a draft changed while the model was ru
   expect(view.onApply).not.toHaveBeenCalled();
 });
 
-const activity = {
-  version: "guided-activity.v1",
-  id: "activity-one",
-  session_id: "session",
-  problem_id: "p",
-  code_hash: "hash",
-  revision: 1,
-  status: "active",
-  state: {
-    understanding: "not_checked",
-    question: "输入3时最后一次循环的i是多少？",
-    max_hint_level: 1,
-    assessment_followups: [],
-    independent_transfer: { status: "not_checked" },
-  },
-  transfer_options: [],
-  resource_gaps: ["暂无适用的独立迁移练习。"],
-  steps: [],
-  note: "形成性记录",
-};
 
-it("continues a persisted question with activity revision and can request a different explanation", async () => {
-  vi.mocked(post).mockResolvedValue({
-    ...reply,
-    evidence: { ...reply.evidence, activity },
-  });
+it("test_mock: a network retry reuses its request ID without a guided activity or path lookup", async () => {
+  vi.mocked(post).mockRejectedValueOnce(new Error("网络暂时不可用"));
   mount();
   await userEvent.click(screen.getByRole("button", { name: "检查当前代码" }));
-  expect(await screen.findByText(/待回答：输入3时/)).toBeInTheDocument();
-  expect(screen.getByText(/当前题通过不代表独立迁移/)).toBeInTheDocument();
-  await userEvent.type(
-    screen.getByLabelText("OJ 学伴消息"),
-    "循环条件是i小于3，所以最后执行的是i等于2。",
-  );
-  await userEvent.click(screen.getByRole("button", { name: "提交理解回答" }));
+  await screen.findByRole("alert");
+  const first = vi.mocked(post).mock.calls[0][1];
+  vi.mocked(post).mockResolvedValueOnce(reply);
+  await userEvent.click(screen.getByRole("button", { name: "重试" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(post).mock.calls[1][1]).toMatchObject({
-    guided: true,
-    activity_id: "activity-one",
-    activity_revision: 1,
-    teaching_action: "answer",
-  });
-  await userEvent.click(
-    screen.getByRole("button", { name: "没理解，换种讲法" }),
-  );
-  await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
-  expect(vi.mocked(post).mock.calls[2][1]).toMatchObject({
-    teaching_action: "hint",
-    hint_level: 2,
-  });
-});
-
-it("restores activity history without a model call and does not mark transfer complete on accepted", async () => {
-  vi.mocked(api).mockResolvedValue({
-    ...activity,
-    status: "resolved",
-    state: {
-      ...activity.state,
-      question: null,
-      understanding: "understood",
-      assessment_followups: [
-        {
-          submission_id: "accepted-one",
-          status: "accepted",
-          assisted: true,
-          role: "current_problem",
-        },
-      ],
-    },
-    steps: [
-      {
-        revision: 1,
-        status: "ready",
-        message: "之前的问题",
-        content: "之前的真实反馈",
-        guidance: null,
-      },
-    ],
-  });
-  mount();
-  expect(
-    await screen.findByText("当前题理解检查与评测已完成"),
-  ).toBeInTheDocument();
-  expect(screen.getByText(/独立迁移：尚未检查/)).toBeInTheDocument();
-  expect(screen.queryByText(/待回答：/)).not.toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
-});
-
-it("starts a fresh code-version activity after editing rather than answering for the old draft", async () => {
-  vi.mocked(post).mockResolvedValue({
-    ...reply,
-    evidence: { ...reply.evidence, activity },
-  });
-  const view = mount();
-  await userEvent.click(screen.getByRole("button", { name: "检查当前代码" }));
-  await screen.findByText(/待回答：输入3时/);
-  view.rerenderCode("NEW_CODE_VERSION");
-  await userEvent.type(screen.getByLabelText("OJ 学伴消息"), "请检查新代码");
-  await userEvent.click(screen.getByRole("button", { name: "发送给学伴" }));
-  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(post).mock.calls[1][1]).toMatchObject({
-    current_code: "NEW_CODE_VERSION",
-    teaching_action: "start",
-  });
-  expect(vi.mocked(post).mock.calls[1][1]).not.toHaveProperty("activity_id");
+  expect(vi.mocked(post).mock.calls[1][1]).toEqual(first);
+  expect(first).not.toHaveProperty("guided");
+  expect(first).not.toHaveProperty("expected_path_id");
+  expect(api).not.toHaveBeenCalled();
 });

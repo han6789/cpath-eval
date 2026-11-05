@@ -94,7 +94,8 @@ def test_teacher_student_detail_and_csv_filter_other_courses(client, headers, fa
     report = client.get("/api/v1/teacher/report.csv", headers=h)
     assert report.status_code == 200
     rows = list(csv.DictReader(io.StringIO(report.text.lstrip("\ufeff"))))
-    assert {row["知识点ID"] for row in rows} == expected
+    assert "知识点ID" not in rows[0] and "掌握度" not in report.text
+    assert all("编程提交数" in row and "客观题作答数" in row for row in rows)
     assert {row["学生ID"] for row in rows} == {"student", "only-a"}
     assert "kb" not in report.text and "only-b" not in report.text
     assert client.get("/api/v1/teacher/students/only-b", headers=h).status_code == 404

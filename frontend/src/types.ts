@@ -18,7 +18,7 @@ export type TutorRequest = {
   message: string;
   hint_level: number;
   current_code?: string;
-  expected_path_id: string | null;
+  expected_path_id?: string | null;
   expected_submission_id?: string | null;
   focus?: "draft" | "submission" | "self_test";
   analysis_submission_id?: string;
@@ -128,6 +128,7 @@ export type TutorReply = {
     warning: string | null;
     course_materials?: CourseRetrieval;
     course_citations?: CourseSource[];
+    citation_verification?: CitationVerification | null;
     focus?: "draft" | "submission" | "self_test";
     self_test_run_id?: string | null;
     self_test_status?: string | null;
@@ -148,6 +149,15 @@ export type TutorReply = {
   };
   warning: string | null;
 };
+export type CitationVerification = {
+  version: "citation-verification.v1";
+  status: "verified" | "partial" | "unverified" | "not_requested";
+  exact_count: number;
+  normalized_count: number;
+  unverified_count: number;
+  missing_count: number;
+  reasons: string[];
+};
 export type CourseSource = {
   chunk_id: string;
   document_id: string;
@@ -160,6 +170,7 @@ export type CourseSource = {
   similarity: number;
   document_revision: string;
   quote?: string;
+  excerpt_start?: number;
 };
 export type CourseRetrieval = {
   version: "course-retrieval.v1";
@@ -167,6 +178,32 @@ export type CourseRetrieval = {
   message: string;
   sources: CourseSource[];
   resource_gaps: { knowledge_id: string; kind: string; message: string }[];
+  diagnostics?: {
+    version: "rag2.v1";
+    scheme: "hybrid" | "hybrid_rerank" | "hybrid_rerank_graph";
+    route: "concept" | "lexical" | "relational" | "lesson";
+    reranker_status: "disabled" | "applied" | "unavailable";
+    dense_status: "available" | "unavailable";
+    candidate_count: number;
+    graph_expanded_nodes: number;
+    graph_added_chunks: number;
+    context_chars: number;
+    elapsed_ms: number;
+    warnings: string[];
+  } | null;
+  graph_context?: {
+    status: "available" | "no_matches" | "unavailable" | "stale";
+    backend: "neo4j";
+    seed_ids: string[];
+    nodes: { id: string; name: string; description: string; source: CourseGraphSource }[];
+    relations: { source: string; target: string; kind: "PREREQUISITE_OF" | "SIMILAR_TO"; reason: string; provenance: CourseGraphSource }[];
+  } | null;
+};
+export type CourseGraphSource = {
+  reference_id?: string | null;
+  chunk_id?: string | null;
+  locator: string;
+  quote: string;
 };
 export type CourseDocument = {
   id: string;
@@ -392,7 +429,7 @@ export type TeachingDecision = {
   path_proposal: {
     mode: "advisory_only";
     applied: false;
-    expected_path_id: string | null;
+    expected_path_id?: string | null;
     expected_state_revision: string;
   };
   result: null | {

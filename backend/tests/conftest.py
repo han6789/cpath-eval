@@ -59,7 +59,7 @@ def temporary_database_only(dialect, record, args, kwargs):
 
 
 @pytest.fixture(autouse=True)
-def isolate_runtime(monkeypatch, tmp_path, request):
+def isolate_runtime(monkeypatch, tmp_path, request, legacy_learning):
     _allowed_roots.add(tmp_path.resolve())
     get_settings.cache_clear()
     if not request.node.get_closest_marker("external"):
@@ -139,3 +139,13 @@ def headers(client):
         return {"Authorization": "Bearer " + response.json()["data"]["token"]}
 
     return login
+
+
+@pytest.fixture
+def legacy_learning(monkeypatch, request):
+    """test_mock: explicit historical-contract mode, never the release default."""
+    historical = any("legacy_learning" in marker.args for marker in request.node.iter_markers("usefixtures"))
+    monkeypatch.setenv("LEGACY_LEARNING_ENABLED", "true" if historical else "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()

@@ -90,7 +90,7 @@ class ChatInput(BaseModel):
                 raise ValueError("教学活动ID和版本必须同时提供")
             if self.teaching_action != "start" and not self.activity_id:
                 raise ValueError("继续教学活动需要活动ID")
-        elif self.activity_id or self.request_id or self.activity_revision is not None:
+        elif self.activity_id or self.activity_revision is not None:
             raise ValueError("活动字段仅用于引导式教学")
         if self.lesson_context is not None:
             if self.course_id is not None:
@@ -108,7 +108,6 @@ class ChatInput(BaseModel):
             if (
                 self.activity_id is not None
                 or self.activity_revision is not None
-                or self.request_id is not None
                 or self.teaching_action != "start"
             ):
                 raise ValueError("小节问答不支持引导式活动参数")

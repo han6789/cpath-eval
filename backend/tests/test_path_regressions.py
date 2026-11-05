@@ -33,7 +33,7 @@ from app.services.learning import path_public
 from .test_api import TestJudge
 from .conftest import PASSWORD
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("legacy_learning")]
 
 
 @pytest.fixture

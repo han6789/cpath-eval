@@ -102,6 +102,8 @@ def item_admission(db, user_id, item, passed=None):
 
 
 def require_problem_admission(db, user_id, problem_id):
+    if not get_settings().legacy_learning_enabled:
+        return
     require_task_admission(db, user_id, problem_id, ["exercise", "diagnostic"])
 
 

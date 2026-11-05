@@ -34,17 +34,8 @@ export default function LessonGraph({
   const [selected, setSelected] = useState<string | null>(null);
   const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
 
-  const evidenceText = (id: string) => {
-    if (!passEvidence.size) return "";
-    return passEvidence.get(id) ? " · 已有通过证据" : " · 尚缺通过证据";
-  };
-
-  const statusText = (id: string) => {
-    const state = states.get(id);
-    // 无观测显示“未观测”，不把 Beta 先验 0.5 显示成 50 分（契约 §4）。
-    if (!state || state.observations === 0) return "未观测";
-    return `掌握度 ${Math.round((state.mastery ?? 0) * 100)}% · ${state.observations} 次观测${evidenceText(id)}`;
-  };
+  const statusText = (id: string) => passEvidence.get(id)
+    ? "关联练习有通过记录" : "尚无关联练习通过记录";
 
   const { center, prereqs, successors, similar, truncated } = useMemo(() => {
     const center = centerIds.filter((id) => nodeById.has(id));

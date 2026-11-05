@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.adapters.graph import Neo4jGraph
 from app.config import get_settings
+from app.product import require_legacy_learning
 from app.db import get_db
 from app.models import (
     Classroom,
@@ -317,7 +318,7 @@ def overview(course_id: str | None = None, student_id: str | None = None,
             "programming": programming,
             "progress": progress,
             "filters": {"course_id": course_id, "student_id": student_id},
-            "data_note": "仅展示授权课程内的真实作答、Judge0 提交和阅读进度；客观题成绩不写入编程掌握度或动态学习路径。",
+            "data_note": "仅展示授权课程内的真实作答、Judge0 提交和阅读进度；客观题与编程题分别统计，阅读进度按已确认的小节记录。",
         }
     )
 
@@ -350,8 +351,11 @@ def export(course_id: str | None = None, student_id: str | None = None,
     _, courses, students = report_scope(db, user, course_id, student_id)
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["学生ID", "姓名", "知识点ID", "知识点", "掌握度推断", "有效证据次数", "数据来源",
-                     "客观题作答数", "客观题正确率", "编程提交数", "编程通过率"])
+    if get_settings().legacy_learning_enabled:
+        writer.writerow(["学生ID", "姓名", "知识点ID", "知识点", "掌握度推断", "有效证据次数", "数据来源",
+                         "客观题作答数", "客观题正确率", "编程提交数", "编程通过率"])
+    else:
+        writer.writerow(["学生ID", "姓名", "客观题作答数", "客观题正确率", "编程提交数", "编程通过率", "已阅小节数"])
 
     def safe(value):
         value = str(value)
@@ -360,6 +364,12 @@ def export(course_id: str | None = None, student_id: str | None = None,
     for id in sorted(students):
         objective = _objective_stats(db, courses, {id})
         programming = _programming_stats(db, courses, {id})
+        if not get_settings().legacy_learning_enabled:
+            progress = _progress_stats(db, courses, {id})
+            writer.writerow([safe(id), safe(db.get(User, id).display_name), objective["attempt_count"],
+                             objective["accuracy"], programming["submission_count"], programming["pass_rate"],
+                             sum(row["read_sections"] for row in progress["courses"])])
+            continue
         for s in report_states(db, user, id, courses):
             writer.writerow(
                 [
@@ -494,17 +504,17 @@ def save_project(db, user, payload, id=None):
     return ok(project_public(db, p))
 
 
-@router.post("/projects", status_code=201)
+@router.post("/projects", status_code=201, dependencies=[Depends(require_legacy_learning)])
 def create_project(payload: ProjectInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
     return save_project(db, user, payload)
 
 
-@router.put("/projects/{id}")
+@router.put("/projects/{id}", dependencies=[Depends(require_legacy_learning)])
 def edit_project(id: str, payload: ProjectInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
     return save_project(db, user, payload, id)
 
 
-@router.post("/knowledge", status_code=201)
+@router.post("/knowledge", status_code=201, dependencies=[Depends(require_legacy_learning)])
 def add_knowledge(payload: KnowledgeInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
     course_access(db, user, "course-c")
     n = GraphNode(kind="KnowledgePoint", **payload.model_dump(), source_type="teacher_authored", is_demo=False)
@@ -513,7 +523,7 @@ def add_knowledge(payload: KnowledgeInput, user: User = Depends(teacher), db: Se
     return ok(node_public(n))
 
 
-@router.put("/knowledge/{id}")
+@router.put("/knowledge/{id}", dependencies=[Depends(require_legacy_learning)])
 def edit_knowledge(id: str, payload: KnowledgeInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
     course_access(db, user, "course-c")
     course_scope.protect_node(db, id)
@@ -526,7 +536,7 @@ def edit_knowledge(id: str, payload: KnowledgeInput, user: User = Depends(teache
     return ok(node_public(n))
 
 
-@router.post("/graph/edges", status_code=201)
+@router.post("/graph/edges", status_code=201, dependencies=[Depends(require_legacy_learning)])
 def add_edge(payload: EdgeInput, user: User = Depends(teacher), db: Session = Depends(get_db)):
     course_access(db, user, "course-c")
     course_scope.protect_node(db, payload.source)
@@ -558,7 +568,7 @@ def add_edge(payload: EdgeInput, user: User = Depends(teacher), db: Session = De
     return ok({"id": e.id, **payload.model_dump()})
 
 
-@router.get("/graph/edges")
+@router.get("/graph/edges", dependencies=[Depends(require_legacy_learning)])
 def edges(user: User = Depends(teacher), db: Session = Depends(get_db)):
     return ok(
         [
@@ -568,7 +578,7 @@ def edges(user: User = Depends(teacher), db: Session = Depends(get_db)):
     )
 
 
-@router.delete("/graph/edges/{id}")
+@router.delete("/graph/edges/{id}", dependencies=[Depends(require_legacy_learning)])
 def delete_edge(id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
     course_access(db, user, "course-c")
     e = require(db, GraphEdge, id)
@@ -581,7 +591,7 @@ def delete_edge(id: str, user: User = Depends(teacher), db: Session = Depends(ge
     return ok({"deleted": True})
 
 
-@router.post("/graph/sync")
+@router.post("/graph/sync", dependencies=[Depends(require_legacy_learning)])
 def sync(user: User = Depends(teacher), db: Session = Depends(get_db)):
     course_access(db, user, "course-c")
     adapter = Neo4jGraph(get_settings())
