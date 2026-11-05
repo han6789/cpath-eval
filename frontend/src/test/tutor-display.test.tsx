@@ -172,6 +172,16 @@ it("test_mock: citation list keeps download and hides gaps behind technical deta
   ).not.toBeNull();
 });
 
+it("test_mock: ID cleanup preserves code indentation, hashes and paragraph boundaries", () => {
+  const code = "```c\nint main(void) {\n    const char *s = \"818d6d559e9e4e74862028294af9fc81\";\n    return 0;\n}\n```";
+  const content = `段落一。\n\n段落二\n\n${code}\n\n哈希值 818d6d559e9e4e74862028294af9fc81\n\n\`来源 818d6d559e9e4e74862028294af9fc81\``;
+  expect(stripInternalIds(content)).toBe(content);
+  const id = "818d6d559e9e4e74862028294af9fc81";
+  expect(stripInternalIds(`执行顺序（\`${id}\`）。教材 \`${id}\` 有说明。`, [id])).toBe("执行顺序。教材有说明。");
+  expect(stripInternalIds(`合法哈希（\`${id}\`）`)).toBe(`合法哈希（\`${id}\`）`);
+  expect(stripInternalIds("```c\n    // 未闭合代码\n    来源 818d6d559e9e4e74862028294af9fc81")).toBe("```c\n    // 未闭合代码\n    来源 818d6d559e9e4e74862028294af9fc81");
+});
+
 it("test_mock: display model maps error codes and strips known status lines", () => {
   expect(
     stripKnownStatusLines(

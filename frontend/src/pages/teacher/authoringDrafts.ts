@@ -25,7 +25,8 @@ export function useAuthoringLeaveProtection(active: boolean) {
       if (!anchor || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || anchor.target === "_blank" || anchor.download) return;
       const next = new URL(anchor.href), here = new URL(location.href);
       if (next.pathname === here.pathname && next.search === here.search) return;
-      if (next.pathname === here.pathname && next.searchParams.get("edition") === here.searchParams.get("edition")) return;
+       const tool = (url: URL) => url.searchParams.get("tool") || (url.searchParams.has("body_plan") ? "body" : url.searchParams.has("analysis") || url.searchParams.has("plan") ? "extract" : "edit");
+       if (next.pathname === here.pathname && next.searchParams.get("edition") === here.searchParams.get("edition") && tool(next) === tool(here)) return;
       if (!window.confirm("存在未保存的课程编辑。离开前建议先保存；仍要离开当前工作台吗？")) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener("beforeunload", unload);

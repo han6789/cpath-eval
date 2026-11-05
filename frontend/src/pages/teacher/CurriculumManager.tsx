@@ -54,6 +54,8 @@ const kinds = {
 
 export default function CurriculumManager({ initialEditionId, initialCourseId, onScopeChange, initialWorkspace, initialSectionId, studio = false, onPositionChange }: { initialEditionId?: string; initialCourseId?: string; onScopeChange?: (courseId: string, editionId?: string) => void; initialWorkspace?: string; initialSectionId?: string; studio?: boolean; onPositionChange?: (workspace: string, sectionId?: string) => void }) {
   const client = useQueryClient();
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [selectedCourse, setSelectedCourse] = useState(initialCourseId || "");
   const [edition, setEdition] = useState<CourseEdition | null>(null);
   const [content, setContent] = useState<Curriculum | null>(null);
@@ -128,7 +130,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     enabled: !!course,
   });
   const remember = (row: CourseEdition) => {
-    if (row.course_id !== activeCourse.current) return;
+    if (!mounted.current || row.course_id !== activeCourse.current) return;
     setEdition(row);
     setContent(structuredClone(row.curriculum));
     onScopeChange?.(row.course_id, row.id);
@@ -151,7 +153,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     }
   };
   const written = ({ row, scope: requestScope }: { row: CourseEdition; scope: string }) => {
-    if (requestScope === activeScope.current) {
+    if (mounted.current && requestScope === activeScope.current) {
       clearAuthoringDraft(authoringDraftKey(row.course_id, row.id));
       remember(row);
     }
@@ -179,7 +181,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
       return { row, scope };
     },
     onSuccess: result => {
-      if (result.scope !== activeScope.current) return;
+      if (!mounted.current || result.scope !== activeScope.current) return;
       remember(result.row);
       editNode(undefined, true); setFrom(""); setTo(""); setRelationReason(""); setResourceKey(""); setVisibility("student");
       action.reset(); lessonWrite.reset(); create.reset(); setReviewReason(""); setConfirmPublish(false);

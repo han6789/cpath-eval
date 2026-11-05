@@ -1,6 +1,6 @@
 /** test_mock: workspace interaction and protected writes, not AI/Judge0 acceptance. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -51,6 +51,7 @@ function server(initial: CourseEdition) {
     if (path === "/teacher/courses/c/editions") return [{ id: "v8", number: 8, status: "published" }, { id: current.id, number: 9, status: current.status }] as never;
     if (path === "/teacher/course-editions/v9") return structuredClone(current) as never;
     if (path === "/teacher/courses/c/resource-catalog") return [{ kind: "problem", id: "p", title: "关联编程题", knowledge_ids: ["k"] }] as never;
+    if (path.startsWith("/teacher/courses/c/questions?")) return { items: [], total: 0 } as never;
     if (path.startsWith("/teacher/materials?")) return [] as never;
     if (path === "/teacher/course-management") return [{ id: "c", student_count: 2, number: 8, published_id: "v8" }] as never;
     const catalog = testMockCatalog(path, current.curriculum.nodes);
@@ -167,6 +168,60 @@ it("test_mock: publication checks distinguish historic verification from current
   await waitFor(() => expect(item).toHaveTextContent("0 道有发布时验证标记"));
   expect(item).toHaveTextContent("无法确认");
   expect(item).not.toHaveTextContent("已核对");
+});
+
+it("test_mock: a late editor read cannot navigate back after the editor is unmounted", async () => {
+  const row = edition(); server(row);
+  const read = vi.mocked(api).getMockImplementation()!;
+  let complete!: (row: CourseEdition) => void;
+  vi.mocked(api).mockImplementation((path, options) => path === "/teacher/course-editions/v9" ? new Promise(resolve => { complete = resolve as typeof complete; }) : read(path, options));
+  const scopeChanged = vi.fn();
+  const view = mount(<CurriculumManager studio initialCourseId="c" initialEditionId="v9" onScopeChange={scopeChanged} />);
+  await waitFor(() => expect(complete).toBeDefined());
+  view.unmount();
+  await act(async () => { complete(row); });
+  expect(scopeChanged).not.toHaveBeenCalled();
+});
+
+it("test_mock: coverage stays unknown while question loading is pending", async () => {
+  const row = edition("approved"); server(row);
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation((path, options) => path.includes("/questions?") ? new Promise(() => {}) : read(path, options));
+  mount(<PublicationCheck edition={row} dirty={false} />);
+  const coverage = screen.getByRole("heading", { name: "练习覆盖" }).closest("li")!;
+  await waitFor(() => expect(api).toHaveBeenCalledWith(expect.stringContaining("/questions?"), expect.anything()));
+  expect(coverage).toHaveTextContent("无法确认");
+  expect(coverage).not.toHaveTextContent("0 节");
+});
+
+it("test_mock: coverage paginates, ignores private bindings and counts all section mappings", async () => {
+  const row = edition("approved"); server(row);
+  row.curriculum.nodes.push({ ...row.curriculum.nodes[3], id: "k2", parent_id: "two" });
+  row.curriculum.resources[0].visibility = "teacher";
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path.includes("/questions?")) return {
+      items: path.endsWith("page=1") ? Array.from({ length: 100 }, (_, i) => ({ id: `q${i}`, section_id: "removed-section", knowledge_points: [{ id: "k" }] })) : [{ id: "q101", knowledge_points: [{ id: "k" }, { id: "k2" }] }],
+      total: 101,
+    } as never;
+    return read(path, options);
+  });
+  mount(<PublicationCheck edition={row} dirty={false} />);
+  const coverage = screen.getByRole("heading", { name: "练习覆盖" }).closest("li")!;
+  await waitFor(() => expect(coverage).toHaveTextContent("客观题覆盖 2 节，编程题覆盖 0 节"));
+  expect(coverage).toHaveTextContent("已核对");
+  expect(coverage).toHaveTextContent("2 节中 2 节");
+});
+
+it("test_mock: missing resources never count as student programming exercises", async () => {
+  const row = edition("approved"); server(row);
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => path.endsWith("/resource-catalog") ? [] as never : read(path, options));
+  mount(<PublicationCheck edition={row} dirty={false} />);
+  const coverage = screen.getByRole("heading", { name: "练习覆盖" }).closest("li")!;
+  await waitFor(() => expect(coverage).toHaveTextContent("编程题覆盖 0 节"));
+  expect(coverage).toHaveTextContent("建议补充");
+  expect(coverage).not.toHaveTextContent("已核对");
 });
 
 it("test_mock: failed live checks are unknown and never claim zero students or ready materials", async () => {

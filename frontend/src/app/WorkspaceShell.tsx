@@ -155,7 +155,7 @@ export function WorkspaceShell({
                 : scopedHref("/chat", currentScope)
             }
           >
-            {kind === "teacher" ? "AI 课程规划" : "AI 学伴"}
+            {kind === "teacher" ? "编辑课程" : "AI 学伴"}
             <ArrowRight size={14} />
           </NavLink>
         </header>

@@ -27,7 +27,8 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
   const query = useQuery({ queryKey: ["course-knowledge-map", identity, course, expectedEdition], enabled: !!course,
     staleTime: 0, refetchOnWindowFocus: true, retry: false,
     // 固定版本号时 URL 会补上 edition，键变化不应让画布闪空。
-    placeholderData: (previous) => previous,
+    placeholderData: (previous) => previous?.course_id === course &&
+      (!expectedEdition || previous.edition_id === expectedEdition) ? previous : undefined,
     queryFn: () => api<KnowledgeMapData>(`/courses/${encodeURIComponent(course)}/knowledge-map${expectedEdition ? `?expected_edition_id=${encodeURIComponent(expectedEdition)}` : ""}`) });
   const data = query.error ? undefined : query.data;
   const search = params.get("map_q") || "", chapter = params.get("map_chapter") || "";

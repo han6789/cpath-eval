@@ -286,6 +286,17 @@ function setVisible() {
   Object.defineProperty(document, "hidden", { value: false, configurable: true });
 }
 
+it("test_mock: retired project resources are explained instead of linking into a redirect", async () => {
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => path.includes("/sections/s2/lesson") ? {
+    ...lessonRead,
+    lesson: { ...lessonRead.lesson, resources: [...lessonRead.lesson.resources, { kind: "project", id: "retired", title: "历史演示项目", available: true, is_demo: true, href: "/projects/retired" }] },
+  } as never : read(path, options));
+  renderAt("/courses/c1/sections/s2");
+  expect(await screen.findByText("历史演示项目 · 历史项目，当前教学版本不开放")).toBeVisible();
+  expect(screen.queryByRole("link", { name: /历史演示项目/ })).not.toBeInTheDocument();
+});
+
 describe("课程列表", () => {
   it("展示授权课程卡片", async () => {
     renderAt("/courses");

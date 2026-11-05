@@ -12,6 +12,7 @@ import {
 } from "./coursePlanTypes";
 import "./coursePlanning.css";
 import { teacherHref } from "../../app/navigation";
+import { clearAuthoringDraft, readAuthoringDraft, storeAuthoringDraft, useAuthoringLeaveProtection } from "./authoringDrafts";
 
 const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const newId = () => "plan-" + crypto.randomUUID();
@@ -43,6 +44,7 @@ export default function CoursePlanningWorkspace({
   const [model, setModel] = useState("");
   const [requestId, setRequestId] = useState(crypto.randomUUID());
   const [dirty, setDirty] = useState(false);
+  useAuthoringLeaveProtection(dirty);
   const [uncertain, setUncertain] = useState(false);
   const id = params.get("plan") || "";
   const jobs = useQuery({
@@ -293,6 +295,9 @@ function PlanEditor({
   const [draft, setDraft] = useState(copy(row.outline!));
   const [revision, setRevision] = useState(row.revision);
   const [saved, setSaved] = useState(JSON.stringify(row.outline));
+  const draftKey = `cpatheval-course-plan:${row.course_id}:${row.id}`;
+  const [recoverable, setRecoverable] = useState(() => row.status !== "confirmed" ? readAuthoringDraft<{ revision: number; outline: CourseOutline }>(draftKey) : null);
+  const [storageFailed, setStorageFailed] = useState(false);
   const [selected, setSelected] = useState(
     draft.chapters[0]?.sections[0]?.id || "",
   );
@@ -308,13 +313,11 @@ function PlanEditor({
   const changed = JSON.stringify(draft) !== saved;
   useEffect(() => {
     onDirty(changed);
-    const warn = (e: BeforeUnloadEvent) => {
-      if (changed) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [changed, onDirty]);
+    if (changed) setStorageFailed(!storeAuthoringDraft(draftKey, { revision, outline: draft }));
+  }, [changed, onDirty, draftKey, revision, draft]);
   const adopt = (next: CoursePlan) => {
+    clearAuthoringDraft(draftKey);
+    setRecoverable(null);
     setDraft(copy(next.outline!));
     setSaved(JSON.stringify(next.outline));
     setRevision(next.revision);
@@ -446,6 +449,15 @@ function PlanEditor({
   );
   return (
     <>
+      {recoverable && <div className="notice" role="status">
+        检测到本标签页未保存的目录修改。{recoverable.revision === row.revision ? "恢复后仍需保存到服务器。" : "服务器目录已变化，不能直接覆盖；请先核对服务器版本。"}
+        <button className="secondary" disabled={row.status === "confirmed" || recoverable.revision !== row.revision} onClick={() => {
+          if (recoverable.outline?.version === "course-outline.v1" && Array.isArray(recoverable.outline.chapters)) setDraft(copy(recoverable.outline));
+          setRecoverable(null);
+        }}>恢复本地目录</button>
+        <button className="text-link" onClick={() => { clearAuthoringDraft(draftKey); setRecoverable(null); }}>使用服务器目录</button>
+      </div>}
+      {storageFailed && <p role="alert">本地草稿暂时无法保存，请先保存目录再离开。</p>}
       <Panel
         title="课程目录 · 教师编辑"
         action={

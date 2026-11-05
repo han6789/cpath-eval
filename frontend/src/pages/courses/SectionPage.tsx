@@ -520,10 +520,8 @@ export default function SectionPage() {
                         <summary>{r.title}</summary>
                         {content ? <p>{content}</p> : <p className="fine">卡片内容需在目录资源中查看。</p>}
                       </details>
-                    ) : r.kind === "project" && r.available ? (
-                      <Link className="resource-link" to={`/projects/${r.id}`}>
-                        {r.title} →
-                      </Link>
+                     ) : r.kind === "project" && r.available ? (
+                      <span>{r.title} · 历史项目，当前教学版本不开放</span>
                     ) : (
                       <span>{r.title} · 资源已不可用</span>
                     )}

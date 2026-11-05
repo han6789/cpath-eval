@@ -43,16 +43,19 @@ export function stripKnownStatusLines(
 }
 
 // 模型偶尔会在正文里复述 chunk_id / 知识点 ID。引用由“教材依据”统一展示，
-// 正文只保留人能读懂的文字：去掉括号内的 32 位 ID、带前缀的 ID 与孤立 ID。
-export function stripInternalIds(content: string): string {
-  return content
-    .replace(/[（(]\s*[0-9a-f]{32}\s*[）)]/gi, "")
-    .replace(/(?:教材|原文|片段|来源|chunk_id|知识(?:点)?)\s*[:：=]?\s*[0-9a-f]{32}/gi, "教材")
-    .replace(/\b[0-9a-f]{32}\b/gi, "")
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/(?<=[\u4e00-\u9fa5])\s+(?=[\u4e00-\u9fa5])/g, "")
-    .replace(/([，。；：、）])\s+(?=[^\s])/g, "$1")
-    .trim();
+// 只清理叙述中的引用标识，不触碰代码块、行内代码、缩进、换行和普通哈希值。
+export function stripInternalIds(content: string, citationIds: string[] = []): string {
+  const known = new Set(citationIds);
+  return content.split(/(```[\s\S]*?(?:```|$))/g).map(block => {
+    if (block.startsWith("```")) return block;
+    // 模型也可能把引用标识写成行内代码；只移除实际引用里的 ID，不猜测哈希用途。
+    const narrative = block
+      .replace(/[（(][ \t]*`([0-9a-f]{32})`[ \t]*[）)]/gi, (match, id) => known.has(id) ? "" : match)
+      .replace(/(?:教材|原文|片段|来源|chunk_id)[ \t]*[:：=]?[ \t]*`([0-9a-f]{32})`[ \t]*/gi, (match, id) => known.has(id) ? "教材" : match);
+    return narrative.split(/(`[^`\n]*`)/g).map(part => part.startsWith("`") ? part : part
+      .replace(/[（(][ \t]*[0-9a-f]{32}[ \t]*[）)]/gi, "")
+      .replace(/(?:教材|原文|片段|来源|chunk_id|知识(?:点)?)[ \t]*[:：=]?[ \t]*[0-9a-f]{32}[ \t]*/gi, "教材")).join("");
+  }).join("");
 }
 
 export function mapModelError(
@@ -117,7 +120,7 @@ export function toTutorDisplay(reply: {
       stripKnownStatusLines(reply.content, retrievalMessage);
     return {
       kind: "answer",
-      answerText: stripInternalIds(clean),
+      answerText: stripInternalIds(clean, (evidence.course_materials?.sources ?? []).map(s => s.chunk_id)),
       basis:
         validated?.course_answer_status === "used" && evidence.citation_verification?.status !== "unverified"
           ? "course"

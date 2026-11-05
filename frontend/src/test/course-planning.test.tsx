@@ -25,6 +25,7 @@ vi.mock("../api", async () => {
 });
 let row: CoursePlan;
 beforeEach(() => {
+  sessionStorage.clear();
   vi.resetAllMocks();
   row = {
     id: "plan",
@@ -221,6 +222,29 @@ it("test_mock: reads the reviewed workspace directly without extraction", async 
     expect.stringMatching(/extract|materials/),
     expect.anything(),
   );
+});
+
+it("test_mock: restores unsaved outline only after explicit confirmation", async () => {
+  const view = mount();
+  fireEvent.change(await screen.findByLabelText("小节标题"), { target: { value: "未保存目录标题" } });
+  view.unmount();
+  mount();
+  await screen.findByRole("button", { name: "恢复本地目录" });
+  expect(screen.getByLabelText("小节标题")).not.toHaveValue("未保存目录标题");
+  fireEvent.click(screen.getByRole("button", { name: "恢复本地目录" }));
+  expect(screen.getByLabelText("小节标题")).toHaveValue("未保存目录标题");
+  expect(put).not.toHaveBeenCalled();
+});
+
+it("test_mock: an old local outline cannot override a newer server revision", async () => {
+  const view = mount();
+  fireEvent.change(await screen.findByLabelText("小节标题"), { target: { value: "旧目录标题" } });
+  view.unmount();
+  row.revision += 1;
+  mount();
+  expect(await screen.findByRole("button", { name: "恢复本地目录" })).toBeDisabled();
+  expect(screen.getByLabelText("小节标题")).not.toHaveValue("旧目录标题");
+  expect(put).not.toHaveBeenCalled();
 });
 
 it("test_mock: edits, saves, and reloads a persisted outline", async () => {

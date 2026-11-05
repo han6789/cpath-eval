@@ -76,19 +76,22 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const tab = ["home", "courses", "materials", "curriculum", "graph", "problems", "overview", "projects", "reviews", "legacy-graph"].includes(requested) ? requested : "home";
   const course = route.courseId || params.get("course") || "";
   const editionId = params.get("edition") || undefined;
-  const setTab = (value: string) => navigate(teacherHref(value, { courseId: course, editionId }));
   const setCourse = (value: string) => navigate(teacherHref(tab, { courseId: value, editionId: value === course ? editionId : undefined }), { replace: true });
   const [selected, setSelected] = useState("");
   const [courseFilter, setCourseFilter] = useState(course);
   const [studentFilter, setStudentFilter] = useState("");
-  const [planning, setPlanning] = useState<"extract" | "edit" | "body">(params.has("body_plan") ? "body" : params.has("analysis") || params.has("plan") ? "extract" : course ? "edit" : "extract");
-  const [planningStarted, setPlanningStarted] = useState(tab === "curriculum");
-  useEffect(() => { if (tab === "curriculum") setPlanningStarted(true); }, [tab]);
-  const planningAnalysisId = params.get("analysis"), planningProposalId = params.get("plan");
-  const planningBodyId = params.get("body_plan");
-  useEffect(() => { if (planningBodyId) setPlanning("body"); else if (planningAnalysisId || planningProposalId) setPlanning("extract"); }, [planningAnalysisId, planningProposalId, planningBodyId]);
+  // URL 是工具位置的唯一来源；刷新、后退以及原有任务深链保持一致。
+  const explicitTool = params.get("tool");
+  const planning = ["edit", "extract", "body"].includes(explicitTool || "") ? explicitTool!
+    : params.has("body_plan") ? "body" : params.has("analysis") || params.has("plan") ? "extract" : "edit";
+  const authoringHref = (tool: string, editor?: string) => {
+    const next = new URLSearchParams(params);
+    next.set("tool", tool);
+    if (editor) next.set("editor", editor);
+    return teacherHref("curriculum", { courseId: course, editionId }, next);
+  };
   const planningCourses = useQuery({ queryKey: ["planning-course-selector"], enabled: tab === "curriculum", queryFn: () => api<{ id: string; title: string; published_id?: string | null }[]>("/teacher/curriculum/courses") });
-  // 直接进入“AI课程规划”时：自动选中有权限的第一门课程，并打开当前发布版，
+  // 直接进入课程编辑时选择有权限的课程，优先继续草稿；不重建已有课程。
   // 教师不再先面对“请选择课程 / 请选择版本”两个空态。
   useEffect(() => {
     if (tab !== "curriculum" || course || !planningCourses.data?.length) return;
@@ -96,7 +99,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   }, [tab, course, planningCourses.data]);
   const curriculumEditions = useQuery({
     queryKey: ["curriculum-editions", course],
-    enabled: tab === "curriculum" && !!course && !editionId,
+    enabled: tab === "curriculum" && planning === "edit" && !!course && !editionId,
     retry: false,
     queryFn: () =>
       api<{ id: string; number: number; status: string }[]>(
@@ -104,14 +107,15 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       ),
   });
   useEffect(() => {
-    if (tab !== "curriculum" || !course || editionId || !curriculumEditions.data?.length) return;
+    if (tab !== "curriculum" || planning !== "edit" || !course || editionId || !curriculumEditions.data?.length || !planningCourses.data) return;
     const pick =
-      curriculumEditions.data.find((e) => e.status === "published") ||
+      curriculumEditions.data.find((e) => e.status === "draft") ||
+      curriculumEditions.data.find((e) => e.id === planningCourses.data?.find(c => c.id === course)?.published_id) ||
       curriculumEditions.data[0];
-    navigate(teacherHref("curriculum", { courseId: course, editionId: pick.id }), {
+    navigate(teacherHref("curriculum", { courseId: course, editionId: pick.id }, params), {
       replace: true,
     });
-  }, [tab, course, editionId, curriculumEditions.data]);
+  }, [tab, planning, course, editionId, curriculumEditions.data, planningCourses.data, params]);
   const overview = useQuery({
     queryKey: ["teacher-overview", courseFilter, studentFilter],
     queryFn: () => {
@@ -149,7 +153,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
     <>
       {!(tab === "curriculum" && planning === "edit") && <PageTitle
         eyebrow="教学管理"
-        title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: "AI 课程规划与发布", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
+        title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: planning === "body" ? "批量编写正文" : "生成课程目录", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
         description={tab === "home" ? "课程建设、AI 辅助教学与真实学习反馈，都从这里开始。" : tab === "courses" ? "管理课程与学生，继续备课或发布新的教学内容。" : tab === "overview" ? "按课程和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : "从真实资料到课程发布，按步骤完成教学准备。"}
         action={
           tab === "overview" ?
@@ -165,23 +169,17 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
         }
       />}
       {download.error && <ErrorBox error={download.error} />}
-      {!["home", "courses", "curriculum"].includes(tab) && <div className="tabs page-tabs teacher-workflow-tabs">
+      {course && ["materials", "curriculum", "problems"].includes(tab) && <nav className="teacher-preparation" aria-label="备课流程">
         {[
-          ["materials", "1 · 课程资料"],
-          ["curriculum", "2 · AI 课程规划与发布"],
-          ["graph", "3 · 课程知识地图"],
-          ["problems", "4 · 题目管理"],
-          ["overview", "5 · 学习反馈"],
-        ].map(([id, label]) => (
-          <button
-            className={tab === id ? "active" : ""}
-            key={id}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>}
+          ["materials", "1 · 教学资料", teacherHref("materials", { courseId: course })],
+          ["content", "2 · 课程内容", authoringHref("edit", "structure")],
+          ["problems", "3 · 配置题目", teacherHref("problems", { courseId: course })],
+          ["release", "4 · 检查与发布", authoringHref("edit", "release")],
+        ].map(([id, label, href]) => {
+          const active = id === (tab === "curriculum" ? planning === "edit" && params.get("editor") === "release" ? "release" : "content" : tab);
+          return <Link key={id} to={href} aria-current={active ? "step" : undefined}>{label}</Link>;
+        })}
+      </nav>}
       {tab === "home" ? <TeachingHome /> : tab === "courses" ? <CourseManagement /> : tab === "overview" ? (
         overview.isLoading ? (
           <Loading />
@@ -305,31 +303,32 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       ) : (
         <ProblemAuthoring key={course} initialCourseId={course} onCourseChange={setCourse} />
       )}
-      {planningStarted && <div className="authoring-route" hidden={tab !== "curriculum"}>
-          <div className="tabs page-tabs">
-            <button className={planning === "edit" ? "active" : ""} onClick={() => setPlanning("edit")}>课程内容与发布</button>
-            <button className={planning === "extract" ? "active" : ""} onClick={() => setPlanning("extract")}>AI 自动规划</button>
-            <button className={planning === "body" ? "active" : ""} onClick={() => setPlanning("body")}>批量生成正文</button>
-          </div>
+      {tab === "curriculum" && <div className="authoring-route">
+          <nav className="authoring-tools" aria-label="课程编辑工具">
+            <Link to={authoringHref("edit")} aria-current={planning === "edit" ? "page" : undefined}>编辑课程内容</Link>
+            <span>可选 AI 辅助：</span>
+            <Link to={authoringHref("extract")} aria-current={planning === "extract" ? "page" : undefined}>生成课程目录</Link>
+            <Link to={authoringHref("body")} aria-current={planning === "body" ? "page" : undefined}>批量生成正文</Link>
+          </nav>
           {planning === "body" && <div><Panel title="正文课程"><label>所属课程<select aria-label="正文所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label></Panel>{course && <BatchLessonWorkspace key={course} course={course} onImported={(editionId) => {
             const next = new URLSearchParams(params);
             next.delete("body_plan");
             next.delete("body_section");
-            setPlanning("edit");
+            next.delete("section");
+            next.set("tool", "edit");
+            next.set("editor", "lessons");
             navigate(teacherHref("curriculum", { courseId: course, editionId }, next));
           }} />}</div>}
-          <div hidden={planning !== "extract"}>
+          {planning === "extract" && <div>
             <Panel title="规划课程"><label>所属课程<select aria-label="自动规划所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>{planningCourses.error && <ErrorBox error={planningCourses.error} />}</Panel>
             {course && <CoursePlanningWorkspace key={course} course={course} />}
             <details><summary>补充工具 · 局部资料抽取</summary>
             <CourseMaterials mode="planning" initialCourseId={course} onCourseChange={setCourse} onOpenEdition={(id, value) => {
-              navigate(teacherHref("curriculum", { courseId: value, editionId: id }), { replace: true }); setPlanning("edit");
+              navigate(teacherHref("curriculum", { courseId: value, editionId: id }, new URLSearchParams({ tool: "edit" })), { replace: true });
             }} />
             </details>
-          </div>
-          <div hidden={planning !== "edit"}>
-            <CurriculumManager studio onPositionChange={(editor, section) => { const next = new URLSearchParams(params); next.set("editor", editor); if (section) next.set("section", section); else next.delete("section"); navigate(teacherHref("curriculum", { courseId: course, editionId }, next)); }} initialEditionId={editionId} initialCourseId={course} initialWorkspace={params.get("editor") || undefined} initialSectionId={params.get("section") || undefined} onScopeChange={(value, id) => navigate(teacherHref("curriculum", { courseId: value, editionId: id }, new URLSearchParams(params)), { replace: true })} />
-          </div>
+          </div>}
+          {planning === "edit" && <CurriculumManager studio key={course} onPositionChange={(editor, section) => { const next = new URLSearchParams(params); next.set("tool", "edit"); next.set("editor", editor); if (section) next.set("section", section); else next.delete("section"); navigate(teacherHref("curriculum", { courseId: course, editionId }, next)); }} initialEditionId={editionId} initialCourseId={course} initialWorkspace={params.get("editor") || undefined} initialSectionId={params.get("section") || undefined} onScopeChange={(value, id) => navigate(teacherHref("curriculum", { courseId: value, editionId: id }, new URLSearchParams(value === course ? params : undefined)), { replace: true })} />}
       </div>}
     </>
   );

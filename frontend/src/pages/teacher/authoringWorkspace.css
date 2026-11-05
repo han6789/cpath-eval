@@ -1,5 +1,12 @@
 /* 3.3-B composes the shared Studio tokens; no independent theme. Desktop first. */
 .authoring-workbench { color: var(--studio-ink); min-width: 0; }
+.teacher-preparation { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.teacher-preparation a { padding: 10px 14px; border-radius: var(--studio-radius); color: var(--studio-subtle); background: white; }
+.teacher-preparation a[aria-current="step"] { background: var(--studio-mint); color: var(--studio-accent); font-weight: 600; }
+.authoring-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; font-size: 13px; }
+.authoring-tools > span { color: var(--studio-subtle); }
+.authoring-tools a { padding: 8px 0; }
+.authoring-tools a[aria-current="page"] { color: var(--studio-accent); font-weight: 600; border-bottom: 2px solid currentColor; }
 .workspace-shell:has(.authoring-route:not([hidden]) .authoring-workbench) .workspace-coursebar { display: none; }
 .workspace-shell:has(.authoring-route:not([hidden]) .authoring-workbench) .topbar { display: none; }
 .workspace-shell:has(.authoring-route:not([hidden]) .authoring-workbench) main { padding-top: 18px; }

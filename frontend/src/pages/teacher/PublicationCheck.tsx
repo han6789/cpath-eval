@@ -7,8 +7,11 @@ import { Badge, ErrorBox } from "../../components";
 import type { CourseEdition } from "../../curriculumTypes";
 import type { CourseDocument } from "../../types";
 import { hasInferenceBlocks, lessonBlockers, readLessons } from "../../lessonTypes";
+import { Link } from "react-router-dom";
+import { teacherHref } from "../../app/navigation";
 
-type Finding = { title: string; state: "ready" | "blocked" | "unknown"; detail: string };
+type Finding = { title: string; state: "ready" | "blocked" | "unknown" | "warning"; detail: string };
+type CoverageQuestion = { id: string; section_id?: string | null; knowledge_points?: { id: string }[] };
 export function localPublicationFindings(edition: CourseEdition): Finding[] {
   const c = edition.curriculum, chapters = c.nodes.filter(n => n.kind === "Chapter"), sections = c.nodes.filter(n => n.kind === "Section");
   const structureReady = chapters.length > 0 && sections.length > 0 && c.nodes.some(n => n.kind === "KnowledgePoint") && sections.every(s => chapters.some(ch => ch.id === s.parent_id)) && c.nodes.filter(n => n.kind === "KnowledgePoint").every(k => c.nodes.some(n => n.id === k.parent_id && ["Chapter", "Section"].includes(n.kind)));
@@ -30,7 +33,18 @@ export default function PublicationCheck({ edition, dirty }: { edition: CourseEd
   const catalog = useQuery({ queryKey: ["publication-resources", edition.course_id, edition.revision], queryFn: ({ signal }) => api<{ kind: string; id: string; title?: string; knowledge_ids: string[] }[]>(`/teacher/courses/${edition.course_id}/resource-catalog`, { signal }), retry: false });
   const questions = useQuery({
     queryKey: ["publication-questions", edition.course_id, edition.revision],
-    queryFn: ({ signal }) => api<{ items: { id: string; section_id?: string | null; knowledge_points?: { id: string }[] }[] }>(`/courses/${encodeURIComponent(edition.course_id)}/questions?page_size=100`, { signal }),
+    queryFn: async ({ signal }) => {
+      const items: CoverageQuestion[] = [];
+      let total = 0;
+      for (let page = 1; ; page++) {
+        const result = await api<{ items: CoverageQuestion[]; total: number }>(`/teacher/courses/${encodeURIComponent(edition.course_id)}/questions?status=published&page_size=100&page=${page}`, { signal });
+        if (page > 1 && total !== result.total) throw new Error("题库正在变化，请重新检查练习覆盖。");
+        total = result.total;
+        items.push(...result.items);
+        if (items.length >= total) return items;
+        if (!result.items.length) throw new Error("题库读取不完整，请重新检查。");
+      }
+    },
     retry: false,
   });
   const bindings = edition.curriculum.resources;
@@ -60,31 +74,40 @@ export default function PublicationCheck({ edition, dirty }: { edition: CourseEd
     return cur?.kind === "Section" ? cur.id : null;
   };
   const problemSections = new Set<string>();
-  for (const p of problems) {
+  for (const p of problems.filter(p => p.visibility === "student")) {
     const real = catalog.data?.find(r => r.kind === "problem" && r.id === p.target_id);
-    for (const k of [...(real?.knowledge_ids ?? []), ...p.knowledge_ids]) {
+    if (!real || mismatched.includes(p)) continue;
+    for (const k of p.knowledge_ids) {
       const s = sectionOf(k);
       if (s) problemSections.add(s);
     }
   }
   const questionSections = new Set<string>();
-  for (const q of questions.data?.items ?? []) {
-    const s = q.section_id || (q.knowledge_points ?? []).map(k => sectionOf(k.id)).find(Boolean);
-    if (s) questionSections.add(s);
+  for (const q of questions.data ?? []) {
+    const knowledge = q.knowledge_points ?? [];
+    if (!knowledge.length || knowledge.some(k => !edition.curriculum.nodes.some(n => n.id === k.id && n.kind === "KnowledgePoint"))) continue;
+    if (q.section_id) {
+      if (sections.some(s => s.id === q.section_id) && knowledge.every(k => sectionOf(k.id) === q.section_id)) questionSections.add(q.section_id);
+    } else {
+      for (const k of knowledge) {
+        const s = sectionOf(k.id);
+        if (s) questionSections.add(s);
+      }
+    }
   }
   const uncovered = sections.filter(s => !problemSections.has(s.id) && !questionSections.has(s.id));
-  const coverageUnknown = !catalog.data || questions.isError;
+  const coverageUnknown = !sections.length || !catalog.data || catalog.isError || !questions.data || questions.isError;
   const findings: Finding[] = [
     { title: "保存状态", state: dirty ? "blocked" : "ready", detail: dirty ? "存在本地未保存内容；以下检查以服务器已保存版本为准。" : `服务器已保存（第 ${edition.revision} 次修订）；未发现本地未保存输入。` },
     ...localPublicationFindings(edition),
     {
       title: "练习覆盖",
-      state: coverageUnknown ? "unknown" : uncovered.length ? "blocked" : "ready",
+      state: coverageUnknown ? "unknown" : uncovered.length ? "warning" : "ready",
       detail: !sections.length
         ? "当前版本没有小节，无法统计练习覆盖。"
         : coverageUnknown
           ? "无法确认：题目目录或客观题列表尚未成功读取。"
-          : `${sections.length} 节中 ${sections.length - uncovered.length} 节至少有一道练习（客观题覆盖 ${questionSections.size} 节，编程题覆盖 ${problemSections.size} 节）。${uncovered.length ? `${uncovered.length} 节暂无练习：${uncovered.slice(0, 5).map(s => s.name).join("、")}${uncovered.length > 5 ? " 等" : ""}。` : "每节都有练习。"} 只统计已发布题目。`,
+          : `${sections.length} 节中 ${sections.length - uncovered.length} 节至少有一道关联练习（客观题覆盖 ${questionSections.size} 节，编程题覆盖 ${problemSections.size} 节）。${uncovered.length ? `${uncovered.length} 节暂无练习：${uncovered.slice(0, 5).map(s => s.name).join("、")}${uncovered.length > 5 ? " 等" : ""}。建议按教学需要补充，不强制每节配题。` : "每节都有练习。"} 按当前查看版本统计已发布题目及学生可见绑定，不替代学生端访问检查。`,
     },
     { title: "学生资料可用性", state: !docs.data || docs.error || badDocs.some(b => !docs.data.find(d => d.id === b.target_id)?.processing) ? "unknown" : badDocs.length ? "blocked" : "ready", detail: !docs.data || docs.error ? "无法确认：资料接口尚未成功返回。" : badDocs.length ? `${badDocs.length} 份绑定资料未满足发布/索引条件，或未提供当前处理状态。` : `${docBindings.length} 份学生资料绑定已发布且当前索引完成；最终来源指纹由发布 API 复核。` },
     { title: "资源绑定与知识映射", state: !catalog.data || catalog.error ? "unknown" : mismatched.length ? "blocked" : "ready", detail: !catalog.data || catalog.error ? "无法确认：真实资源目录尚未成功读取。" : `${bindings.length} 条资源绑定；${mismatched.length} 条不存在或知识映射不一致。` },
@@ -94,7 +117,7 @@ export default function PublicationCheck({ edition, dirty }: { edition: CourseEd
   return <section className="author-publication-check" aria-label="发布前核对"><header><div><span className="studio-overline">课程发布</span><h2>发布前核对</h2><p className="fine">来自当前服务器版本及实时接口。前端核对不能替代服务端版本、来源、正文上下文与发布指纹校验。</p></div><button className="secondary" onClick={() => { void docs.refetch(); void management.refetch(); void catalog.refetch(); void questions.refetch(); }}><RefreshCw size={15} />重新检查</button></header>
     <p className="author-publication-current"><ShieldCheck size={17} />学生当前可见：{managed?.published_id ? `第 ${managed.number} 版` : management.isSuccess ? "尚无正式发布版" : "无法确认"}；当前查看：第 {edition.number} 版。</p>
     {[docs.error, catalog.error, management.error, problemFacts.error, questions.error].filter(Boolean).map((e, i) => <ErrorBox key={i} error={e} />)}
-    <ul>{findings.map(f => <li key={f.title} className={f.state}>{f.state === "ready" ? <CheckCircle2 size={19} /> : f.state === "blocked" ? <AlertCircle size={19} /> : <CircleHelp size={19} />}<div><h3>{f.title}</h3><p>{f.detail}</p></div><Badge tone={f.state === "ready" ? "mint" : "amber"}>{f.state === "ready" ? "已核对" : f.state === "blocked" ? "需处理" : "无法确认"}</Badge></li>)}</ul>
+    <ul>{findings.map(f => <li key={f.title} className={f.state}>{f.state === "ready" ? <CheckCircle2 size={19} /> : f.state === "blocked" || f.state === "warning" ? <AlertCircle size={19} /> : <CircleHelp size={19} />}<div><h3>{f.title}</h3><p>{f.detail}</p>{f.title === "练习覆盖" && <Link to={teacherHref("problems", { courseId: edition.course_id })}>管理本课题目 →</Link>}</div><Badge tone={f.state === "ready" ? "mint" : "amber"}>{f.state === "ready" ? "已核对" : f.state === "blocked" ? "需处理" : f.state === "warning" ? "建议补充" : "无法确认"}</Badge></li>)}</ul>
     {!!problemFacts.data?.length && <details><summary>查看关联题目的真实验证标记</summary><ul>{problemFacts.data.map(p => <li key={p.id}>{p.title} · {p.authoring_verification === "passed_at_publish" ? "有历史发布验证标记" : "未提供发布验证记录"} · {p.publication_scope === "published" ? "已绑定当前正式课程" : "非当前正式课程绑定"}</li>)}</ul></details>}
   </section>;
 }

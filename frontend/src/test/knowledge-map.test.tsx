@@ -55,6 +55,16 @@ it("clears previous course content on a failed course switch", async () => {
   expect(screen.queryByLabelText("test_mock画布")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("课程结构数量")).not.toBeInTheDocument();
 });
+
+it("test_mock: old-course canvas is not used as a placeholder while another course loads", async () => {
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(path => path.startsWith("/courses/other/knowledge-map") ? new Promise(() => {}) : read(path));
+  mount();
+  await screen.findByText("2个显示节点");
+  await userEvent.selectOptions(screen.getByLabelText("知识地图课程"), "other");
+  expect(screen.queryByLabelText("test_mock画布")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("课程结构数量")).not.toBeInTheDocument();
+});
 it("does not silently relabel a changed publication and offers explicit recovery", async () => {
   vi.mocked(api).mockImplementation(async path => {
     if (path === "/courses") return [{ id: "c", title: "测试课程" }] as never;

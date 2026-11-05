@@ -79,7 +79,7 @@ it("test_mock: sends a free-form question without depending on the retired route
     await screen.findByText(/学伴这轮回答没有通过内容核验/),
   ).toBeInTheDocument();
   expect(screen.queryByText(/请检查模型配置/)).not.toBeInTheDocument();
-  expect(screen.getByLabelText("当前对话地址")).toHaveTextContent("session=s");
+  await waitFor(() => expect(screen.getByLabelText("当前对话地址")).toHaveTextContent("session=s"));
 });
 
 it("does not send another user's draft when the current user has none", async () => {

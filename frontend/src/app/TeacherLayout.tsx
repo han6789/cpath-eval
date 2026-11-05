@@ -16,7 +16,7 @@ const links = [
   ["home", "教学首页", LayoutDashboard],
   ["courses", "我的课程", GraduationCap],
   ["materials", "教学资料", BookOpen],
-  ["curriculum", "AI课程规划", MessagesSquare],
+  ["curriculum", "课程内容", MessagesSquare],
   ["graph", "知识地图", Network],
   ["problems", "题目管理", Code2],
   ["overview", "班级学情", ChartNoAxesCombined],

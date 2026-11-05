@@ -11,18 +11,20 @@ export default function CourseManagement() {
   const client = useQueryClient();
   const [creating, setCreating] = useState(false), [search, setSearch] = useState("");
   const [title, setTitle] = useState(""), [description, setDescription] = useState("");
+  const [created, setCreated] = useState<ManagedCourse | null>(null);
   const [students, setStudents] = useState<string[]>([]), [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const courses = useQuery({ queryKey: ["managed-courses"], queryFn: () => api<ManagedCourse[]>("/teacher/course-management") });
   const overview = useQuery({ queryKey: ["teacher-overview"], queryFn: () => api<{ students: { id: string; display_name: string }[] }>("/teacher/overview"), enabled: creating });
   const create = useMutation({ retry: false,
     mutationFn: () => post<ManagedCourse>("/teacher/course-management", { id: requestId, title: title.trim(), description, student_ids: students }),
-    onSuccess: () => { setCreating(false); setTitle(""); setDescription(""); setStudents([]); setRequestId(crypto.randomUUID());
+    onSuccess: (row) => { setCreated(row); setCreating(false); setTitle(""); setDescription(""); setStudents([]); setRequestId(crypto.randomUUID());
       for (const key of ["managed-courses", "curriculum-courses", "material-courses", "teacher-overview"]) client.invalidateQueries({ queryKey: [key] });
     },
   });
   const unknown = create.error && isUncertainWrite(create.error);
   const rows = courses.data?.filter(c => `${c.title} ${c.description}`.includes(search.trim())) || [];
   return <>
+    {created && <div className="notice" role="status">课程“{created.title}”已创建。下一步上传教材或讲义，再分析课程知识。 <Link className="text-link" to={courseWorkspace("materials", created.id)}>上传教学资料 →</Link></div>}
     <div className="workspace-toolbar"><label className="search-field"><Search size={17} /><input aria-label="搜索我的课程" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索课程名称或介绍" /></label>
       <button className="primary" onClick={() => setCreating(!creating)} disabled={create.isPending || !!unknown}><Plus size={17} />创建课程</button></div>
     {creating && <Panel title="创建课程">

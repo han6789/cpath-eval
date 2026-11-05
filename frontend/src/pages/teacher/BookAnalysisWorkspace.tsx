@@ -935,7 +935,7 @@ export default function BookAnalysisWorkspace({
             {job.status === "reviewed" ? (
               <>
                 <p className="notice">
-                  知识体系已审核，课程规划输入已就绪。本阶段没有自动发布课程或生成小节正文。
+                  知识审核完成。接下来可用已审核知识生成课程目录，确认目录后再编写正文；不会自动发布。
                 </p>
                 <p>{job.review_note}</p>
                 <button

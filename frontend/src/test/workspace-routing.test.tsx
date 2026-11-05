@@ -109,7 +109,7 @@ it("test_mock: legacy teacher URL migrates once and preserves course, edition an
     "/teacher/courses/course-a/materials?focus=source&edition=edition-a",
   );
   const nav = within(screen.getByRole("navigation"));
-  expect(nav.getByRole("link", { name: "AI课程规划" })).toHaveAttribute(
+  expect(nav.getByRole("link", { name: "课程内容" })).toHaveAttribute(
     "href",
     "/teacher/courses/course-a/curriculum?edition=edition-a",
   );
@@ -143,7 +143,7 @@ it("test_mock: navigation within the same teacher course preserves local plannin
   mount("/teacher/courses/course-a/materials?edition=edition-a");
   await screen.findByRole("heading", { name: "教师功能 materials" });
   await userEvent.type(screen.getByLabelText("课程本地输入"), "同课草稿");
-  await userEvent.click(within(screen.getByRole("navigation")).getByRole("link", { name: "AI课程规划" }));
+  await userEvent.click(within(screen.getByRole("navigation")).getByRole("link", { name: "课程内容" }));
   await screen.findByRole("heading", { name: "教师功能 curriculum" });
   expect(screen.getByLabelText("课程本地输入")).toHaveValue("同课草稿");
 });
