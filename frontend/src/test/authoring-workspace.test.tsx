@@ -72,7 +72,7 @@ const workspace = (initialWorkspace = "lessons") => <CurriculumManager studio in
 
 it("test_mock: V9 stays read-only and V8 is identified as the student version", async () => {
   server(edition("approved")); mount(workspace());
-  expect(await screen.findByText(/学生正式版：V8/)).toHaveTextContent("V9 审核通过");
+  expect(await screen.findByText(/学生当前看到：第 8 版/)).toHaveTextContent("第 9 版（审核通过）");
   expect(screen.getByRole("button", { name: "编辑小节正文" })).toBeDisabled();
   const outline = screen.getByRole("navigation", { name: "教师课程目录" });
   expect(within(outline).getByRole("button", { name: /第一小节/ })).toHaveAttribute("aria-current", "page");
@@ -113,7 +113,7 @@ it("test_mock: switching versions clears stale write notices and node property f
   await userEvent.click(within(screen.getByRole("navigation", { name: "教师课程目录" })).getByRole("button", { name: "第一章" }));
   expect(screen.getByLabelText("课程节点说明")).toHaveValue("test_mock");
   await userEvent.selectOptions(screen.getByLabelText("课程版本与历史"), "v8");
-  await screen.findByText(/当前工作区：V8 已发布/);
+  await screen.findByText(/正在查看：第 8 版（已发布）/);
   expect(screen.queryByText(/上次操作已保存到服务器：第 9 版/)).not.toBeInTheDocument();
   expect(screen.getByLabelText("课程节点说明")).toHaveValue("");
   await userEvent.click(within(screen.getByRole("navigation", { name: "教师课程目录" })).getByRole("button", { name: "第一章" }));

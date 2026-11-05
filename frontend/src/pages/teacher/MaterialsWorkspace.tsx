@@ -107,7 +107,7 @@ export default function MaterialsWorkspace({
   return (
     <div className="materials-workspace">
       <section className="studio-material-intro">
-        <StudioHeading label="COURSE STUDIO / 备课工作台" title="从教学资料，到课程知识">先核对原文，再抽取与审核。每一步都由你掌握。</StudioHeading>
+        <StudioHeading label="备课工作台" title="从教学资料，到课程知识">先核对原文，再抽取与审核。每一步都由你掌握。</StudioHeading>
         <div className="studio-material-facts">
           <span><FileText size={17} /><strong>{docs.error || !docs.data ? "—" : docs.data.length}</strong>份资料</span>
           <span><Layers size={17} /><strong>{docs.error || !docs.data ? "—" : docs.data.reduce((n, d) => n + d.chunk_count, 0)}</strong>个文本块</span>

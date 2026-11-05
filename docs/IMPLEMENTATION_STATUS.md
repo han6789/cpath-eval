@@ -620,3 +620,10 @@ Judge0共45次结果GET、41次观察到排队、0次采样到Processing（不�
 - **PARTIAL（如实记录）**：真实桌面浏览器 + 隔离库（B1 审计副本）验收 9 项：失败提示/重试安全/三入口一致/两轮上下文/无内部信息泄漏/历史恢复等 8 项 PASS；**真实成功回答路径未能验证**——本轮 9 次真实 Qwen 调用全部因模型输出超限降级（provider_unavailable），根因是 A 线未提交修复的 `max_output_tokens` 限制，非展示层问题，成功路径待 A 线修复后复验，未用 Mock 冒充。已知边界：失败轮次重发会在服务端新增一轮（A 线提案 3 的 request_id 幂等落地前无法消除，客户端已保证无重复/幽灵消息）。
 - **PASS**：A 线零覆盖——`chat.py`/`tutor_contract.py`/`materials.py`/`llm.py`/`adapters/*`/`CourseSources.tsx`/`AnswerText.tsx` 未改动；正文/状态解耦、warning 双段化、非 guided 重试幂等、evidence 瘦身四项接口提案已写入 [STAGE36B_B2_TUTOR_INTERFACE_PROPOSAL.md](STAGE36B_B2_TUTOR_INTERFACE_PROPOSAL.md) 待 A 线确认字段。
 - **NOT_RUN**：知识图谱重构（B3）、教师工作台与学生空间其余审计项、390px；成功路径复验与重试幂等依赖 A 线。完整文件清单、错误文案映射、截图（`backend/outputs/stage36b-b2/` 01–05）与限制见 [B2 实施记录](STAGE36B_B2_IMPLEMENTATION.md)。不合并 master，不进入 B3。
+
+## 2026-11-05：3.6.1 P0 审计与 P1 可用性收口
+
+- **PASS**：P0 在 `codex/3.6-release`（`7b061b7`）上完成现场审计。验收库复制到 `backend/outputs/stage361-20261105/acceptance.db`（原库 SHA-256 `5AB3D23F…9FA13`），未改 `.env`、开发库与历史课程版本。真实服务探测：DeepSeek 普通问答 6.8 秒成功、Embedding 索引完成、Judge0 已配置；reranker 未配置，本阶段不启用。
+- **PASS**：教师/学生各 7–8 个页面桌面 Chromium 走查。确认断点：内部 chunk ID 进入学生回答正文；发布核对不检查练习覆盖（23 节仅 1 节有练习）；教师页残留 `COURSE STUDIO`/`PROPERTIES`/`RELEASE` 与 `V2/r5/原始版本 ID`；本节客观题入口缺少说明；知识地图只画目录归属。完整清单见 [STAGE361_AUDIT.md](STAGE361_AUDIT.md)。
+- **PASS**：P1 修复上述可见问题：移除内部 ID（展示层 + 提示词）、术语与版本语境中文化、发布核对新增“练习覆盖”、本节练习空状态、修复既有 Vitest 失败。Pytest 623 项全量无失败、Ruff 通过、Vitest 46 文件/314 项通过、TypeScript 与生产构建通过。
+- **NOT_RUN**：知识地图关系与来源展示（P4）、知识点命名整理（P4）、合同失败保留与引用语义一致性（P3）、全局异常堆栈与 ErrorBox 重试（P5）、真实 Judge0 提交与批量正文生成（P6）。详见 [P1 实施记录](STAGE361_P1.md)。不合并 master。

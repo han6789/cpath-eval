@@ -7,6 +7,7 @@ import {
   mapModelError,
   mapSendError,
   stripKnownStatusLines,
+  stripInternalIds,
   toTutorDisplay,
 } from "../components/tutor/displayModel";
 import type { CourseRetrieval, CourseSource } from "../types";
@@ -180,6 +181,18 @@ it("test_mock: display model maps error codes and strips known status lines", ()
   expect(
     stripKnownStatusLines("回答正文。\n检索到 2 个课程片段。", "检索到 2 个课程片段。"),
   ).toBe("回答正文。");
+  expect(
+    stripInternalIds(
+      "教材对 for 的描述（818d6d559e9e4e74862028294af9fc81），教材 c1b56fbb75d8400d80c111c2d194643f 有说明。",
+    ),
+  ).toBe("教材对 for 的描述，教材有说明。");
+  expect(
+    toTutorDisplay({
+      mode: "llm",
+      content: "正文（818d6d559e9e4e74862028294af9fc81）。",
+      evidence: { validated_output: { feedback: { text: "正文（818d6d559e9e4e74862028294af9fc81）。" } } } as never,
+    }).answerText,
+  ).toBe("正文。");
   expect(mapModelError("provider_unavailable", null).message).toContain("重试");
   expect(mapModelError("invalid_course_citation", null).technical).toContain(
     "invalid_course_citation",

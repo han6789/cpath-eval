@@ -42,6 +42,19 @@ export function stripKnownStatusLines(
   return kept.join("\n").trim();
 }
 
+// 模型偶尔会在正文里复述 chunk_id / 知识点 ID。引用由“教材依据”统一展示，
+// 正文只保留人能读懂的文字：去掉括号内的 32 位 ID、带前缀的 ID 与孤立 ID。
+export function stripInternalIds(content: string): string {
+  return content
+    .replace(/[（(]\s*[0-9a-f]{32}\s*[）)]/gi, "")
+    .replace(/(?:教材|原文|片段|来源|chunk_id|知识(?:点)?)\s*[:：=]?\s*[0-9a-f]{32}/gi, "教材")
+    .replace(/\b[0-9a-f]{32}\b/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/(?<=[\u4e00-\u9fa5])\s+(?=[\u4e00-\u9fa5])/g, "")
+    .replace(/([，。；：、）])\s+(?=[^\s])/g, "$1")
+    .trim();
+}
+
 export function mapModelError(
   code: string | null | undefined,
   warning: string | null | undefined,
@@ -104,7 +117,7 @@ export function toTutorDisplay(reply: {
       stripKnownStatusLines(reply.content, retrievalMessage);
     return {
       kind: "answer",
-      answerText: clean,
+      answerText: stripInternalIds(clean),
       basis:
         validated?.course_answer_status === "used" && evidence.citation_verification?.status !== "unverified"
           ? "course"
@@ -117,7 +130,7 @@ export function toTutorDisplay(reply: {
   }
   return {
     kind: "answer",
-    answerText: stripKnownStatusLines(reply.content, retrievalMessage),
+    answerText: stripInternalIds(stripKnownStatusLines(reply.content, retrievalMessage)),
     basis: null,
     hypotheses: [],
     error: null,

@@ -27,7 +27,12 @@ export function localPublicationFindings(edition: CourseEdition): Finding[] {
 export default function PublicationCheck({ edition, dirty }: { edition: CourseEdition; dirty: boolean }) {
   const docs = useQuery({ queryKey: ["publication-documents", edition.course_id, edition.revision], queryFn: ({ signal }) => api<CourseDocument[]>(`/teacher/materials?course_id=${encodeURIComponent(edition.course_id)}`, { signal }), retry: false });
   const management = useQuery({ queryKey: ["publication-access", edition.course_id, edition.revision], queryFn: ({ signal }) => api<{ id: string; student_count: number; published_id: string | null; number: number | null }[]>("/teacher/course-management", { signal }), retry: false });
-  const catalog = useQuery({ queryKey: ["publication-resources", edition.course_id, edition.revision], queryFn: ({ signal }) => api<{ kind: string; id: string; knowledge_ids: string[] }[]>(`/teacher/courses/${edition.course_id}/resource-catalog`, { signal }), retry: false });
+  const catalog = useQuery({ queryKey: ["publication-resources", edition.course_id, edition.revision], queryFn: ({ signal }) => api<{ kind: string; id: string; title?: string; knowledge_ids: string[] }[]>(`/teacher/courses/${edition.course_id}/resource-catalog`, { signal }), retry: false });
+  const questions = useQuery({
+    queryKey: ["publication-questions", edition.course_id, edition.revision],
+    queryFn: ({ signal }) => api<{ items: { id: string; section_id?: string | null; knowledge_points?: { id: string }[] }[] }>(`/courses/${encodeURIComponent(edition.course_id)}/questions?page_size=100`, { signal }),
+    retry: false,
+  });
   const bindings = edition.curriculum.resources;
   const docBindings = bindings.filter(r => r.kind === "document" && r.visibility === "student");
   const badDocs = docs.data ? docBindings.filter(b => { const d = docs.data.find(d => d.id === b.target_id); return !d || !d.published || d.error || d.status !== "indexed" || d.processing?.index !== "complete"; }) : [];
@@ -44,17 +49,51 @@ export default function PublicationCheck({ edition, dirty }: { edition: CourseEd
   const historicalVerified = problemFacts.data?.filter(p => p.authoring_verification === "passed_at_publish").length ?? 0;
   const mismatched = catalog.data ? bindings.filter(b => { const real = catalog.data.find(r => r.kind === b.kind && r.id === b.target_id); return !real || (["problem", "project", "card"].includes(b.kind) && [...b.knowledge_ids].sort().join() !== [...real.knowledge_ids].sort().join()); }) : [];
   const managed = management.data?.find(c => c.id === edition.course_id);
+  const sections = edition.curriculum.nodes.filter(n => n.kind === "Section");
+  const sectionOf = (nodeId: string): string | null => {
+    let cur = edition.curriculum.nodes.find(n => n.id === nodeId);
+    const seen = new Set<string>();
+    while (cur && cur.kind !== "Section" && cur.parent_id && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      cur = edition.curriculum.nodes.find(n => n.id === cur!.parent_id);
+    }
+    return cur?.kind === "Section" ? cur.id : null;
+  };
+  const problemSections = new Set<string>();
+  for (const p of problems) {
+    const real = catalog.data?.find(r => r.kind === "problem" && r.id === p.target_id);
+    for (const k of [...(real?.knowledge_ids ?? []), ...p.knowledge_ids]) {
+      const s = sectionOf(k);
+      if (s) problemSections.add(s);
+    }
+  }
+  const questionSections = new Set<string>();
+  for (const q of questions.data?.items ?? []) {
+    const s = q.section_id || (q.knowledge_points ?? []).map(k => sectionOf(k.id)).find(Boolean);
+    if (s) questionSections.add(s);
+  }
+  const uncovered = sections.filter(s => !problemSections.has(s.id) && !questionSections.has(s.id));
+  const coverageUnknown = !catalog.data || questions.isError;
   const findings: Finding[] = [
-    { title: "保存状态", state: dirty ? "blocked" : "ready", detail: dirty ? "存在本地未保存内容；以下检查以服务器已保存版本为准。" : `服务器课程修订 r${edition.revision}；未发现本地未保存输入。` },
+    { title: "保存状态", state: dirty ? "blocked" : "ready", detail: dirty ? "存在本地未保存内容；以下检查以服务器已保存版本为准。" : `服务器已保存（第 ${edition.revision} 次修订）；未发现本地未保存输入。` },
     ...localPublicationFindings(edition),
+    {
+      title: "练习覆盖",
+      state: coverageUnknown ? "unknown" : uncovered.length ? "blocked" : "ready",
+      detail: !sections.length
+        ? "当前版本没有小节，无法统计练习覆盖。"
+        : coverageUnknown
+          ? "无法确认：题目目录或客观题列表尚未成功读取。"
+          : `${sections.length} 节中 ${sections.length - uncovered.length} 节至少有一道练习（客观题覆盖 ${questionSections.size} 节，编程题覆盖 ${problemSections.size} 节）。${uncovered.length ? `${uncovered.length} 节暂无练习：${uncovered.slice(0, 5).map(s => s.name).join("、")}${uncovered.length > 5 ? " 等" : ""}。` : "每节都有练习。"} 只统计已发布题目。`,
+    },
     { title: "学生资料可用性", state: !docs.data || docs.error || badDocs.some(b => !docs.data.find(d => d.id === b.target_id)?.processing) ? "unknown" : badDocs.length ? "blocked" : "ready", detail: !docs.data || docs.error ? "无法确认：资料接口尚未成功返回。" : badDocs.length ? `${badDocs.length} 份绑定资料未满足发布/索引条件，或未提供当前处理状态。` : `${docBindings.length} 份学生资料绑定已发布且当前索引完成；最终来源指纹由发布 API 复核。` },
     { title: "资源绑定与知识映射", state: !catalog.data || catalog.error ? "unknown" : mismatched.length ? "blocked" : "ready", detail: !catalog.data || catalog.error ? "无法确认：真实资源目录尚未成功读取。" : `${bindings.length} 条资源绑定；${mismatched.length} 条不存在或知识映射不一致。` },
     { title: "题目真实评测验证", state: problems.length ? "unknown" : "ready", detail: !problems.length ? "当前版本没有编程题绑定。" : !problemFacts.data || problemFacts.error ? "无法确认：题目验证标记尚未成功读取。" : `${problems.length} 道关联题中，${historicalVerified} 道有发布时验证标记，${problems.length - historicalVerified} 道未提供该标记。接口不提供当前内容与验证记录的可比对指纹，当前评测验证无法确认；学生曾通过不等于题目当前已验证。` },
     { title: "学生访问权限", state: !managed || management.error || managed.student_count > 0 ? "unknown" : "blocked", detail: managed ? `本教师管理范围内 ${managed.student_count} 位已选课学生。选课统计不能确认每位学生对本版全部原件及练习的实际准入，无法确认；仍需学生读取接口实时判定。` : "无法确认：课程及选课统计尚未成功读取。" },
   ];
-  return <section className="author-publication-check" aria-label="发布前核对"><header><div><span className="studio-overline">RELEASE / 课程发布</span><h2>发布前核对</h2><p className="fine">来自当前服务器版本及实时接口。前端核对不能替代服务端版本、来源、正文上下文与发布指纹校验。</p></div><button className="secondary" onClick={() => { void docs.refetch(); void management.refetch(); void catalog.refetch(); }}><RefreshCw size={15} />重新检查</button></header>
+  return <section className="author-publication-check" aria-label="发布前核对"><header><div><span className="studio-overline">课程发布</span><h2>发布前核对</h2><p className="fine">来自当前服务器版本及实时接口。前端核对不能替代服务端版本、来源、正文上下文与发布指纹校验。</p></div><button className="secondary" onClick={() => { void docs.refetch(); void management.refetch(); void catalog.refetch(); void questions.refetch(); }}><RefreshCw size={15} />重新检查</button></header>
     <p className="author-publication-current"><ShieldCheck size={17} />学生当前可见：{managed?.published_id ? `第 ${managed.number} 版` : management.isSuccess ? "尚无正式发布版" : "无法确认"}；当前查看：第 {edition.number} 版。</p>
-    {[docs.error, catalog.error, management.error, problemFacts.error].filter(Boolean).map((e, i) => <ErrorBox key={i} error={e} />)}
+    {[docs.error, catalog.error, management.error, problemFacts.error, questions.error].filter(Boolean).map((e, i) => <ErrorBox key={i} error={e} />)}
     <ul>{findings.map(f => <li key={f.title} className={f.state}>{f.state === "ready" ? <CheckCircle2 size={19} /> : f.state === "blocked" ? <AlertCircle size={19} /> : <CircleHelp size={19} />}<div><h3>{f.title}</h3><p>{f.detail}</p></div><Badge tone={f.state === "ready" ? "mint" : "amber"}>{f.state === "ready" ? "已核对" : f.state === "blocked" ? "需处理" : "无法确认"}</Badge></li>)}</ul>
     {!!problemFacts.data?.length && <details><summary>查看关联题目的真实验证标记</summary><ul>{problemFacts.data.map(p => <li key={p.id}>{p.title} · {p.authoring_verification === "passed_at_publish" ? "有历史发布验证标记" : "未提供发布验证记录"} · {p.publication_scope === "published" ? "已绑定当前正式课程" : "非当前正式课程绑定"}</li>)}</ul></details>}
   </section>;

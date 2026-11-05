@@ -94,7 +94,7 @@ export default function CourseHome() {
     <div className="studio-course-home">
       <nav className="lesson-breadcrumb" aria-label="课程位置"><Link to="/courses">我的课程</Link><span>/</span><strong>课程概览</strong></nav>
       <section className="studio-course-hero">
-        <div className="studio-course-hero-content"><span className="studio-overline">COURSE / 课程学习</span><Badge tone="mint">第 {structure.number} 版 · 已发布</Badge>
+        <div className="studio-course-hero-content"><span className="studio-overline">课程学习</span><Badge tone="mint">第 {structure.number} 版 · 已发布</Badge>
           <h1>{structure.title}</h1><p>{courseQuery.data?.description || structure.message}</p>
           <div className="studio-course-facts"><span><BookOpen size={16} />{chapters.length} 个章节 · {sections.length} 个小节</span><span><Network size={16} />{knowledgeCount} 个知识点</span></div>
           <div className="studio-hero-actions">
@@ -104,7 +104,7 @@ export default function CourseHome() {
         </div><CourseCover />
       </section>
       <div className="studio-course-overview-grid"><section className="studio-course-syllabus">
-        <StudioHeading label="CURRICULUM / 学习内容" title="课程目录"><span>按章节展开小节，循序理解与练习。</span></StudioHeading>
+        <StudioHeading label="学习内容" title="课程目录"><span>按章节展开小节，循序理解与练习。</span></StudioHeading>
         {!sections.length ? <Empty>本版还没有小节；请等待教师补充课程结构。</Empty> : chapters.map((chapter, i) => <details className="studio-chapter" key={chapter.id} open={i < 2}>
           <summary><span className="studio-chapter-number">{String(i + 1).padStart(2, "0")}</span><div><h3>{chapter.name}</h3><small>{sections.filter(s => s.parent_id === chapter.id).length} 节内容</small></div><span className="studio-expand">+</span></summary>
           <ul>{sections.filter(s => s.parent_id === chapter.id).map(s => <li key={s.id}><Link to={sectionHref(courseId, s.id, structure.edition_id)}><BookOpen size={16} /><span>{s.name}</span>{reading.get(s.id)?.reading_state === "read" ? <span className="studio-reading-done"><CheckCircle2 size={14} />已阅</span> : <small>{reading.get(s.id)?.reading_state === "in_progress" ? "学习中" : reading.get(s.id)?.reading_state === "not_started" ? "尚未开始" : "进度待确认"}</small>}<ArrowRight size={15} /></Link></li>)}</ul>

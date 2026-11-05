@@ -329,7 +329,7 @@ export default function ProblemPicker({
           </button>
         </div>
       ) : items.length === 0 ? (
-        <Empty>没有匹配的题目，请调整关键词或筛选条件。</Empty>
+        <Empty>{selectedIds.size ? "没有更多可添加的题目；已选题目保留在上方。" : "没有匹配的题目，请调整关键词或筛选条件。"}</Empty>
       ) : (
         <ul className="picker-results">
           {items.map((item) => {

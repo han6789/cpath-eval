@@ -181,9 +181,7 @@ export function WorkspaceShell({
               </select>
             </label>
             <span className="workspace-edition">
-              {currentScope.editionId
-                ? `课程版本 · ${currentScope.editionId.slice(0, 10)}`
-                : "当前发布版本"}
+              {currentScope.editionId ? "课程版本已固定" : "当前发布版本"}
             </span>
             {kind === "teacher" ? (
               <NavLink to={teacherHref("courses", currentScope)}>

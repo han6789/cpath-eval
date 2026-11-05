@@ -48,7 +48,7 @@ export default function TeachingHome() {
     </div>
     {overview.error && <ErrorBox error={overview.error} />}
     <div className="studio-dashboard-grid"><section>
-    <StudioHeading label="COURSES / 教学空间" title="课程工作区" action={<Link to="/teacher/courses" className="secondary"><Plus size={16} />管理我的课程</Link>}>资料、内容与学生学习，都从课程出发。</StudioHeading>
+    <StudioHeading label="教学空间" title="课程工作区" action={<Link to="/teacher/courses" className="secondary"><Plus size={16} />管理我的课程</Link>}>资料、内容与学生学习，都从课程出发。</StudioHeading>
     <label className="studio-search"><Search size={17} /><input aria-label="搜索教学课程" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索课程名称或介绍" /><span>{list.length} 门课程</span></label>
     {!list.length ? <Empty>从“课程管理”创建第一门课程，然后上传教学资料。</Empty> : !visible.length ? <Empty>没有匹配的课程，请调整搜索内容。</Empty> :
       <div className="studio-teaching-courses">{visible.map(c => { const workflow = workflowFor(c); return <article className="studio-teaching-course" key={c.id}>
@@ -60,7 +60,7 @@ export default function TeachingHome() {
         <div className="studio-course-actions"><Link className="primary" to={href(workflow.stage, c)}>{workflow.stage === "overview" ? "查看学情" : "继续备课"} <ArrowRight size={15} /></Link><Link className="text-link" to={href("materials", c)}>教学资料</Link><Link className="text-link" to={href("graph", c)}>知识图谱</Link><Link className="text-link" to={href("problems", c)}>题目管理</Link></div></div>
       </article>})}</div>}
     </section><aside className="studio-dashboard-aside">
-      <section className="studio-ai-card"><span className="studio-icon-ai"><Sparkles size={21} /></span><span className="studio-overline">AI ASSISTED TEACHING</span><h2>让备课更有条理</h2><p>从真实资料中提炼知识，再由你决定课程内容。</p><Link className="studio-ai-link" to={href("materials")}>进入资料与知识构建 <ArrowRight size={16} /></Link><small>AI 生成候选 · 教师审核后发布</small></section>
+      <section className="studio-ai-card"><span className="studio-icon-ai"><Sparkles size={21} /></span><span className="studio-overline">AI 辅助备课</span><h2>让备课更有条理</h2><p>从真实资料中提炼知识，再由你决定课程内容。</p><Link className="studio-ai-link" to={href("materials")}>进入资料与知识构建 <ArrowRight size={16} /></Link><small>AI 生成候选 · 教师审核后发布</small></section>
       <Panel title="课程快捷入口"><nav className="studio-quick-links">{[["materials", "教学资料", FileText], ["graph", "课程知识图谱", Network], ["curriculum", "课程编排与发布", GraduationCap]].map(([id, text, Icon]) => { const I = Icon as typeof BookOpen; return <Link key={String(id)} to={href(String(id))}><I size={18} /><span>{String(text)}</span><ArrowRight size={15} /></Link>; })}</nav><p className="fine">{current ? `当前：${current.title}` : "选择课程后继续教学准备"}</p></Panel>
     </aside></div>
     <Panel title="待处理任务" className="studio-pending-tasks">

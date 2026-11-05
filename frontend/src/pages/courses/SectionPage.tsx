@@ -365,13 +365,13 @@ export default function SectionPage() {
           {restoreNotice}
         </p>
       )}
-      <header className="studio-reading-heading"><div><span className="studio-overline">LESSON {String(index + 1).padStart(2, "0")} / {sections.length} · 小节学习</span><h1>{lesson.title}</h1></div><a className="studio-ai-link" href="#lesson-tutor"><Sparkles size={17} />本节 AI 学伴</a></header>
+      <header className="studio-reading-heading"><div><span className="studio-overline">第 {index + 1} / {sections.length} 节 · 小节学习</span><h1>{lesson.title}</h1></div><a className="studio-ai-link" href="#lesson-tutor"><Sparkles size={17} />本节 AI 学伴</a></header>
       <div className="lesson-layout studio-reading-layout">
         <LearningOutline structure={structure} courseId={courseId!} sectionId={sectionId!} readSectionIds={position.summary?.sections.filter(s => s.reading_state === "read").map(s => s.section_id)} />
         <div className="lesson-main">
           <p className="studio-reading-label"><BookOpen size={15} />课程正文 <span>阅读、思考，再动手练习</span></p>
           <div className="lesson-meta">
-            <Badge>正文修订 r{lessonRead.content_revision}</Badge>
+            <Badge>正文已保存</Badge>
             {position.view.status === "saving" && <Badge tone="amber">位置保存中…</Badge>}
             {position.view.status === "synced" && <Badge tone="mint">阅读位置已同步</Badge>}
             {position.view.status === "unsynced" && (
