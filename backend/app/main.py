@@ -31,6 +31,10 @@ from app.services.oj_timing import elapsed_ms, emit
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+# httpx2/httpcore2 are pulled in by the knowledge engine's transitive deps and used by
+# starlette's TestClient; keep transport URL/query noise out of logs (privacy).
+logging.getLogger("httpx2").setLevel(logging.WARNING)
+logging.getLogger("httpcore2").setLevel(logging.WARNING)
 app = FastAPI(
     title="CPathEval API", version="3.6.0-rc.1", description="C语言课程教学、在线编程评测与AI学伴；API 前缀 /api/v1"
 )

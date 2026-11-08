@@ -127,7 +127,14 @@ def dense_ranks(chunks, vector, minimum):
 
 
 def retrieve(db, user, *, lesson_sources=(), question=None, **kwargs):
-    if get_settings().rag_mode == "rag2":
+    settings = get_settings()
+    if settings.knowledge_engine_enabled:
+        from .engine_retrieval import retrieve as engine_retrieve
+
+        return engine_retrieve(
+            db, user, lesson_sources=lesson_sources, question=question, **kwargs
+        )
+    if settings.rag_mode == "rag2":
         from .rag2 import retrieve as enhanced
 
         return enhanced(db, user, lesson_sources=lesson_sources, question=question, **kwargs)

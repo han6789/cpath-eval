@@ -42,6 +42,27 @@ def preview_retrieval(course_id: str, payload: RetrievalPreview, user: User = De
     return ok(retrieve(db, user, query=payload.query, course_scope=[course_id]).model_dump())
 
 
+@router.post("/teacher/courses/{course_id}/knowledge-index")
+def build_knowledge_index(course_id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    """Build the scope-isolated RAG-Anything index for this course (teacher prep step)."""
+    course_access(db, user, course_id)
+    settings = get_settings()
+    if not settings.knowledge_engine_enabled:
+        raise HTTPException(409, "当前部署未启用正式知识引擎。")
+    from app.services import engine_retrieval
+
+    try:
+        student = engine_retrieval.build_student_index(db, course_id)
+        staff = engine_retrieval.build_indexes_for_user(db, user, course_scope=[course_id])
+    except Exception as exc:
+        from app.adapters.knowledge_engine import EngineUnavailable
+
+        if isinstance(exc, EngineUnavailable):
+            raise HTTPException(503, str(exc)) from None
+        raise
+    return ok({"student": student, "staff": staff})
+
+
 def managed(db, user, id):
     doc = require(db, CourseDocument, id)
     course_access(db, user, doc.course_id)

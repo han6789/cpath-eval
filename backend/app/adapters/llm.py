@@ -19,6 +19,22 @@ def _finish(reason):
         raise LLMUnavailable("模型服务未返回此问题的完整回答，请调整提问后重试。", code="content_filtered")
 
 
+def _unwrap_json(text):
+    """Some OpenAI-compatible gateways wrap JSON in a markdown fence even when
+    response_format=json_object is requested. Strip only an outer fence that wraps
+    a JSON object/array; never touch code fences inside string values."""
+    t = text.strip()
+    if t.startswith("```"):
+        newline = t.find("\n")
+        if newline != -1:
+            inner = t[newline + 1 :].rstrip()
+            if inner.endswith("```"):
+                inner = inner[:-3].strip()
+                if inner.startswith("{") or inner.startswith("["):
+                    return inner
+    return text
+
+
 def complete(
     settings,
     messages: list[dict],
@@ -81,7 +97,7 @@ def complete(
             _finish(finish_reason)
             if not finished or not text:
                 raise LLMUnavailable("回答传输中断或未完整返回，请重试。", code="incomplete_response")
-            return text
+            return _unwrap_json(text) if json_output else text
         response = httpx.post(
             settings.llm_base_url.rstrip("/") + "/chat/completions",
             headers={"Authorization": f"Bearer {settings.llm_api_key}"},
@@ -97,7 +113,7 @@ def complete(
         text = choice["message"]["content"]
         if not isinstance(text, str) or not text:
             raise LLMUnavailable("模型未返回回答正文，请重试。", code="empty_response")
-        return text
+        return _unwrap_json(text) if json_output else text
     except httpx.TimeoutException as exc:
         raise LLMUnavailable("模型回答等待超时，请稍后重试。", code="provider_timeout") from exc
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:

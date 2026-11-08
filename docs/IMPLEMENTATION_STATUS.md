@@ -1,5 +1,19 @@
 # 实施进度
 
+## RAG-Anything 知识引擎定向替换：R0/R1 核心接通（2026-11-08）
+
+- **范围**：`codex/3.6-release`（基线 `79cb9bb`）。按知识面板《RAG-Anything 定向替换方案》推进 R0（固定与最小通路）与 R1（索引/检索接管）。保留课程管理、教师审核发布、题目编辑、客观题评分、Judge0、学习记录与历史课程版本；不新增多 Agent、不重建 Neo4j、不恢复掌握度预测、不改 OJ 判分。未改 `.env`、开发库；真实试验只写隔离目录/临时库。
+- **依赖与环境**：在 Miniconda `cpatheval`（Python 3.11.17）安装 `raganything==1.4.4` + `lightrag-hku==1.4.9.9` 及其核心依赖（`backend/requirements-engine.lock.txt`）。**未安装 MinerU/torch/OCR**：上游声明 `mineru[core]`，但本机带宽约 20–60 kB/s、体积数 GB，验收预算内无法拉取（`pip install --dry-run raganything` 解析超时已记录）。教材解析仍用既有有界、保位置的解析器；扫描 PDF/图示 OCR 不在首版已验证范围。许可证见 `docs/THIRD_PARTY_NOTICES.md`。
+- **PASS（R0 真实服务探测，`outputs/rag-product/service-probe.json`）**：本机 magpie `qoder-cn/lmodel` 中文最小请求 699ms、结构化 JSON、3 条批量均真实返回（零价，不承诺长期免费）；发现使用边界——`response_format=json_object` 下仍包 ```json 围栏、长输出会截断。bge-m3 Embedding 真实返回 1024 维（509ms）。Judge0 `ce.judge0.com` 真实 `ensure_c`（GCC 9.2.0）+ 两数之和提交 Accepted。
+- **PASS（R0 引擎最小通路，`outputs/rag-product/engine-probe.json`）**：真实 magpie+bge-m3 给循环教材前 10 块建索引（10 次 LLM、153 次 Embedding、250s），`aquery_data(mode=mix)` 返回带 `file_path` 的 chunk（映射回业务 chunk_id）并抽取实体/关系（while/do-while/break/continue 等）。
+- **代码（R1）**：新增 `app/adapters/knowledge_engine.py`（引擎传输，无静默假回退）、`app/services/engine_retrieval.py`（单一正式检索：按调用者可见文档集计算 scope key、隔离索引、来源映射回 SQL `DocumentChunk`、原子构建+就绪标记、撤回使 key 失效）。`materials.retrieve()` 在 `KNOWLEDGE_ENGINE_ENABLED=true` 时只走引擎；新增 `POST /teacher/courses/{id}/knowledge-index`。代码默认 `false` 使既有回归在旧路径保持绿色，交付/验收配置显式置 `true`；旧 dense/rag2 仅作回滚回退，待完整验收后 R5 删除并翻转默认。
+- **PASS（学伴结构化输出边界）**：`app/adapters/llm.py` 增加 `_unwrap_json`，仅剥离包裹 JSON 的外层围栏，保留字符串内代码围栏；使 magpie 可用于学伴合同。`tests/test_llm_json_fence.py` 5 项通过。
+- **PASS（自动化）**：后端 Pytest 全量 **633 passed**（含新增 `test_knowledge_engine.py` 5 项隔离/映射/撤回/复用回归、`test_llm_json_fence.py` 5 项）；Ruff 通过。前端 Vitest **47 文件 / 328 项**、`tsc -b && vite build` 通过（保留既有大 chunk 警告）。
+- **修复（引擎事件循环）**：首版真实闭环暴露 LightRAG 全局 asyncio 锁绑定到建索引循环，检索/学伴在另一 `asyncio.run` 循环报 "bound to a different event loop"。`knowledge_engine._run_async` 改为单一持久事件循环线程承载所有引擎协程；同进程"建索引→检索"真实复验返回正确映射 chunk（do-while/while 排前）。
+- **修复（环境副作用）**：引擎传递依赖引入 `httpx2`，starlette 1.9.0 TestClient 优先用之，其 INFO 级请求 URL 日志泄漏查询串触发 `test_problem_validation` 的"隐藏内容不得入日志"安全断言。在 `main.py`/`worker.py` 抑制 `httpx2`/`httpcore2` 至 WARNING（隐私加固，安全断言保留），全量复跑通过。
+- **NOT_RUN / 剩余（如实）**：① 真实全章索引与师生闭环脚本（`outputs/rag-product/build_real_index.py`、`accept_loop.py`）运行中/待补录；② 真实桌面浏览器师生闭环、固定 30 题逐项人工核对（≥27）、失败复验尚未完成；③ R2 知识抽取统一（`book_analysis`/`course_extraction` 仍走既有合同，未复用引擎实体候选）；④ R5 旧链路删除与默认翻转；⑤ MinerU 解析/视觉模型未交付（阻塞）。不能据此宣告成品完成。
+- 详见 `docs/KNOWLEDGE_ENGINE.md`（架构、启用配置、格式矩阵、部署与备份恢复、阻塞）。
+
 ## CPathEval 3.6 集成与精简候选版（2026-11-05）
 
 - **范围**：`codex/3.6-release`，基于产品线 `b0188e3` 合入已备份的 RAG 改动，版本3.6.0-rc.1；OJ完整保留。本轮用户已授权执行收尾，历史专项中的“等待指令/不提交”是当时停止点，不适用于本次已验证的集成候选版。
