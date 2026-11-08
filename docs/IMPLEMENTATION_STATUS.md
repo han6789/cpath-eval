@@ -11,7 +11,8 @@
 - **PASS（自动化）**：后端 Pytest 全量 **633 passed**（含新增 `test_knowledge_engine.py` 5 项隔离/映射/撤回/复用回归、`test_llm_json_fence.py` 5 项）；Ruff 通过。前端 Vitest **47 文件 / 328 项**、`tsc -b && vite build` 通过（保留既有大 chunk 警告）。
 - **修复（引擎事件循环）**：首版真实闭环暴露 LightRAG 全局 asyncio 锁绑定到建索引循环，检索/学伴在另一 `asyncio.run` 循环报 "bound to a different event loop"。`knowledge_engine._run_async` 改为单一持久事件循环线程承载所有引擎协程；同进程"建索引→检索"真实复验返回正确映射 chunk（do-while/while 排前）。
 - **修复（环境副作用）**：引擎传递依赖引入 `httpx2`，starlette 1.9.0 TestClient 优先用之，其 INFO 级请求 URL 日志泄漏查询串触发 `test_problem_validation` 的"隐藏内容不得入日志"安全断言。在 `main.py`/`worker.py` 抑制 `httpx2`/`httpcore2` 至 WARNING（隐私加固，安全断言保留），全量复跑通过。
-- **NOT_RUN / 剩余（如实）**：① 真实全章索引与师生闭环脚本（`outputs/rag-product/build_real_index.py`、`accept_loop.py`）运行中/待补录；② 真实桌面浏览器师生闭环、固定 30 题逐项人工核对（≥27）、失败复验尚未完成；③ R2 知识抽取统一（`book_analysis`/`course_extraction` 仍走既有合同，未复用引擎实体候选）；④ R5 旧链路删除与默认翻转；⑤ MinerU 解析/视觉模型未交付（阻塞）。不能据此宣告成品完成。
+- **PASS（真实师生知识闭环，服务级，`outputs/rag-product/accept-loop.json`）**：隔离临时库 + 真实服务跑通 解析授权循环教材 → 真实 bge-m3 嵌入（1024 维）→ 发布课程绑定学生可见资料 → RAG-Anything 学生索引 → 学生检索 `available`（5 个来源映射回真实 SQL `chunk_id` 与原文定位"正文表 1 第 1 行/正文第 N 段"，`sources_current=true`）→ 学伴真实 magpie 回答 `mode=llm`（while/do-while 讲解正确、含代码示例、`model_error=null`）→ Judge0 真实 `Accepted`（1..100 求和=5050）。仅索引章首 6 块时模型如实未伪造教材引用（`citation_verification=not_requested`），符合"依据不足不冒充引用"约束；逐字引用支持性已由 `test_knowledge_engine` 的 `sources_current` 回归覆盖。
+- **NOT_RUN / 剩余（如实）**：① 真实**桌面浏览器**师生闭环、固定 30 题逐项人工核对（≥27）与失败复验尚未完成（本闭环为服务级真实调用，非浏览器）；② R2 知识抽取统一（`book_analysis`/`course_extraction` 仍走既有合同，未复用引擎实体候选）；③ R4 教师 UI 知识索引入口与默认界面收敛；④ R5 旧链路删除与默认翻转；⑤ MinerU 解析/视觉模型未交付、整本索引性能未优化（阻塞）。不能据此宣告成品完成。
 - 详见 `docs/KNOWLEDGE_ENGINE.md`（架构、启用配置、格式矩阵、部署与备份恢复、阻塞）。
 
 ## CPathEval 3.6 集成与精简候选版（2026-11-05）
