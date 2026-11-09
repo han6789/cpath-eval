@@ -206,6 +206,16 @@ def build_index(settings, working_dir: str, items: list[tuple[str, str]]) -> dic
             ids = [chunk_id for chunk_id, _ in items]
             texts = [text for _, text in items]
             await rag.lightrag.ainsert(input=texts, ids=ids, file_paths=ids)
+            # LightRAG logs per-document extraction failures but does not raise; a partial
+            # index must never be marked ready. Verify every inserted document processed.
+            counts = await rag.lightrag.doc_status.get_status_counts()
+            processed = int(counts.get("processed", 0))
+            failed = int(counts.get("failed", 0))
+            if failed or processed < len(items):
+                raise EngineUnavailable(
+                    f"知识索引未全部成功（processed={processed}/{len(items)}，failed={failed}），未标记就绪，请重试。",
+                    code="engine_partial_failure",
+                )
         finally:
             await rag.lightrag.finalize_storages()
 

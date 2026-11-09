@@ -57,8 +57,8 @@ dense/rag2/rag_lexical 生产入口及其纯实现细节测试。
 | DOCX 文字/代码/表格 | 支持 | 主正文顺序，单元格以 ` | ` 分隔，代码换行缩进保留；`page=null`，按段落/表格行定位 |
 | PPTX 文字/表格 | 支持 | 按幻灯片定位 |
 | PDF 文字层 | 支持 | 真实页码；扫描页给出警告 |
-| 扫描 PDF / 教材图示 OCR | **未支持** | MinerU/torch/OCR 未安装（见阻塞）；不宣称多模态 OCR |
-| 图片理解（视觉模型） | **未启用** | 未配置视觉服务；引擎 `enable_image_processing=false` |
+| 扫描 PDF / 教材图示 OCR | **首版范围外** | 用户 2026-11-09 决定不做；不宣称多模态 OCR |
+| 图片理解（视觉模型） | **首版范围外** | 用户决定不做；引擎 `enable_image_processing=false` |
 
 授权样本：`test_materials/i2/C_Programming_Loops_Chapter.docx`（158 块，含代码与比较表）与
 `C_Programming_Syllabus.docx`（78 块）。样本无图示，图示能力不在首版已验证范围。
@@ -94,10 +94,10 @@ python -m app.worker
   34/150 块（已停止该冗余构建）。**整本教材一次性索引在当前配置下不实用**，生产前需优化：
   提高 Embedding 批量/并发、减少实体 gleaning、按章分批后台索引、或改用更快/本地 Embedding。
   索引为显式备课步骤且幂等复用，不阻塞已发布课程阅读；但首次建索引耗时须向教师明示。
-- **MinerU 解析栈未安装**：上游声明 `mineru[core]`，但 torch/OCR 权重体积大、本机带宽低，
-  验收预算内无法拉取。已尝试 `pip install --dry-run raganything`（解析超时）与核心依赖安装（成功）。
-  结论：知识引擎（索引/抽取/检索/问答上下文）已真实接管；**教材解析仍用既有有界解析器**，扫描 PDF/图示
-  OCR 未交付。解锁需要：更高带宽或预先离线提供的 MinerU/torch wheel 与模型权重，以及视觉服务凭据。
+- **MinerU / 图示 OCR：首版范围外（用户 2026-11-09 决定不做）**：首版只交付教材**文字、代码、表格**；
+  扫描 PDF、教材图示 OCR、图片理解均不宣称支持，UI 不得展示相应能力。教材解析继续用既有有界、保位置
+  解析器（DOCX/PPTX/PDF 文字层/TXT/MD）。不再将 MinerU/torch/视觉模型列为待解锁阻塞；如未来需要图示，
+  另行立项并核对许可证与模型权重条款。
 - **旧链路清理（R5）**：dense/rag2/rag_lexical 仍作为回滚回退保留，待完整真实验收通过后删除并翻转默认。
 - **知识抽取统一（R2）**：`book_analysis`/`course_extraction` 尚未改为复用引擎实体/关系候选，仍走既有
   抽取合同；列为后续阶段。

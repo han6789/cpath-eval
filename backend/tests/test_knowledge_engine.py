@@ -164,3 +164,42 @@ def test_build_index_writes_ready_and_reuses(engine_env, monkeypatch, tmp_path):
     assert calls[0][0][0] == "chunk-vis-eng"
     ready = engine.read_ready(first["path"])
     assert ready["documents"] == {"doc-vis-eng": "h-visible"}
+
+
+def test_build_course_index_failure_leaves_no_ready(engine_env, monkeypatch, tmp_path):
+    factory = engine_env
+    monkeypatch.setenv("KNOWLEDGE_ENGINE_DIR", str(tmp_path / "indexes"))
+    get_settings.cache_clear()
+
+    def fail_build(settings, wd, items):
+        raise engine.EngineUnavailable("模型超时", code="engine_partial_failure")
+
+    monkeypatch.setattr(engine, "build_index", fail_build)
+    with factory() as db:
+        docs = er.student_documents(db, "course-eng")
+        with pytest.raises(engine.EngineUnavailable):
+            er.build_course_index(db, "course-eng", docs)
+    # A failed build must not leave a ready index that retrieval would trust.
+    assert list((tmp_path / "indexes").glob("*/_ready.json")) == []
+
+
+def test_build_index_partial_failure_raises(monkeypatch, tmp_path):
+    import types
+
+    settings = get_settings()
+
+    async def noop(*a, **k):
+        return None
+
+    async def counts():
+        return {"processed": 1, "failed": 1}
+
+    fake_lightrag = types.SimpleNamespace(
+        initialize_storages=noop, finalize_storages=noop, ainsert=noop,
+        doc_status=types.SimpleNamespace(get_status_counts=counts),
+    )
+    fake_rag = types.SimpleNamespace(lightrag=fake_lightrag)
+    monkeypatch.setattr(engine, "_make_engine", lambda settings, wd: fake_rag)
+    with pytest.raises(engine.EngineUnavailable) as exc:
+        engine.build_index(settings, str(tmp_path / "idx"), [("c1", "a"), ("c2", "b")])
+    assert exc.value.code == "engine_partial_failure"

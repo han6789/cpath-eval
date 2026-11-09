@@ -1,5 +1,11 @@
 # 实施进度
 
+## 索引失败误报修复 + 首版范围收敛（2026-11-09）
+
+- **修复（关键 bug）**：浏览器验收环境初始化时，教材索引发生真实模型超时（`EngineUnavailable`），但 LightRAG 仅记录"Failed to extract document"并不抛错，旧 `build_index` 仍写 `_ready.json` 返回成功——**失败被误报为索引完成**。现 `build_index` 在 `ainsert` 后核对 `doc_status.get_status_counts()`，存在 `failed` 或 `processed < 插入数` 即抛 `engine_partial_failure`，`build_course_index` 不写就绪标记、不留半成品索引。新增回归 `test_build_index_partial_failure_raises`、`test_build_course_index_failure_leaves_no_ready`；引擎测试 7 项通过、Ruff 通过。
+- **范围决定（用户 2026-11-09）**：MinerU / 扫描 PDF / 教材图示 OCR / 图片理解**移出首版范围，不做**。首版只交付教材文字、代码、表格；UI 不宣称图示能力。不再列为待解锁阻塞。`docs/KNOWLEDGE_ENGINE.md` 格式矩阵与阻塞节已更新。
+- **性能诊断进行中**：整本索引慢的根因经初步证据判断为 LightRAG 逐块 LLM 实体抽取 + 逐实体/关系分别 embedding 的调用爆炸（10 块→10 次 LLM+153 次 embedding），而非 bge-m3 模型本身（2 文本 509ms）。受控基准 `outputs/rag-product/bench_index.py` 计时分解运行中，据数据再做批量/并发/分章优化。
+
 ## RAG-Anything 知识引擎定向替换：R0/R1 核心接通（2026-11-08）
 
 - **范围**：`codex/3.6-release`（基线 `79cb9bb`）。按知识面板《RAG-Anything 定向替换方案》推进 R0（固定与最小通路）与 R1（索引/检索接管）。保留课程管理、教师审核发布、题目编辑、客观题评分、Judge0、学习记录与历史课程版本；不新增多 Agent、不重建 Neo4j、不恢复掌握度预测、不改 OJ 判分。未改 `.env`、开发库；真实试验只写隔离目录/临时库。
