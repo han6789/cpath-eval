@@ -183,6 +183,16 @@ def test_build_course_index_failure_leaves_no_ready(engine_env, monkeypatch, tmp
     assert list((tmp_path / "indexes").glob("*/_ready.json")) == []
 
 
+def test_engine_space_independent_of_text_model():
+    from app.config import get_settings as _gs
+
+    settings = _gs()
+    baseline = engine.engine_space(settings)
+    changed = settings.model_copy(update={"llm_model": "another-text-model"})
+    # Switching the chat model must not invalidate built vector indexes.
+    assert engine.engine_space(changed) == baseline
+
+
 def test_build_index_partial_failure_raises(monkeypatch, tmp_path):
     import types
 

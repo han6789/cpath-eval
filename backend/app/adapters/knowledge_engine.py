@@ -31,9 +31,11 @@ class EngineUnavailable(RuntimeError):
 
 
 def engine_space(settings) -> str:
+    # Vector indexes depend only on the embedding model/dimension and engine version,
+    # NOT on the chat text model: switching the LLM must not invalidate built indexes.
     parsed = urlsplit(settings.embedding_base_url)
     embed = f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 443}{parsed.path.rstrip('/')}|{settings.embedding_model}|{settings.embedding_dim}"
-    return f"{ENGINE_VERSION}|{embed}|{settings.llm_model}"
+    return f"{ENGINE_VERSION}|{embed}"
 
 
 def _strip_fences(text: str) -> str:

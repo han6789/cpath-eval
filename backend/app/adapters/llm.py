@@ -52,7 +52,7 @@ def complete(
             "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com", "dashscope-us.aliyuncs.com",
             "cn-hongkong.dashscope.aliyuncs.com",
         } or host.endswith(".maas.aliyuncs.com")
-        if bailian and settings.llm_model == "qwen3.8-flash":
+        if bailian and (settings.llm_model == "qwen3.8-flash" or settings.llm_model.startswith("deepseek-v4")):
             body["enable_thinking"] = False
         # These bounded teaching replies need final content within their token budget.
         # Current DeepSeek models otherwise spend that budget on reasoning by default.
