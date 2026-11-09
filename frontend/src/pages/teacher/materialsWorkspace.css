@@ -301,3 +301,7 @@
     height: 320px;
   }
 }
+
+.index-state { display: grid; grid-template-columns: 7rem auto; gap: 0.25rem 0.75rem; align-items: center; margin: 0.75rem 0; }
+.index-state small { grid-column: 1 / -1; color: var(--muted, #667085); }
+.inline-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 0.75rem; }

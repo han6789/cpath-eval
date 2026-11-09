@@ -289,3 +289,46 @@ def test_validation_invalidates_on_edit_and_draft_id_is_stable(client, headers, 
     assert updated["revision"] == draft["revision"] + 1
     with factory() as db:
         assert db.scalar(select(ProblemValidation.id).where(ProblemValidation.draft_id == draft["id"])) is None
+
+
+def test_teacher_can_bind_draft_edition_knowledge_before_first_publish(client, headers, factory):
+    from app.models import Classroom, Course, CourseEdition, GraphNode
+
+    teacher = headers("teacher")
+    with factory() as db:
+        db.add(Course(id="draft-course", title="草稿课程", description=""))
+        db.flush()
+        db.add(Classroom(id="draft-class", title="草稿班", teacher_id="teacher", course_id="draft-course"))
+        db.add(
+            CourseEdition(
+                id="draft-edition",
+                course_id="draft-course",
+                number=1,
+                author_id="teacher",
+                status="draft",
+                payload={
+                    "nodes": [
+                        {
+                            "id": "draft-kp",
+                            "kind": "KnowledgePoint",
+                            "name": "草稿循环知识点",
+                            "description": "首次发布前由教师确认",
+                            "parent_id": "draft-course",
+                            "position": 0,
+                        }
+                    ],
+                    "relations": [],
+                    "resources": [],
+                    "lessons": [],
+                },
+            )
+        )
+        db.commit()
+    content = dict(valid_content())
+    content["knowledge_ids"] = ["draft-kp"]
+    draft = create_draft(
+        client, teacher, content=content, request_id="draft-before-publish-001", course_id="draft-course"
+    )
+    assert draft["content"]["knowledge_ids"] == ["draft-kp"]
+    with factory() as db:
+        assert db.get(GraphNode, "draft-kp") is not None

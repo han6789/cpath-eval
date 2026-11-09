@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from app.adapters.judge0 import Judge0, JudgeUnavailable
 from app.config import get_settings
 from app.models import (
+    CourseEdition,
     GraphEdge,
     GraphNode,
     Problem,
@@ -149,13 +150,35 @@ def _check_knowledge(db, user, course_id, knowledge_ids):
     if not knowledge_ids:
         return
     allowed = course_scope.knowledge_ids(db, user, [course_id])
+    draft_nodes = {}
+    if not set(knowledge_ids) <= allowed:
+        # Teachers may configure exercises against the confirmed draft before the
+        # first publication; the student-visible scope still comes from the
+        # published edition and is enforced elsewhere.
+        for edition in db.scalars(select(CourseEdition).where(CourseEdition.course_id == course_id)):
+            for node in edition.payload.get("nodes", []):
+                if node.get("kind") == "KnowledgePoint" and node["id"] in knowledge_ids:
+                    allowed.add(node["id"])
+                    draft_nodes[node["id"]] = node
     if not set(knowledge_ids) <= allowed:
         raise HTTPException(422, "知识点不在当前课程可发布范围内")
-    persisted = set(
-        db.scalars(select(GraphNode.id).where(GraphNode.id.in_(knowledge_ids), GraphNode.kind == "KnowledgePoint"))
-    )
-    if persisted != set(knowledge_ids):
-        raise HTTPException(422, "知识点尚未正式发布或已被删除")
+    for kid in knowledge_ids:
+        if db.get(GraphNode, kid):
+            continue
+        node = draft_nodes.get(kid)
+        if not node:
+            raise HTTPException(422, "知识点尚未正式发布或已被删除")
+        db.add(
+            GraphNode(
+                id=kid,
+                kind="KnowledgePoint",
+                name=node["name"],
+                description=node.get("description", ""),
+                source_type="teacher_reviewed",
+                is_demo=False,
+            )
+        )
+    db.flush()
 
 
 def _lease_until(remaining):

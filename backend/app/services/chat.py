@@ -385,17 +385,22 @@ def _chat(db, user, payload, *, on_delta=None):
                     validated = validate_output(raw, context, citation_audit=citation_audit)
                     break
                 except (ValidationError, ContractViolation) as exc:
+                    repairable_schema = isinstance(exc, ValidationError)
                     repairable_length = isinstance(exc, ValidationError) and all(
                         e["type"] == "string_too_long" and tuple(e["loc"]) == ("feedback", "text")
                         for e in exc.errors(include_input=False)
                     )
                     repairable_context = isinstance(exc, ContractViolation) and exc.code in {
                         "unexpected_teaching_activity", "course_evidence_decision_required", "course_citation_status_mismatch",
+                        "unsupported_certainty_claim",
                     }
                     attempt_errors.append(exc.code if isinstance(exc, ContractViolation) else "invalid_schema")
                     if (
                         attempt
-                        or (not payload.guided and not (repairable_length or repairable_context))
+                        or (
+                            not payload.guided
+                            and not (repairable_length or repairable_context or repairable_schema)
+                        )
                         or (
                             isinstance(exc, ContractViolation)
                             and payload.guided
@@ -431,6 +436,8 @@ def _chat(db, user, payload, *, on_delta=None):
                             "feedback只能有level和text，不要text_note或其他字段。不要新增事实、问题或证据。错误位置："
                             "question有内容时next_action必须为answer；否则question必须为JSON null而不是字符串。"
                             "answer_quote只能逐字复制本轮student_answer中的连续片段，不能改写、省略或引用旧回答。"
+                            "不得断言当前学生已经掌握、薄弱或不会；若在陈述教材/课程的学习目标，"
+                            "须写成“教材/本章要求学生掌握…”，不要写“你/该学生已经掌握…”。"
                             + json.dumps(issues, ensure_ascii=False),
                         },
                     ]

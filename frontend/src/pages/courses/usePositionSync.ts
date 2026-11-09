@@ -50,6 +50,11 @@ export function usePositionSync({
   const [serverRev, setServerRev] = useState<number | null>(null);
   const [lastWriteId, setLastWriteId] = useState<string | null>(null);
   const [readSet, setReadSet] = useState<string[]>([]);
+  const readSetRef = useRef<string[]>([]);
+  const setReads = useCallback((next: string[]) => {
+    readSetRef.current = next;
+    setReadSet(next);
+  }, []);
   const [serverPosition, setServerPosition] = useState<CourseLearningSummary["position"]>(null);
   const [status, setStatus] = useState<SyncStatus>("idle");
   const [conflict, setConflict] = useState<ConflictInfo | null>(null);
@@ -94,13 +99,13 @@ export function usePositionSync({
       setLastWriteId(summary.last_write_id);
       setServerPosition(summary.position);
       const sec = summary.sections.find((s) => s.section_id === sectionId);
-      setReadSet(sec?.read_block_ids ?? []);
+      setReads(sec?.read_block_ids ?? []);
       setStatus(sec?.read_block_ids.length ? "synced" : "idle");
     } else {
       setServerRev(null);
       setLastWriteId(null);
       setServerPosition(null);
-      setReadSet([]);
+      setReads([]);
       setStatus("no-summary");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -152,7 +157,7 @@ export function usePositionSync({
           setServerRev(result.progress_revision);
           setLastWriteId(result.last_write_id);
           setServerPosition(result.position);
-          setReadSet(result.section.read_block_ids);
+          setReads(result.section.read_block_ids);
           setStatus("synced");
           setConflict(null);
         })
@@ -185,12 +190,13 @@ export function usePositionSync({
         setStatus("no-summary");
         return;
       }
-      const merged = readSet.includes(blockId) ? readSet : [...readSet, blockId].slice(-18);
-      setReadSet(merged);
+      const current = readSetRef.current;
+      const merged = current.includes(blockId) ? current : [...current, blockId].slice(-18);
+      setReads(merged);
       const payload = buildPayload(blockId, 0, merged);
       if (payload) write(payload);
     },
-    [buildPayload, readSet, serverRev, write],
+    [buildPayload, serverRev, write, setReads],
   );
 
   // 游标：防抖 1s、最多每 5s 一次；同一次停留取最新位置。
@@ -203,11 +209,11 @@ export function usePositionSync({
         if (preserveLocal.current || recovering.current) return;
         if (Date.now() - lastCursorWrite.current < 5000) return;
         lastCursorWrite.current = Date.now();
-        const payload = buildPayload(blockId, offsetRatio, readSet);
+        const payload = buildPayload(blockId, offsetRatio, readSetRef.current);
         if (payload) write(payload);
       }, 1000);
     },
-    [buildPayload, readSet, serverRev, write],
+    [buildPayload, serverRev, write, setReads],
   );
 
   // 未知结果：先 GET 核对，不自动重发。
@@ -225,7 +231,7 @@ export function usePositionSync({
       if (adopted) {
         localWrite.current = null;
         preserveLocal.current = false;
-        setReadSet(serverReads);
+        setReads(serverReads);
         setStatus("synced");
         setConflict(null);
         setReconcileNotice("服务器已保存本次修改，可继续操作。");
@@ -255,7 +261,7 @@ export function usePositionSync({
     const sec = data.sections.find((s) => s.section_id === sectionId);
     localWrite.current = null;
     preserveLocal.current = false;
-    setReadSet(sec?.read_block_ids ?? []);
+    setReads(sec?.read_block_ids ?? []);
     setStatus("synced");
     setConflict(null);
     setReconcileNotice("已采用服务器进度。");

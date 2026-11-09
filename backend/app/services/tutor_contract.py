@@ -27,6 +27,44 @@ from .materials import Retrieval, sources_current
 from .run_receipts import verify
 
 
+_LEARNER = r"(?:你|学生|该学生|这名学生|同学)"
+_MASTERY = r"(?:掌握|学会|薄弱|不会|不理解|没有理解|没理解|未掌握|没有掌握|已经具备)"
+_CERTAINTY = r"(?:肯定|一定|必然|确实|已经证实|证明了|毫无疑问|完全可以确定)"
+
+
+def unsupported_certainty(text: str) -> bool:
+    """Reject claims about *this learner's* mastery, not textbook objectives.
+
+    "教材要求学生掌握 while 循环" is a course objective; "你已经掌握 while 循环"
+    is an unsupported diagnosis. The distinction must survive wording like
+    "学习目标要求…学生…掌握…".
+    """
+    for match in re.finditer(
+        rf"{_CERTAINTY}[^。；\n]{{0,8}}{_LEARNER}[^。；\n]{{0,12}}{_MASTERY}", text
+    ):
+        return True
+    for match in re.finditer(
+        rf"{_LEARNER}[^。；\n]{{0,8}}(?:已经|已|{_CERTAINTY}|明显)[^。；\n]{{0,4}}{_MASTERY}", text
+    ):
+        span = match.group(0)
+        if re.search(r"(?:应|需要|要求|目标|希望|帮助)", span):
+            continue
+        prefix = text[max(0, match.start() - 20) : match.start()]
+        if re.search(
+            r"(?:教材|课程|本章|本节|学习目标|教学目标|目标|要求|希望|帮助|使学生)[^。；\n]{0,12}$",
+            prefix,
+        ):
+            continue
+        return True
+    if re.search(
+        r"\b(?:definitely|certainly|proven)\b[^.\n]{0,20}\b(?:you|student|mastered|weak|proficient)\b",
+        text,
+        re.I,
+    ):
+        return True
+    return False
+
+
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -871,12 +909,9 @@ def validate_output(raw: str, context: TutorContext, *, citation_audit: dict | N
     for hypothesis in output.hypotheses:
         if not set(hypothesis.knowledge_ids) <= known or not set(hypothesis.evidence_ids) <= allowed:
             raise ContractViolation("out_of_context_reference")
-    # Reject explicit factual learner diagnoses even if a model labels them 'hypothesis'.
-    if re.search(
-        r"(?:确定|肯定|必然|证明|一定|已经证实).{0,12}(?:你|学生|掌握|薄弱)|(?:你|学生).{0,12}(?:肯定|一定|必然|完全没有掌握)|\b(?:definitely|certainly|proven)\b",
-        text,
-        re.I,
-    ):
+    # Reject explicit factual learner diagnoses even if a model labels them 'hypothesis';
+    # textbook objectives ("要求学生掌握…") are not diagnoses.
+    if unsupported_certainty(text):
         raise ContractViolation("unsupported_certainty_claim")
     targets = {
         "review_resource": {r.id for r in context.resources},

@@ -432,6 +432,10 @@ def check_examples(content, tests):
 
 
 def examples_pass(content, tests, checks):
+    blocks = content.get("blocks", []) if isinstance(content, dict) else []
+    # A section without code has nothing to execute; it must not block whole-course review.
+    if not any(isinstance(block, dict) and block.get("type") == "code" for block in blocks):
+        return True
     expected = {test_fingerprint(content, t) for t in tests}
     return bool(expected) and expected <= {
         c.get("fingerprint") for c in checks if c.get("passed") and c.get("mode") == "judge0"

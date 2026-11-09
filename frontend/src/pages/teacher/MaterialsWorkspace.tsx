@@ -11,6 +11,7 @@ import BookAnalysisWorkspace from "./BookAnalysisWorkspace";
 import CandidateReview from "./CandidateReview";
 import MaterialInspector from "./MaterialInspector";
 import RetrievalCheck from "./MaterialProcessing";
+import KnowledgeIndexPanel from "./KnowledgeIndexPanel";
 import { materialHref, type MaterialPanel } from "./materialWorkbench";
 import "./materialsWorkspace.css";
 import { FileText, Sparkles, Layers, Database } from "lucide-react";
@@ -197,6 +198,7 @@ export default function MaterialsWorkspace({
           {panel === "retrieval" && (
             <RetrievalCheck key={course} course={course} />
           )}
+          {panel === "library" && course && <KnowledgeIndexPanel key={`index:${course}`} course={course} />}
           {panel === "fullbook" && (docs.isLoading ? <Loading /> : docs.error ? <ErrorBox error={docs.error} /> :
             <BookAnalysisWorkspace key={course} course={course} documents={docs.data || []} initialId={params.get("analysis") || ""}
               onSelect={id => { const next = new URLSearchParams(params); next.set("analysis", id); setParams(next); }} />)}

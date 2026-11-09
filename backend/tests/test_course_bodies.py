@@ -476,3 +476,16 @@ def test_confirmed_heading_is_server_owned_and_model_subtitle_is_audited(client,
     assert proposal["content"]["title"] == item["title"]
     assert proposal["model_title"].endswith("test_mock model subtitle")
     assert proposal["warnings"]
+
+
+def test_no_code_section_does_not_block_whole_course_review():
+    content = {
+        "blocks": [
+            {"type": "objective", "body": {"text": "目标", "origin": "ai_supplement"}},
+            {"type": "explanation", "body": {"text": "讲解", "origin": "textbook_based"}},
+        ]
+    }
+    # Nothing to execute: absence of a code block must count as verified, not as pending.
+    assert service.examples_pass(content, [], []) is True
+    # A code block with no executable example remains unverified.
+    assert service.examples_pass({"blocks": [{"type": "code"}]}, [], []) is False

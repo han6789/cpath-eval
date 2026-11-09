@@ -395,3 +395,28 @@ def test_related_prerequisites_resources_and_unrelated_known_ids(client, factory
 
 # Historical research contracts are tested explicitly; production defaults remain off.
 pytestmark = pytest.mark.usefixtures("legacy_learning")
+
+
+def test_certainty_guard_allows_textbook_objectives_but_blocks_learner_diagnosis():
+    from app.services.tutor_contract import unsupported_certainty
+
+    allowed = [
+        "教材学习目标要求学生掌握 while、for 和 do-while 三种循环。",
+        "本章要求学生能够掌握循环边界检查。",
+        "学习目标：掌握 while 循环的先判断后执行规则。",
+        "课程要求学生理解并掌握数组下标的合法范围。",
+        "教材确定的学习目标是掌握循环的终止条件。",
+        "学生尚不理解，改用逐步跟踪而非重复原提示。",
+        "The textbook expects students to master loop boundaries.",
+    ]
+    blocked = [
+        "你肯定没有掌握变量作用域。",
+        "你已经完全掌握了数组和指针。",
+        "学生必然薄弱在循环边界。",
+        "已经证实该学生没有理解 while 条件。",
+        "You have definitely mastered pointers.",
+    ]
+    for text in allowed:
+        assert unsupported_certainty(text) is False, text
+    for text in blocked:
+        assert unsupported_certainty(text) is True, text
