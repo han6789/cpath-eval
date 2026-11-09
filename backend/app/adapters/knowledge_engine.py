@@ -193,38 +193,78 @@ _ENGINE_THREAD = None
 _ENGINE_LOOP_GUARD = threading.Lock()
 
 
-def build_index(settings, working_dir: str, items: list[tuple[str, str]]) -> dict:
-    """Insert ``(chunk_id, text)`` items; ``file_path`` carries the business chunk id."""
+def build_index(settings, working_dir: str, items: list[tuple[str, str]], *, graph: bool = False) -> dict:
+    """Insert ``(chunk_id, text)`` items; ``file_path`` carries the business chunk id.
+
+    Default is a fast vector-only index (embeddings only, no per-chunk LLM entity
+    extraction). Benchmarks showed LightRAG entity extraction costs ~30-60s per chunk
+    on the reasoning text model, making whole-book indexing impractical; the teaching
+    graph is teacher-reviewed SQL anyway. Pass ``graph=True`` to also run LightRAG
+    entity/relation extraction (slow, opt-in background step for knowledge candidates).
+    """
     if not items:
         raise EngineUnavailable("没有可索引的资料片段。", code="engine_empty")
     os.makedirs(working_dir, exist_ok=True)
 
     async def run():
         rag = _make_engine(settings, working_dir)
-        await rag.lightrag.initialize_storages()
+        lr = rag.lightrag
+        await lr.initialize_storages()
         try:
-            ids = [chunk_id for chunk_id, _ in items]
-            texts = [text for _, text in items]
-            await rag.lightrag.ainsert(input=texts, ids=ids, file_paths=ids)
-            # LightRAG logs per-document extraction failures but does not raise; a partial
-            # index must never be marked ready. Verify every inserted document processed.
-            counts = await rag.lightrag.doc_status.get_status_counts()
-            processed = int(counts.get("processed", 0))
-            failed = int(counts.get("failed", 0))
-            if failed or processed < len(items):
-                raise EngineUnavailable(
-                    f"知识索引未全部成功（processed={processed}/{len(items)}，failed={failed}），未标记就绪，请重试。",
-                    code="engine_partial_failure",
+            if graph:
+                ids = [chunk_id for chunk_id, _ in items]
+                texts = [text for _, text in items]
+                await lr.ainsert(input=texts, ids=ids, file_paths=ids)
+                # LightRAG logs per-document extraction failures but does not raise; a partial
+                # index must never be marked ready. Verify every inserted document processed.
+                counts = await lr.doc_status.get_status_counts()
+                processed = int(counts.get("processed", 0))
+                failed = int(counts.get("failed", 0))
+                if failed or processed < len(items):
+                    raise EngineUnavailable(
+                        f"知识索引未全部成功（processed={processed}/{len(items)}，failed={failed}），未标记就绪，请重试。",
+                        code="engine_partial_failure",
+                    )
+            else:
+                from lightrag.utils import compute_mdhash_id
+
+                new_docs, inserting_chunks = {}, {}
+                for index, (chunk_id, text) in enumerate(items):
+                    new_docs[chunk_id] = {"content": text, "file_path": chunk_id}
+                    chunk_key = compute_mdhash_id(chunk_id + text, prefix="chunk-")
+                    inserting_chunks[chunk_key] = {
+                        "content": text,
+                        "full_doc_id": chunk_id,
+                        "tokens": len(lr.tokenizer.encode(text)),
+                        "chunk_order_index": index,
+                        "file_path": chunk_id,
+                    }
+                await asyncio.gather(
+                    lr.chunks_vdb.upsert(inserting_chunks),
+                    lr.full_docs.upsert(new_docs),
+                    lr.text_chunks.upsert(inserting_chunks),
                 )
+                missing = await lr.text_chunks.filter_keys(set(inserting_chunks))
+                if missing:
+                    raise EngineUnavailable(
+                        f"知识索引未全部写入（缺失 {len(missing)}/{len(items)}），未标记就绪，请重试。",
+                        code="engine_partial_failure",
+                    )
+                await lr._insert_done()
         finally:
-            await rag.lightrag.finalize_storages()
+            await lr.finalize_storages()
 
     _run_async(run)
-    return {"indexed_chunks": len(items)}
+    return {"indexed_chunks": len(items), "graph": graph}
 
 
-def query_index(settings, working_dir: str, query: str, *, chunk_top_k: int = 6, top_k: int = 20) -> dict:
-    """Structured retrieval (no answer generation). Returns entities/relationships/chunks."""
+def query_index(settings, working_dir: str, query: str, *, chunk_top_k: int = 6, top_k: int = 20, mode: str = "naive") -> dict:
+    """Structured retrieval (no answer generation). Returns entities/relationships/chunks.
+
+    ``naive`` (default) is pure vector retrieval over chunks: one embedding call, no LLM
+    keyword extraction, fast student-facing latency. ``mix`` additionally uses the engine
+    graph when an index was built with ``graph=True`` (costs an LLM keyword call).
+    """
     from lightrag import QueryParam
 
     if not Path(working_dir).exists():
@@ -235,7 +275,7 @@ def query_index(settings, working_dir: str, query: str, *, chunk_top_k: int = 6,
         await rag.lightrag.initialize_storages()
         try:
             return await rag.lightrag.aquery_data(
-                query, param=QueryParam(mode="mix", chunk_top_k=chunk_top_k, top_k=top_k)
+                query, param=QueryParam(mode=mode, chunk_top_k=chunk_top_k, top_k=top_k, enable_rerank=False)
             )
         finally:
             await rag.lightrag.finalize_storages()

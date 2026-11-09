@@ -191,12 +191,15 @@ def test_build_index_partial_failure_raises(monkeypatch, tmp_path):
     async def noop(*a, **k):
         return None
 
-    async def counts():
-        return {"processed": 1, "failed": 1}
+    async def missing_keys(keys):
+        return set(keys)  # pretend nothing was persisted -> partial failure
 
     fake_lightrag = types.SimpleNamespace(
-        initialize_storages=noop, finalize_storages=noop, ainsert=noop,
-        doc_status=types.SimpleNamespace(get_status_counts=counts),
+        initialize_storages=noop, finalize_storages=noop, _insert_done=noop,
+        tokenizer=types.SimpleNamespace(encode=lambda t: t.split()),
+        chunks_vdb=types.SimpleNamespace(upsert=noop),
+        full_docs=types.SimpleNamespace(upsert=noop),
+        text_chunks=types.SimpleNamespace(upsert=noop, filter_keys=missing_keys),
     )
     fake_rag = types.SimpleNamespace(lightrag=fake_lightrag)
     monkeypatch.setattr(engine, "_make_engine", lambda settings, wd: fake_rag)
