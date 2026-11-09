@@ -16,6 +16,8 @@ for _field in Settings.model_fields:
     os.environ.pop(_field.upper(), None)
 Settings.model_config["env_file"] = None
 os.environ["DATABASE_URL"] = "sqlite:///" + str(Path(_bootstrap.name) / "bootstrap.db")
+# Test doubles return two-dimensional vectors; production still verifies the configured dim.
+os.environ["EMBEDDING_DIM"] = "2"
 get_settings.cache_clear()
 
 from fastapi.testclient import TestClient  # noqa: E402 -- isolate settings before importing the application

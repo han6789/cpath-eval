@@ -14,9 +14,12 @@ import hashlib
 import json
 import os
 import shutil
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from filelock import FileLock, Timeout
 from sqlalchemy import select
 
 from app.adapters import knowledge_engine as engine
@@ -25,6 +28,9 @@ from app.adapters.knowledge_engine import EngineUnavailable
 from app.config import get_settings
 from app.models import CourseDocument, DocumentChunk
 from . import course_scope as scopes, materials
+
+BUILD_LOCK_TIMEOUT_SECONDS = 600
+STALE_BUILD_SECONDS = 3600
 
 
 def _base_dir(settings) -> Path:
@@ -38,14 +44,53 @@ def eligible_documents(db, user, problem=None, course_scope=None, document_scope
     return courses, eligible
 
 
-def scope_manifest(db, settings, course_id, documents) -> dict:
+def _chunks_for(db, documents):
+    if not documents:
+        return []
+    return list(
+        db.scalars(
+            select(DocumentChunk)
+            .where(DocumentChunk.document_id.in_([d.id for d in documents]))
+            .order_by(DocumentChunk.document_id, DocumentChunk.position, DocumentChunk.id)
+        )
+    )
+
+
+def _chunk_text(chunk) -> str:
+    return f"{chunk.chapter}\n{chunk.content}" if chunk.chapter else chunk.content
+
+
+def _chunk_digest(chunks) -> str:
+    """Identity of the exact text/position set that was embedded, not just the raw file."""
+    digest = hashlib.sha256()
+    for chunk in sorted(chunks, key=lambda c: (c.document_id, c.position, c.id)):
+        for part in (
+            chunk.document_id,
+            chunk.id,
+            str(chunk.position),
+            str(chunk.page),
+            chunk.chapter or "",
+            chunk.locator or "",
+            chunk.content,
+        ):
+            digest.update(part.encode("utf-8"))
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def scope_manifest(db, settings, course_id, documents, *, chunks=None) -> dict:
     edition = scopes.published(db, course_id)
-    docs = {d.id: d.content_hash for d in sorted(documents, key=lambda d: d.id)}
+    documents = sorted(documents, key=lambda d: d.id)
+    docs = {d.id: d.content_hash for d in documents}
+    if chunks is None:
+        chunks = _chunks_for(db, documents)
     return {
         "engine_space": engine.engine_space(settings),
+        "index_format": engine.INDEX_FORMAT_VERSION,
         "course_id": course_id,
         "edition_id": edition.id if edition else "legacy",
         "documents": docs,
+        "chunks_sha256": _chunk_digest(chunks),
     }
 
 
@@ -57,46 +102,115 @@ def index_path(settings, key: str) -> Path:
     return _base_dir(settings) / key
 
 
-def _chunk_items(db, documents):
-    items = []
-    for doc in documents:
-        chunks = db.scalars(
-            select(DocumentChunk).where(DocumentChunk.document_id == doc.id).order_by(DocumentChunk.position)
-        )
-        for chunk in chunks:
-            text = f"{chunk.chapter}\n{chunk.content}" if chunk.chapter else chunk.content
-            items.append((chunk.id, text))
-    return items
+def _chunk_items(chunks):
+    return [(chunk.id, _chunk_text(chunk)) for chunk in chunks]
+
+
+@contextmanager
+def _locked(settings, key: str):
+    base = _base_dir(settings)
+    base.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(str(base / f"{key}.lock"), timeout=BUILD_LOCK_TIMEOUT_SECONDS)
+    try:
+        lock.acquire()
+    except Timeout:
+        raise EngineUnavailable("该课程索引正在构建中，请稍后重试。", code="engine_busy") from None
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def _cleanup_stale(base: Path, key: str) -> None:
+    """Remove abandoned staging/backup dirs left by a crashed build; never delete a ready one."""
+    now = time.time()
+    for pattern in (f"{key}.building-*", f"{key}.old-*"):
+        for path in base.glob(pattern):
+            try:
+                if now - path.stat().st_mtime > STALE_BUILD_SECONDS:
+                    shutil.rmtree(path, ignore_errors=True)
+            except OSError:
+                continue
+
+
+def _reuse(settings, target: Path, manifest: dict) -> dict | None:
+    try:
+        engine.validate_index(settings, str(target), manifest)
+    except EngineUnavailable:
+        return None
+    return {"key": manifest["key"], "path": str(target), "reused": True, "documents": len(manifest["documents"])}
 
 
 def build_course_index(db, course_id, documents, *, force=False) -> dict:
-    """Build (or reuse) the scope-isolated engine index for one course's allowed docs."""
+    """Build (or reuse) the scope-isolated engine index for one course's allowed docs.
+
+    A per-key file lock serialises concurrent builds and processes; a failed build only
+    touches a staging directory, so an existing ready generation stays queryable.
+    """
     settings = get_settings()
     documents = [d for d in documents if d.course_id == course_id]
-    manifest = scope_manifest(db, settings, course_id, documents)
-    key = scope_key(manifest)
-    target = index_path(settings, key)
-    ready = engine.read_ready(str(target))
-    if ready and ready.get("key") == key and not force:
-        return {"key": key, "path": str(target), "reused": True, "documents": len(documents)}
     if not documents:
-        return {"key": key, "path": str(target), "reused": False, "documents": 0, "empty": True}
-    items = _chunk_items(db, documents)
+        manifest = scope_manifest(db, settings, course_id, documents, chunks=[])
+        return {
+            "key": scope_key(manifest),
+            "path": str(index_path(settings, scope_key(manifest))),
+            "reused": False,
+            "documents": 0,
+            "empty": True,
+        }
+    chunks = _chunks_for(db, documents)
+    manifest = scope_manifest(db, settings, course_id, documents, chunks=chunks)
+    key = scope_key(manifest)
+    manifest["key"] = key
+    target = index_path(settings, key)
     base = _base_dir(settings)
-    base.mkdir(parents=True, exist_ok=True)
-    staging = base / f"{key}.building-{uuid4().hex[:8]}"
-    if staging.exists():
-        shutil.rmtree(staging, ignore_errors=True)
-    receipt = engine.build_index(settings, str(staging), items)
-    manifest.update({"key": key, "chunk_count": len(items), "indexed_chunks": receipt["indexed_chunks"]})
-    engine.write_ready(str(staging), manifest)
-    if target.exists():
-        shutil.rmtree(target, ignore_errors=True)
-    os.replace(staging, target)
-    return {"key": key, "path": str(target), "reused": False, "documents": len(documents), "chunks": len(items)}
+    with _locked(settings, key):
+        _cleanup_stale(base, key)
+        if not force:
+            reused = _reuse(settings, target, manifest)
+            if reused:
+                return reused
+        items = _chunk_items(chunks)
+        staging = base / f"{key}.building-{uuid4().hex[:8]}"
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        try:
+            receipt = engine.build_index(settings, str(staging), items)
+            manifest.update({"chunk_count": len(items), "indexed_chunks": receipt["indexed_chunks"]})
+            engine.write_ready(str(staging), manifest)
+            engine.validate_index(settings, str(staging), manifest)
+        except Exception:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        if target.exists():
+            backup = base / f"{key}.old-{uuid4().hex[:8]}"
+            os.replace(target, backup)
+            try:
+                os.replace(staging, target)
+                engine.validate_index(settings, str(target), manifest)
+            except Exception:
+                shutil.rmtree(target, ignore_errors=True)
+                os.replace(backup, target)
+                shutil.rmtree(staging, ignore_errors=True)
+                raise
+            shutil.rmtree(backup, ignore_errors=True)
+        else:
+            os.replace(staging, target)
+            try:
+                engine.validate_index(settings, str(target), manifest)
+            except Exception:
+                shutil.rmtree(target, ignore_errors=True)
+                raise
+    return {
+        "key": key,
+        "path": str(target),
+        "reused": False,
+        "documents": len(documents),
+        "chunks": len(items),
+    }
 
 
-def build_indexes_for_user(db, user, course_scope=None) -> list[dict]:
+def build_indexes_for_user(db, user, course_scope=None, *, force=False) -> list[dict]:
     """Build indexes for every course the caller may retrieve (teacher prep / worker)."""
     courses, documents = eligible_documents(db, user, course_scope=course_scope)
     by_course = {}
@@ -106,7 +220,7 @@ def build_indexes_for_user(db, user, course_scope=None) -> list[dict]:
     for course_id in courses:
         docs = by_course.get(course_id, [])
         if docs:
-            results.append(build_course_index(db, course_id, docs))
+            results.append(build_course_index(db, course_id, docs, force=force))
     return results
 
 
@@ -179,30 +293,41 @@ def retrieve(
     by_course = {}
     for doc in documents:
         by_course.setdefault(doc.course_id, []).append(doc)
-    chunk_by_id = {
-        c.id: c
-        for c in db.scalars(select(DocumentChunk).where(DocumentChunk.document_id.in_([d.id for d in documents])))
-    }
+    all_chunks = list(
+        db.scalars(
+            select(DocumentChunk)
+            .where(DocumentChunk.document_id.in_([d.id for d in documents]))
+            .order_by(DocumentChunk.document_id, DocumentChunk.position, DocumentChunk.id)
+        )
+    )
+    chunk_by_id = {c.id: c for c in all_chunks}
     doc_by_id = {d.id: d for d in documents}
+    chunks_by_course = {}
+    for chunk in all_chunks:
+        doc = doc_by_id.get(chunk.document_id)
+        if doc:
+            chunks_by_course.setdefault(doc.course_id, []).append(chunk)
     sources, seen, warnings = [], set(), []
     engine_used = False
+    engine_query = question or materials.embedding_query(query, problem, knowledge, assessment)
     for course_id in courses:
         docs = by_course.get(course_id, [])
         if not docs:
             continue
-        manifest = scope_manifest(db, settings, course_id, docs)
+        manifest = scope_manifest(db, settings, course_id, docs, chunks=chunks_by_course.get(course_id, []))
         key = scope_key(manifest)
         path = index_path(settings, key)
-        ready = engine.read_ready(str(path))
-        if not ready or ready.get("key") != key:
-            warnings.append(f"课程 {course_id} 的知识索引尚未就绪，请先完成资料索引。")
+        try:
+            engine.validate_index_cached(settings, str(path), {**manifest, "key": key})
+        except EngineUnavailable as exc:
+            warnings.append(f"课程 {course_id}：{exc}")
             continue
         try:
             data = engine.query_index(
-                settings, str(path), question or query, chunk_top_k=settings.knowledge_engine_chunk_top_k
+                settings, str(path), engine_query, chunk_top_k=settings.knowledge_engine_chunk_top_k
             )
         except EngineUnavailable as exc:
-            warnings.append(str(exc))
+            warnings.append(f"课程 {course_id}：{exc}")
             continue
         engine_used = True
         for chunk_ref in data.get("chunks", []):
@@ -213,8 +338,19 @@ def retrieve(
             doc = doc_by_id.get(chunk.document_id)
             if not doc:
                 continue
+            # The engine returns only a pointer; the displayed excerpt is SQL text.
+            # Require the indexed text to match that row, so a stale/mis-mapped index
+            # can never be shown as if it were a different passage of the textbook.
+            engine_text = chunk_ref.get("content")
+            if isinstance(engine_text, str) and engine_text != _chunk_text(chunk):
+                warnings.append(f"课程 {course_id}：索引片段与教材原文不一致，已跳过。")
+                continue
             seen.add(chunk_id)
-            sources.append(_source_from_chunk(chunk, doc))
+            try:
+                similarity = float(chunk_ref.get("similarity") or 0.0)
+            except (TypeError, ValueError):
+                similarity = 0.0
+            sources.append(_source_from_chunk(chunk, doc, similarity))
     # Lesson tutoring may pin the current section's cited chunks; keep them verifiable.
     for chunk_id in lesson_sources:
         if chunk_id in seen or chunk_id not in chunk_by_id:
@@ -231,11 +367,16 @@ def retrieve(
             message="；".join(warnings) if warnings else "课程资料证据不足，不能编造教材出处。",
             resource_gaps=gaps,
         )
+    message = (
+        "检索片段仅提供课程依据，不代表已证实学生薄弱知识。"
+        if sources
+        else "课程资料证据不足：没有达到相关性门槛的片段，不能编造教材出处。"
+    )
+    if warnings:
+        message = f"{message}（部分索引不可用：{'；'.join(warnings)}）"
     return materials.Retrieval(
         status="available" if sources else "insufficient",
-        message="检索片段仅提供课程依据，不代表已证实学生薄弱知识。"
-        if sources
-        else "课程资料证据不足：没有达到相关性门槛的片段，不能编造教材出处。",
+        message=message,
         sources=sources,
         resource_gaps=gaps,
     )

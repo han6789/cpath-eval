@@ -14,7 +14,8 @@ def space(settings):
     # Credentials never form part of persisted identity or messages.
     parsed = urlsplit(settings.embedding_base_url)
     return (
-        f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 443}{parsed.path.rstrip('/')}|{settings.embedding_model}"
+        f"{parsed.scheme}://{parsed.hostname}:{parsed.port or 443}{parsed.path.rstrip('/')}"
+        f"|{settings.embedding_model}|{settings.embedding_dim}"
     )
 
 
@@ -58,4 +59,8 @@ def embed(settings, texts: list[str], *, on_response=None) -> list[list[float]]:
             raise EmbeddingUnavailable("Embedding 请求超时、连接失败或向量格式无效，未使用模拟向量。") from None
     if len({len(v) for v in vectors}) != 1:
         raise EmbeddingUnavailable("Embedding 返回的向量维数不一致。")
+    if vectors and len(vectors[0]) != settings.embedding_dim:
+        raise EmbeddingUnavailable(
+            f"Embedding 返回 {len(vectors[0])} 维向量，与配置 EMBEDDING_DIM={settings.embedding_dim} 不一致。"
+        )
     return vectors

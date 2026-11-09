@@ -12,16 +12,22 @@ decides which documents enter an index *before* any model call.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import threading
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import httpx
 import numpy as np
 
 ENGINE_VERSION = "rag-anything-1.4.4/lightrag-1.4.9.9"
+# Bump when the stored chunk layout/read path changes; it is part of every scope key,
+# so old generations stop being reused instead of being silently mixed with new text.
+INDEX_FORMAT_VERSION = "cpatheval-chunks-v2"
+REQUIRED_INDEX_FILES = ("vdb_chunks.json", "kv_store_text_chunks.json", "kv_store_full_docs.json")
 
 
 class EngineUnavailable(RuntimeError):
@@ -134,8 +140,11 @@ def _embedding_func(settings):
         arr = np.asarray(vectors, dtype=np.float32)
         if arr.ndim != 2 or arr.shape[0] != len(texts) or arr.shape[1] != dim:
             raise EngineUnavailable("知识引擎 Embedding 维数与配置不一致。", code="engine_embedding")
+        if not np.isfinite(arr).all():
+            raise EngineUnavailable("知识引擎 Embedding 含非有限数值，已拒绝建索引。", code="engine_embedding")
         norms = np.linalg.norm(arr, axis=1, keepdims=True)
-        norms[norms == 0] = 1.0
+        if (norms <= 1e-12).any():
+            raise EngineUnavailable("知识引擎 Embedding 返回零向量，已拒绝建索引。", code="engine_embedding")
         return arr / norms
 
     return EmbeddingFunc(embedding_dim=dim, max_token_size=8192, func=call, model_name=model)
@@ -195,6 +204,110 @@ _ENGINE_THREAD = None
 _ENGINE_LOOP_GUARD = threading.Lock()
 
 
+def _decode_matrix(vdb: dict, dim: int) -> np.ndarray:
+    raw = vdb.get("matrix")
+    if not isinstance(raw, str) or not raw:
+        raise EngineUnavailable("知识索引缺少向量矩阵。", code="engine_index_invalid")
+    try:
+        flat = np.frombuffer(base64.b64decode(raw), dtype=np.float32)
+    except (ValueError, TypeError) as exc:
+        raise EngineUnavailable("知识索引向量矩阵无法解码。", code="engine_index_invalid") from exc
+    if flat.size % dim:
+        raise EngineUnavailable("知识索引向量矩阵维数不一致。", code="engine_index_invalid")
+    return flat.reshape(-1, dim)
+
+
+def _validate_stored_files(working_dir: str, dim: int, chunk_count: int, expected_file_paths=None) -> dict:
+    """Validate the on-disk generation: every chunk has one finite, non-zero vector."""
+    path = Path(working_dir)
+    for name in REQUIRED_INDEX_FILES:
+        file = path / name
+        if not file.is_file() or file.stat().st_size == 0:
+            raise EngineUnavailable(f"知识索引缺少文件 {name}。", code="engine_index_invalid")
+    try:
+        vdb = json.loads((path / "vdb_chunks.json").read_text(encoding="utf-8"))
+        chunks = json.loads((path / "kv_store_text_chunks.json").read_text(encoding="utf-8"))
+        docs = json.loads((path / "kv_store_full_docs.json").read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
+        raise EngineUnavailable("知识索引文件损坏，无法读取。", code="engine_index_invalid") from exc
+    if int(vdb.get("embedding_dim") or 0) != dim:
+        raise EngineUnavailable("知识索引向量维数与当前 Embedding 配置不一致。", code="engine_index_invalid")
+    data = vdb.get("data")
+    if not isinstance(data, list) or len(data) != chunk_count:
+        raise EngineUnavailable(
+            f"知识索引向量数量不一致（期望 {chunk_count}，实际 {len(data) if isinstance(data, list) else '未知'}）。",
+            code="engine_index_invalid",
+        )
+    matrix = _decode_matrix(vdb, dim)
+    if matrix.shape[0] != chunk_count:
+        raise EngineUnavailable("知识索引向量矩阵行数与片段数不一致。", code="engine_index_invalid")
+    if not np.isfinite(matrix).all():
+        raise EngineUnavailable("知识索引包含非有限向量。", code="engine_index_invalid")
+    norms = np.linalg.norm(matrix, axis=1)
+    if (norms <= 1e-6).any():
+        raise EngineUnavailable("知识索引包含零向量。", code="engine_index_invalid")
+    paths = [entry.get("file_path") for entry in data]
+    if any(not isinstance(item, str) or not item for item in paths) or len(set(paths)) != chunk_count:
+        raise EngineUnavailable("知识索引片段来源映射缺失或重复。", code="engine_index_invalid")
+    if expected_file_paths is not None and set(paths) != set(expected_file_paths):
+        raise EngineUnavailable(
+            f"知识索引来源映射不完整（期望 {len(set(expected_file_paths))}，实际 {len(set(paths))}）。",
+            code="engine_index_invalid",
+        )
+    if not isinstance(chunks, dict) or len(chunks) != chunk_count:
+        raise EngineUnavailable("知识索引片段存储与向量数量不一致。", code="engine_index_invalid")
+    if any(not isinstance(record, dict) or record.get("file_path") not in set(paths) for record in chunks.values()):
+        raise EngineUnavailable("知识索引片段来源映射损坏。", code="engine_index_invalid")
+    if not isinstance(docs, dict) or not docs:
+        raise EngineUnavailable("知识索引缺少全文映射。", code="engine_index_invalid")
+    return {"chunk_count": chunk_count, "dim": dim}
+
+
+def validate_index(settings, working_dir: str, manifest: dict | None = None) -> dict:
+    """Verify a ready marker *and* its actual files; a marker alone is not proof."""
+    ready = read_ready(working_dir)
+    if not ready:
+        raise EngineUnavailable("知识索引尚未建立或未完成。", code="engine_missing_index")
+    if ready.get("engine_space") != engine_space(settings):
+        raise EngineUnavailable("知识索引代次与当前 Embedding 配置不一致，请重建。", code="engine_stale_index")
+    if manifest is not None:
+        for field in ("key", "engine_space", "index_format", "course_id", "edition_id", "documents", "chunks_sha256"):
+            if ready.get(field) != manifest.get(field):
+                raise EngineUnavailable("知识索引与当前资料或发布版本不一致，请重建。", code="engine_stale_index")
+    chunk_count = int(ready.get("chunk_count") or 0)
+    if chunk_count <= 0:
+        raise EngineUnavailable("知识索引没有片段。", code="engine_index_invalid")
+    _validate_stored_files(working_dir, settings.embedding_dim, chunk_count)
+    return ready
+
+
+_VALIDATED: dict[tuple[str, str], tuple[tuple[int, int, int], dict]] = {}
+_VALIDATED_GUARD = threading.Lock()
+
+
+def validate_index_cached(settings, working_dir: str, manifest: dict) -> dict:
+    """Reuse validation across requests; keyed by path+generation and file signature."""
+    marker = Path(working_dir, "vdb_chunks.json")
+    ready_file = Path(working_dir, "_ready.json")
+    try:
+        signature = (
+            marker.stat().st_mtime_ns,
+            marker.stat().st_size,
+            ready_file.stat().st_mtime_ns,
+        )
+    except OSError:
+        raise EngineUnavailable("知识索引尚未建立或文件缺失。", code="engine_missing_index") from None
+    cache_key = (str(Path(working_dir).resolve()), str(manifest.get("key")))
+    with _VALIDATED_GUARD:
+        cached = _VALIDATED.get(cache_key)
+        if cached and cached[0] == signature:
+            return cached[1]
+    ready = validate_index(settings, working_dir, manifest)
+    with _VALIDATED_GUARD:
+        _VALIDATED[cache_key] = (signature, ready)
+    return ready
+
+
 def build_index(settings, working_dir: str, items: list[tuple[str, str]], *, graph: bool = False) -> dict:
     """Insert ``(chunk_id, text)`` items; ``file_path`` carries the business chunk id.
 
@@ -252,11 +365,24 @@ def build_index(settings, working_dir: str, items: list[tuple[str, str]], *, gra
                         f"知识索引未全部写入（缺失 {len(missing)}/{len(items)}），未标记就绪，请重试。",
                         code="engine_partial_failure",
                     )
+                vectors = await lr.chunks_vdb.get_vectors_by_ids(list(inserting_chunks))
+                if set(vectors) != set(inserting_chunks):
+                    raise EngineUnavailable(
+                        f"知识索引向量未全部写入（{len(vectors)}/{len(items)}），未标记就绪，请重试。",
+                        code="engine_partial_failure",
+                    )
+                dim = settings.embedding_dim
+                for vector in vectors.values():
+                    arr = np.asarray(vector, dtype=np.float32)
+                    if arr.shape != (dim,) or not np.isfinite(arr).all() or float(np.linalg.norm(arr)) <= 1e-6:
+                        raise EngineUnavailable("知识索引存在缺失或无效向量，未标记就绪。", code="engine_partial_failure")
                 await lr._insert_done()
         finally:
             await lr.finalize_storages()
 
     _run_async(run)
+    item_ids = [chunk_id for chunk_id, _ in items]
+    _validate_stored_files(working_dir, settings.embedding_dim, len(items), item_ids)
     return {"indexed_chunks": len(items), "graph": graph}
 
 
@@ -289,9 +415,12 @@ def query_index(settings, working_dir: str, query: str, *, chunk_top_k: int = 6,
 
 
 def write_ready(working_dir: str, manifest: dict) -> None:
-    Path(working_dir, "_ready.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, sort_keys=True), encoding="utf-8"
-    )
+    """Write the marker atomically so a crash cannot leave valid-looking partial JSON."""
+    path = Path(working_dir)
+    path.mkdir(parents=True, exist_ok=True)
+    tmp = path / f"_ready.json.tmp-{uuid4().hex[:8]}"
+    tmp.write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path / "_ready.json")
 
 
 def read_ready(working_dir: str) -> dict | None:

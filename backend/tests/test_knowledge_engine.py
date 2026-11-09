@@ -5,6 +5,13 @@ source mapping back to SQL chunks, isolation before the model call, withdrawal
 invalidation and lesson citation pinning. No developer DB or external service is read.
 """
 
+import base64
+import json
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
 import pytest
 
 from app.adapters import knowledge_engine as engine
@@ -28,8 +35,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def engine_env(client, factory, monkeypatch):
+def engine_env(client, factory, monkeypatch, tmp_path):
     monkeypatch.setenv("KNOWLEDGE_ENGINE_ENABLED", "true")
+    monkeypatch.setenv("KNOWLEDGE_ENGINE_DIR", str(tmp_path / "default-indexes"))
     monkeypatch.setenv("EMBEDDING_API_KEY", "test_mock")
     get_settings.cache_clear()
     sp = space(get_settings())
@@ -71,6 +79,43 @@ def _student(factory):
         return db.get(User, "s-eng")
 
 
+def write_index_files(path, items, dim, *, zero_first=False):
+    """test_mock on-disk generation matching LightRAG/nano-vectordb's saved shape."""
+    path = Path(path)
+    path.mkdir(parents=True, exist_ok=True)
+    data, chunks, docs, rows = [], {}, {}, []
+    for index, (chunk_id, text) in enumerate(items):
+        vector = np.zeros(dim, dtype=np.float32)
+        if not (zero_first and index == 0):
+            vector[index % dim] = 1.0
+        rows.append(vector)
+        key = f"chunk-key-{index}"
+        data.append({"__id__": key, "file_path": chunk_id, "content": text})
+        chunks[key] = {"file_path": chunk_id, "content": text}
+        docs[chunk_id] = {"file_path": chunk_id, "content": text}
+    matrix = np.vstack(rows).astype(np.float32) if rows else np.zeros((0, dim), dtype=np.float32)
+    (path / "vdb_chunks.json").write_text(
+        json.dumps(
+            {
+                "embedding_dim": dim,
+                "data": data,
+                "matrix": base64.b64encode(matrix.tobytes()).decode(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    (path / "kv_store_text_chunks.json").write_text(json.dumps(chunks), encoding="utf-8")
+    (path / "kv_store_full_docs.json").write_text(json.dumps(docs), encoding="utf-8")
+
+
+def write_ready_index(path, settings, manifest, items):
+    write_index_files(path, items, settings.embedding_dim)
+    engine.write_ready(
+        str(path),
+        {**manifest, "key": manifest.get("key"), "chunk_count": len(items)},
+    )
+
+
 def test_engine_maps_sources_and_excludes_private_even_if_leaked(engine_env, monkeypatch):
     factory = engine_env
     settings = get_settings()
@@ -80,15 +125,16 @@ def test_engine_maps_sources_and_excludes_private_even_if_leaked(engine_env, mon
         manifest = er.scope_manifest(db, settings, "course-eng", docs)
         key = er.scope_key(manifest)
         path = er.index_path(settings, key)
-        monkeypatch.setattr(engine, "read_ready", lambda p: {"key": key} if p == str(path) else None)
+        indexed = "循环\nwhile 先判断条件再执行循环体。"
+        write_ready_index(path, settings, {**manifest, "key": key}, [("chunk-vis-eng", indexed)])
         # Engine pretends to return both a visible and a private chunk; mapping must drop private.
         monkeypatch.setattr(engine, "query_index", lambda *a, **k: {
             "chunks": [{"file_path": "chunk-priv-eng", "content": "leaked"},
-                       {"file_path": "chunk-vis-eng", "content": "while"}],
+                       {"file_path": "chunk-vis-eng", "content": indexed}],
             "entities": [], "relationships": [],
         })
         result = er.retrieve(db, user, query="while 循环", course_scope=["course-eng"])
-    assert result.status == "available"
+    assert result.status == "available", result.message
     assert [s.chunk_id for s in result.sources] == ["chunk-vis-eng"]
     assert result.sources[0].excerpt == "while 先判断条件再执行循环体。"
     assert result.sources[0].document_id == "doc-vis-eng"
@@ -131,9 +177,10 @@ def test_engine_lesson_sources_pinned(engine_env, monkeypatch):
     with factory() as db:
         user = _student(factory)
         docs = er.student_documents(db, "course-eng")
-        key = er.scope_key(er.scope_manifest(db, settings, "course-eng", docs))
+        manifest = er.scope_manifest(db, settings, "course-eng", docs)
+        key = er.scope_key(manifest)
         path = er.index_path(settings, key)
-        monkeypatch.setattr(engine, "read_ready", lambda p: {"key": key} if p == str(path) else None)
+        write_ready_index(path, settings, {**manifest, "key": key}, [("chunk-vis-eng", "while 先判断条件再执行循环体。")])
         monkeypatch.setattr(engine, "query_index", lambda *a, **k: {"chunks": [], "entities": [], "relationships": []})
         result = er.retrieve(db, user, query="本节问题", course_scope=["course-eng"],
                              document_scope={"doc-vis-eng"}, lesson_sources=["chunk-vis-eng"])
@@ -147,9 +194,7 @@ def test_build_index_writes_ready_and_reuses(engine_env, monkeypatch, tmp_path):
     calls = []
 
     def fake_build(settings, wd, items):
-        import os
-
-        os.makedirs(wd, exist_ok=True)
+        write_index_files(wd, items, settings.embedding_dim)
         calls.append(items)
         return {"indexed_chunks": len(items)}
 
@@ -179,8 +224,9 @@ def test_build_course_index_failure_leaves_no_ready(engine_env, monkeypatch, tmp
         docs = er.student_documents(db, "course-eng")
         with pytest.raises(engine.EngineUnavailable):
             er.build_course_index(db, "course-eng", docs)
-    # A failed build must not leave a ready index that retrieval would trust.
+    # A failed build must not leave a ready index or staging directory that retrieval would trust.
     assert list((tmp_path / "indexes").glob("*/_ready.json")) == []
+    assert list((tmp_path / "indexes").glob("*.building-*")) == []
 
 
 def test_engine_space_independent_of_text_model():
@@ -191,6 +237,144 @@ def test_engine_space_independent_of_text_model():
     changed = settings.model_copy(update={"llm_model": "another-text-model"})
     # Switching the chat model must not invalidate built vector indexes.
     assert engine.engine_space(changed) == baseline
+
+
+def test_scope_key_changes_when_chunk_text_changes(engine_env):
+    factory = engine_env
+    settings = get_settings()
+    with factory() as db:
+        docs = er.student_documents(db, "course-eng")
+        before = er.scope_key(er.scope_manifest(db, settings, "course-eng", docs))
+        db.get(DocumentChunk, "chunk-vis-eng").content = "while 先判断条件再执行循环体（修订）。"
+        db.commit()
+        after = er.scope_key(er.scope_manifest(db, settings, "course-eng", docs))
+    assert before != after
+
+
+def test_scope_key_ignores_text_model_but_tracks_index_format(engine_env):
+    factory = engine_env
+    settings = get_settings()
+    with factory() as db:
+        docs = er.student_documents(db, "course-eng")
+        manifest = er.scope_manifest(db, settings, "course-eng", docs)
+        key = er.scope_key(manifest)
+        changed = settings.model_copy(update={"llm_model": "another-text-model"})
+        assert er.scope_key(er.scope_manifest(db, changed, "course-eng", docs)) == key
+        assert manifest["index_format"] == engine.INDEX_FORMAT_VERSION
+
+
+def test_validate_index_rejects_zero_vector_and_wrong_dim(engine_env, tmp_path):
+    factory = engine_env
+    settings = get_settings()
+    with factory() as db:
+        docs = er.student_documents(db, "course-eng")
+        manifest = er.scope_manifest(db, settings, "course-eng", docs)
+        manifest["key"] = er.scope_key(manifest)
+        path = tmp_path / "idx"
+        write_ready_index(path, settings, manifest, [("chunk-vis-eng", "while")])
+        assert engine.validate_index(settings, str(path), manifest)["chunk_count"] == 1
+
+        vdb = json.loads((path / "vdb_chunks.json").read_text(encoding="utf-8"))
+        vdb["matrix"] = base64.b64encode(np.zeros(settings.embedding_dim, dtype=np.float32).tobytes()).decode()
+        (path / "vdb_chunks.json").write_text(json.dumps(vdb), encoding="utf-8")
+        with pytest.raises(engine.EngineUnavailable) as exc:
+            engine.validate_index(settings, str(path), manifest)
+        assert exc.value.code == "engine_index_invalid"
+
+        write_ready_index(path, settings, manifest, [("chunk-vis-eng", "while")])
+        vdb = json.loads((path / "vdb_chunks.json").read_text(encoding="utf-8"))
+        vdb["embedding_dim"] = settings.embedding_dim - 1
+        (path / "vdb_chunks.json").write_text(json.dumps(vdb), encoding="utf-8")
+        with pytest.raises(engine.EngineUnavailable) as exc:
+            engine.validate_index(settings, str(path), manifest)
+        assert exc.value.code == "engine_index_invalid"
+
+
+def test_failed_force_rebuild_keeps_previous_ready_generation(engine_env, monkeypatch, tmp_path):
+    factory = engine_env
+    monkeypatch.setenv("KNOWLEDGE_ENGINE_DIR", str(tmp_path / "indexes"))
+    get_settings.cache_clear()
+    settings = get_settings()
+
+    def ok_build(settings, wd, items):
+        write_index_files(wd, items, settings.embedding_dim)
+        return {"indexed_chunks": len(items)}
+
+    monkeypatch.setattr(engine, "build_index", ok_build)
+    with factory() as db:
+        docs = er.student_documents(db, "course-eng")
+        first = er.build_course_index(db, "course-eng", docs)
+    target = Path(first["path"])
+    assert engine.validate_index(settings, str(target))
+
+    def fail_build(settings, wd, items):
+        raise engine.EngineUnavailable("模型超时", code="engine_partial_failure")
+
+    monkeypatch.setattr(engine, "build_index", fail_build)
+    with factory() as db:
+        docs = er.student_documents(db, "course-eng")
+        with pytest.raises(engine.EngineUnavailable):
+            er.build_course_index(db, "course-eng", docs, force=True)
+    # The previous generation is still intact and queryable.
+    assert engine.validate_index(settings, str(target))
+    assert not list((tmp_path / "indexes").glob("*.building-*"))
+
+
+def test_concurrent_builds_share_one_generation(engine_env, monkeypatch, tmp_path):
+    factory = engine_env
+    monkeypatch.setenv("KNOWLEDGE_ENGINE_DIR", str(tmp_path / "indexes"))
+    get_settings.cache_clear()
+    calls = []
+    guard = threading.Lock()
+
+    def slow_build(settings, wd, items):
+        with guard:
+            calls.append(items)
+        time.sleep(0.3)
+        write_index_files(wd, items, settings.embedding_dim)
+        return {"indexed_chunks": len(items)}
+
+    monkeypatch.setattr(engine, "build_index", slow_build)
+    results, errors = [], []
+
+    def worker():
+        try:
+            with factory() as db:
+                docs = er.student_documents(db, "course-eng")
+                results.append(er.build_course_index(db, "course-eng", docs))
+        except Exception as exc:  # pragma: no cover - failure is asserted below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert len(calls) == 1
+    assert sorted(result["reused"] for result in results) == [False, True]
+
+
+def test_retrieve_drops_engine_pointer_when_sql_text_differs(engine_env, monkeypatch):
+    factory = engine_env
+    settings = get_settings()
+    with factory() as db:
+        user = _student(factory)
+        docs = er.student_documents(db, "course-eng")
+        manifest = er.scope_manifest(db, settings, "course-eng", docs)
+        key = er.scope_key(manifest)
+        write_ready_index(
+            er.index_path(settings, key), settings, {**manifest, "key": key},
+            [("chunk-vis-eng", "while 先判断条件再执行循环体。")],
+        )
+        monkeypatch.setattr(engine, "query_index", lambda *a, **k: {
+            "chunks": [{"file_path": "chunk-vis-eng", "content": "另一段被错误映射的原文"}],
+            "entities": [], "relationships": [],
+        })
+        result = er.retrieve(db, user, query="while", course_scope=["course-eng"])
+    assert result.sources == []
+    assert result.status in {"insufficient", "unavailable"}
+    assert "不一致" in result.message
 
 
 def test_build_index_partial_failure_raises(monkeypatch, tmp_path):

@@ -9,6 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.adapters import knowledge_engine as engine
 from app.adapters.embedding import EmbeddingUnavailable, embed, space
 from app.config import get_settings
 from app.db import get_db
@@ -16,7 +17,7 @@ from app.models import Course, CourseDocument, DocumentChunk, Problem, Submissio
 from app.schemas import ChatInput
 from app.security import current_user, teacher
 from app.services.document_parser import DocumentInvalid, MAX_BYTES, parse_document
-from app.services.materials import course_ids, document_public, retrieve
+from app.services.materials import course_ids, document_public, retrieve, valid_vector
 from app.services import course_scope
 from app.services.tutor_contract import build_context
 from .routes import ok, require
@@ -42,25 +43,83 @@ def preview_retrieval(course_id: str, payload: RetrievalPreview, user: User = De
     return ok(retrieve(db, user, query=payload.query, course_scope=[course_id]).model_dump())
 
 
+def _index_state(db, user, settings, course_id, *, teaching: bool):
+    from app.adapters.knowledge_engine import EngineUnavailable
+    from app.services import engine_retrieval
+
+    if teaching:
+        _, documents = engine_retrieval.eligible_documents(db, user, course_scope=[course_id])
+        documents = [d for d in documents if d.course_id == course_id]
+    else:
+        documents = engine_retrieval.student_documents(db, course_id)
+    if not documents:
+        return {
+            "state": "waiting",
+            "chunks": 0,
+            "message": "尚无已发布且索引就绪的资料。"
+            if teaching
+            else "课程尚未发布或发布版未绑定学生可见资料。",
+        }
+    chunks = engine_retrieval._chunks_for(db, documents)
+    manifest = engine_retrieval.scope_manifest(db, settings, course_id, documents, chunks=chunks)
+    manifest["key"] = engine_retrieval.scope_key(manifest)
+    path = engine_retrieval.index_path(settings, manifest["key"])
+    try:
+        ready = engine_retrieval.engine.validate_index_cached(settings, str(path), manifest)
+    except EngineUnavailable as exc:
+        return {
+            "state": "missing" if exc.code == "engine_missing_index" else "stale",
+            "chunks": len(chunks),
+            "message": str(exc),
+            "code": exc.code,
+            "key": manifest["key"],
+        }
+    return {
+        "state": "ready",
+        "chunks": int(ready.get("chunk_count") or len(chunks)),
+        "documents": len(documents),
+        "key": manifest["key"],
+        "message": "检索索引已就绪。",
+    }
+
+
+@router.get("/teacher/courses/{course_id}/knowledge-index")
+def knowledge_index_status(course_id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    course_access(db, user, course_id)
+    settings = get_settings()
+    if not settings.knowledge_engine_enabled:
+        return ok({"enabled": False, "message": "当前部署未启用正式知识引擎。"})
+    return ok(
+        {
+            "enabled": True,
+            "engine_space": engine.engine_space(settings),
+            "student": _index_state(db, user, settings, course_id, teaching=False),
+            "staff": _index_state(db, user, settings, course_id, teaching=True),
+        }
+    )
+
+
 @router.post("/teacher/courses/{course_id}/knowledge-index")
-def build_knowledge_index(course_id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
+def build_knowledge_index(
+    course_id: str,
+    force: bool = False,
+    user: User = Depends(teacher),
+    db: Session = Depends(get_db),
+):
     """Build the scope-isolated RAG-Anything index for this course (teacher prep step)."""
     course_access(db, user, course_id)
     settings = get_settings()
     if not settings.knowledge_engine_enabled:
         raise HTTPException(409, "当前部署未启用正式知识引擎。")
+    from app.adapters.knowledge_engine import EngineUnavailable
     from app.services import engine_retrieval
 
     try:
-        student = engine_retrieval.build_student_index(db, course_id)
-        staff = engine_retrieval.build_indexes_for_user(db, user, course_scope=[course_id])
-    except Exception as exc:
-        from app.adapters.knowledge_engine import EngineUnavailable
-
-        if isinstance(exc, EngineUnavailable):
-            raise HTTPException(503, str(exc)) from None
-        raise
-    return ok({"student": student, "staff": staff})
+        student = engine_retrieval.build_student_index(db, course_id, force=force)
+        staff = engine_retrieval.build_indexes_for_user(db, user, course_scope=[course_id], force=force)
+    except EngineUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    return ok({"student": student, "staff": staff, "status": _index_state(db, user, settings, course_id, teaching=False)})
 
 
 def managed(db, user, id):
@@ -156,11 +215,16 @@ def upload(
 def index(id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
     doc = managed(db, user, id)
     settings = get_settings()
-    if doc.status == "indexed" and doc.embedding_space == space(settings):
-        return ok(document_public(db, doc), reused=True)
     chunks = list(
         db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == id).order_by(DocumentChunk.position))
     )
+    if (
+        doc.status == "indexed"
+        and doc.embedding_space == space(settings)
+        and chunks
+        and all(valid_vector(c.vector, settings.embedding_dim) for c in chunks)
+    ):
+        return ok(document_public(db, doc), reused=True)
     try:
         vectors = embed(settings, [f"{c.chapter}\n{c.content}" for c in chunks])
     except EmbeddingUnavailable as exc:
@@ -185,8 +249,18 @@ def publication(id: str, payload: Publication, user: User = Depends(teacher), db
     # for irregular historical data; publishing or remapping is always checked.
     if payload.knowledge_ids and (payload.published or changed):
         require_course_knowledge(db, user, doc.course_id, payload.knowledge_ids)
-    if payload.published and doc.status != "indexed":
-        raise HTTPException(422, "请先成功建立索引再发布。")
+    if payload.published:
+        settings = get_settings()
+        chunks = list(
+            db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == id))
+        )
+        if (
+            doc.status != "indexed"
+            or doc.embedding_space != space(settings)
+            or not chunks
+            or not all(valid_vector(c.vector, settings.embedding_dim) for c in chunks)
+        ):
+            raise HTTPException(422, "请先成功建立完整索引再发布。")
     doc.published, doc.knowledge_ids = payload.published, payload.knowledge_ids
     db.commit()
     return ok(document_public(db, doc))

@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     embedding_base_url: str = "https://api.siliconflow.cn/v1"
     embedding_api_key: str = ""
     embedding_model: str = "BAAI/bge-m3"
-    embedding_dim: int = Field(default=1024, ge=8, le=16384)
+    embedding_dim: int = Field(default=1024, ge=2, le=16384)
     # Single formal knowledge chain: RAG-Anything (LightRAG engine). SQL stays authoritative
     # for sources/permissions; engine indexes are derived, scope-isolated and rebuildable.
     # Enabled in the delivered deployment/acceptance configuration; the legacy dense/rag2

@@ -1,5 +1,6 @@
 """Course-scoped retrieval. SQL is authoritative; model suggestions never write graph edges."""
 
+import math
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,10 +41,22 @@ class Retrieval(BaseModel):
     diagnostics: RagTrace | None = None
 
 
+def valid_vector(vector, dim: int) -> bool:
+    if not isinstance(vector, list) or len(vector) != dim:
+        return False
+    return all(
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+        for value in vector
+    )
+
+
 def document_public(db, document):
     chunks = list(db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == document.id)))
     count = len(chunks)
-    vector_count = sum(bool(c.vector) for c in chunks)
+    dim = get_settings().embedding_dim
+    vector_count = sum(valid_vector(c.vector, dim) for c in chunks)
     return {
         **{
             k: getattr(document, k)
