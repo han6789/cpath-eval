@@ -45,6 +45,7 @@ typing_extensions==4.16.0
 tzdata==2026.5
 uvicorn==0.54.0
 watchfiles==1.3.0
-websockets==17.3
+# websockets 16.1.1 is required by google-genai 1.75.0 in requirements-engine.lock.txt.
+websockets==16.1.1
 wheel==0.48.0
 xlsxwriter==3.3.0

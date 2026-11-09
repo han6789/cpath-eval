@@ -1,7 +1,12 @@
 # RAG-Anything knowledge engine dependency lock.
 # Resolved in Miniconda cpatheval / Python 3.11.17 on 2026-11-08 (Windows).
-# Install AFTER requirements.lock.txt:
-#   python -m pip install -r requirements.lock.txt -r requirements-engine.lock.txt
+# Install AFTER requirements.lock.txt. RAG-Anything declares MinerU for multimodal parsing,
+# but this product does not use its parser (we feed structured text chunks). Install with
+# --no-deps so pip does not pull the multi-GB MinerU/torch stack:
+#   python -m pip install -r requirements.lock.txt
+#   python -m pip install --no-deps -r requirements-engine.lock.txt
+# `pip check` will report `raganything requires mineru`; that import is lazy and unused on
+# the text/code/table path. Scanned PDF/figure OCR is out of first-release scope.
 #
 # Scope: the formal knowledge chain (RAG-Anything 1.4.4 + LightRAG 1.4.9.9) used for
 # textbook indexing, entity/relation extraction, hybrid retrieval and QA context.

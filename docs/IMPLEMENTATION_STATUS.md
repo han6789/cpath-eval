@@ -1,5 +1,18 @@
 # 实施进度
 
+## 成品化真实闭环与阶段一正确性修复（2026-11-09，codex/3.6-release）
+
+- **范围**：新建隔离库 `backend/outputs/productization-20261109/e2e/e2e.db` 与独立索引目录；真实桌面浏览器、DashScope `deepseek-v4.1-flash`、SiliconFlow `bge-m3`、Judge0 `ce.judge0.com`。未改 `.env`/开发库/历史验收库。
+- **修正历史口径**：旧 30 题/浏览器报告中的“用旧课程走查”“API 提交代替浏览器”“助手预审代替人工签署”“检索重合率代替质量”均不成立；本轮改为从零建课、浏览器编辑 Monaco 并正式提交、逐题保留真实回答与引用，且明确人工签署未完成。
+- **阶段一（知识引擎正确性）PASS**：索引身份加入逐块内容摘要、索引格式代次；按 scope key 跨进程锁；staging + 备份替换，失败不写 ready、保留旧代次；检索前校验文件/向量维数/有限值/非零/来源映射，并核对引擎内容与 SQL 原文。真实成功（68 块 3.5s）、真实失败（Embedding 401，无 ready/无 staging）、重启复用均通过；新增 14 项引擎回归（含并发、损坏索引、内容错配）。
+- **阶段二（统一产物，部分完成）PASS**：问答、全文分析、目录/正文/题目统一使用 SQL `DocumentChunk`；全文分析真实 2 批 16 块，可暂停/恢复/重试，教师逐项舍弃/保留；目录与正文由分析结果生成。同步局部抽取仍保留，未删除；引擎通用实体候选未用于教师候选。
+- **阶段三（界面/合同）PASS**：新增教师“课程检索索引”面板与 GET/POST 状态；修复无代码小节阻断整课审核；允许首次发布前用草稿版知识点绑定练习题；修复“教材要求学生掌握”被误判为掌握度断言；模型多返回 `feedback.level_note` 时允许一次有界 schema 修复；修复快速连续标记阅读的闭包竞态。
+- **阶段四（真实浏览器）PASS**：教师从零创建课程→上传 158 块授权教材→建立索引→16 块全文分析→审核候选→生成/修改 4 章 9 节目录→9 节正文→修正 1.2 期望输出后 Judge0 通过→第 2 版发布→配置 1 道客观题/1 道编程题→第 3 版发布。学生阅读 1/9 并恢复位置→AI 问答 2 处可定位引用→客观题 100→Monaco 编辑/自测真实输出 15/正式提交 `accepted` 100→学习记录新增。截图 `backend/outputs/productization-20261109/e2e/shots/`。
+- **阶段五（30 题/安全）PASS（助手预审）**：固定 30 题 30/30 真实 LLM，29/30 逐字核验引用；Q10 模型服务暂不可用、Q30 schema 多字段，均修复后复跑通过；助手预审 30/30 正确切题，**独立人工签署未完成**。跨课程 404；提示注入拒绝泄漏；已发布绑定资料撤回被 409 保护；Judge0 真实 `ConnectError` 后恢复。
+- **费用**：既有记录 3.542786 元 + 未入账 30 题预留 0.25 = 保守起点 3.80 元；本轮新增保守估算 0.819 元；累计 **4.619/5.00 元**，剩余 0.381 元；非提供商账单。
+- **测试**：后端针对性 108 passed、全量修复前 643 passed（最终全量见下条提交）；前端 328 passed/47 文件；Ruff 通过；`tsc -b` 通过。
+- **未完成**：旧 dense/rag2/rag_lexical 删除与默认翻转；两套 requirements 干净安装复验、MinerU 声明、许可证；新目录备份恢复演练；独立教师 30 题签署；真实模型认证/超时/断网故障注入；正式 PostgreSQL/服务器/并发验收。详见 [成品化真实验收](PRODUCTIZATION_20261109.md)。
+
 ## 索引失败误报修复 + 首版范围收敛（2026-11-09）
 
 - **修复（关键 bug）**：浏览器验收环境初始化时，教材索引发生真实模型超时（`EngineUnavailable`），但 LightRAG 仅记录"Failed to extract document"并不抛错，旧 `build_index` 仍写 `_ready.json` 返回成功——**失败被误报为索引完成**。现 `build_index` 在 `ainsert` 后核对 `doc_status.get_status_counts()`，存在 `failed` 或 `processed < 插入数` 即抛 `engine_partial_failure`，`build_course_index` 不写就绪标记、不留半成品索引。新增回归 `test_build_index_partial_failure_raises`、`test_build_course_index_failure_leaves_no_ready`；引擎测试 7 项通过、Ruff 通过。

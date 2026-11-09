@@ -29,6 +29,10 @@
   教师私有资料、隐藏测试、标准答案、个人成绩不进入学生索引。
 - 发布/撤回改变可见文档集 → scope key 改变 → 旧索引不再被查询；`sources_current` 再做防御性复核。
 - 构建采用临时目录 + 原子 `os.replace` + `_ready.json` 标记，失败不产生半成品索引、不污染旧发布版。
+- 索引身份 = 引擎版本 + Embedding 空间（含维数）+ `INDEX_FORMAT_VERSION` + 课程/发布版 + 文档内容哈希 + **逐块内容摘要**；切换文本模型不会失效，换 Embedding、解析内容、分块或索引格式会自然产生新代次。
+- 构建按 scope key 加跨进程文件锁；成功后在备份保护下替换旧代次，失败只清理 staging 并保留旧就绪索引。重启后按就绪标记与文件完整性复用。
+- 就绪不等于“有 `_ready.json`”：检索前还会校验 `vdb_chunks.json` / `kv_store_text_chunks.json` / `kv_store_full_docs.json` 存在、向量维数、有限值、非零范数、片段数与来源映射；损坏索引拒绝查询。
+- 检索结果只用 `file_path` 找回 SQL `DocumentChunk`，并核对引擎返回内容与 SQL 原文一致；不一致的指针不展示。
 
 ## 4. 启用配置（不改 .env 即可验收）
 
@@ -67,7 +71,8 @@ dense/rag2/rag_lexical 生产入口及其纯实现细节测试。
 
 ```bash
 cd backend
-python -m pip install -r requirements.lock.txt -r requirements-engine.lock.txt
+python -m pip install -r requirements.lock.txt
+python -m pip install --no-deps -r requirements-engine.lock.txt
 # 配置环境变量（见第 4 节）后：
 alembic upgrade head
 uvicorn app.main:app --host 0.0.0.0 --port 8000
@@ -100,6 +105,10 @@ python -m app.worker
   扫描 PDF、教材图示 OCR、图片理解均不宣称支持，UI 不得展示相应能力。教材解析继续用既有有界、保位置
   解析器（DOCX/PPTX/PDF 文字层/TXT/MD）。不再将 MinerU/torch/视觉模型列为待解锁阻塞；如未来需要图示，
   另行立项并核对许可证与模型权重条款。
-- **旧链路清理（R5）**：dense/rag2/rag_lexical 仍作为回滚回退保留，待完整真实验收通过后删除并翻转默认。
-- **知识抽取统一（R2）**：`book_analysis`/`course_extraction` 尚未改为复用引擎实体/关系候选，仍走既有
-  抽取合同；列为后续阶段。
+- **旧链路清理（R5，未完成）**：dense/rag2/rag_lexical 仍作为回滚回退保留；代码默认
+  `KNOWLEDGE_ENGINE_ENABLED=false` 尚未翻转，交付/验收环境显式置 true。最终清理需在全量回归后执行，
+  不能把“默认关闭旧链路”当成已删除。
+- **知识抽取统一（R2，部分完成）**：问答检索、全文分析（`book_analysis`）、目录/正文/题目现在都以
+  SQL `DocumentChunk` 为唯一可定位解析产物；全文分析是持久化、分批、可暂停/重试/恢复的教师任务，并按
+  文档/分块哈希校验复用。同步“局部原文抽取”仍保留为补充入口，尚未删除。引擎 `graph=True` 的通用实体
+  抽取未用于教师知识候选；候选抽取属于 `book_analysis` 的领域合同，不冒称全部由 RAG-Anything 完成。
