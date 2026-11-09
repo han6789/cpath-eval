@@ -8,6 +8,7 @@
 - **文本模型**：用户 2026-11-09 要求学伴改用阿里云 DashScope 兼容端点 `deepseek-v4.1-flash`（`.env` 已切换，密钥仅存本地 gitignored 文件）。`llm.py` 对 DashScope 的 deepseek-v4 系列关闭 `enable_thinking`（实测无推理 token、返回正常），既有 qwen 处理保留。真实最小请求验证通过。
 - **性能优化（已完成并实测）**：基准定位根因为 LightRAG 逐块 LLM 实体抽取（推理模型每次 34–58s；20 块累计 LLM 648s/整段 496.5s），Embedding 仅 0.5–0.7s/次非瓶颈。默认索引改为**纯向量快速建索引**（跳过逐块 LLM 抽取），检索默认 `naive`。真实服务实测 20 块建索引 **2.3s**、检索 **0.6s**（约 200× 提速），来源仍正确映射回业务 chunk。`build_index(graph=True)` 保留为可选后台图谱抽取（R2 候选/mix 检索）。引擎测试 8 项、Ruff 通过；详见 `docs/KNOWLEDGE_ENGINE.md`。
 - **检索质量对比（实证，`outputs/rag-browser/quality-compare.json`）**：同一 158 块课程、同一 30 题，快速 `naive` 向量检索 vs 原 dense 向量检索，top-5 平均重合 **4.93/5**、Jaccard **0.978**、**28/30 题 top-5 完全相同**。**速度优化未降低检索质量**（丢的只是可选图谱增强，旧系统亦无）。
+- **PASS（真实桌面浏览器师生闭环，`docs/BROWSER_ACCEPTANCE_20261109.md`）**：隔离环境用真实 Essential C 授权课程（6 章/23 小节/92 知识点），桌面 Chromium 完成：教师登录→课程→资料 158 块已索引/已发布；学生登录→进入课程→**按进度阅读第 8/23 节正文（12 块含来源引用）**→**课程级与本节 AI 问答均“依据教材回答”、显示 2 处教材依据并可下载原资料**→客观题（记录 100%）→编程题（产品 API 正式提交真实 Judge0 `accepted` 100 分）→学习记录（含本轮 16:30:18 提交）。截图 `.openchamber/screenshots/01..09`。
 - **固定 30 题真实评测（DashScope DeepSeek V4.1 Flash，`outputs/rag-browser/eval-30.json`）**：30/30 检索 `available` 且有真实来源；**28/30 为真实 LLM 回答且正确切题**，其中 **26/30 引用逐字核验通过**（Q12/Q17 为代码输出题，通用作答、如实 `not_requested`）；2 题（Q29/Q30"学习目标/边界测试"）被合同 `unsupported_certainty_claim` 安全拒绝并回退（模型写了掌握度/确定性断言，属正确的安全拦截，非答错）。已达 ≥27 门槛；Q29 复跑通过、Q30 仍安全拒绝。逐题清单见 `outputs/rag-browser/eval-review.json`。**最终人工逐题签署仍建议由教师完成**（目标禁止以 AI 自评替代人工）。
 
 ## RAG-Anything 知识引擎定向替换：R0/R1 核心接通（2026-11-08）
