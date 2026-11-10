@@ -1,6 +1,7 @@
 """I0/I1: isolated SQL only; any judge adapter in regression tests is test_mock."""
 
 from copy import deepcopy
+from .engine_support import install_test_engine
 
 import pytest
 from sqlalchemy import select, text
@@ -439,7 +440,7 @@ def test_draft_prerequisite_not_used_until_publish(client, headers, factory):
         )
 
 
-def test_document_provenance_and_private_rag_resource_scope(client, headers, factory, monkeypatch):
+def test_document_provenance_and_private_rag_resource_scope(client, headers, factory, monkeypatch, tmp_path):
     from app.adapters.embedding import space
     from app.config import get_settings
     from app.models import CourseDocument, DocumentChunk
@@ -496,7 +497,7 @@ def test_document_provenance_and_private_rag_resource_scope(client, headers, fac
     assert client.get("/api/v1/materials/shared/source", headers=student).status_code == 200
     assert client.get("/api/v1/materials/private/source", headers=student).status_code == 404
     assert client.delete("/api/v1/teacher/materials/shared", headers=teacher).status_code == 409
-    monkeypatch.setattr(materials, "embed", lambda settings, texts: [[1.0, 0.0]])  # test_mock
+    install_test_engine(monkeypatch, factory, tmp_path, [1.0, 0.0])
     with factory() as db:
         result = materials.retrieve(db, db.get(User, "student"), query="整数输入", course_scope=["course-c"])
         assert {s.document_id for s in result.sources} == {"shared"}

@@ -1,37 +1,73 @@
-# 3.6 部署与运维
+# CPathEval 交付与使用手册
 
-本页面向部署人员。教师和学生通过网页使用课程、练习与问答，无须处理模型、数据库或 Git。
+更新：2026-11-10。本文统一部署、升级、启停、备份恢复及教师/学生快速上手；技术细节见 [知识引擎](KNOWLEDGE_ENGINE.md)，本轮检查见 [收尾记录](PRODUCTIZATION_20261110.md)。历史阶段报告不替代本手册。
 
-## 本机升级
+这是收尾候选版。已有本机工程与限定真实流程记录；**独立人工签署、干净环境安装、许可证核对、完整真实故障演练、PostgreSQL 与正式服务器验收尚未完成**。下列命令是运维步骤，不表示本轮执行过安装、部署或恢复演练。
 
-使用 Miniconda `cpatheval`，后端命令始终从 `backend/` 执行。升级已有库时不要运行 bootstrap/seed，不要覆盖 `.env`。
+## 1. 配置与安装
 
-停止当前 API 和 worker。先备份 SQLite，再执行迁移：
+本机使用 Miniconda `cpatheval` / Python 3.11、Node.js 22。已有环境直接激活；只有尚不存在该环境时才创建，不创建 venv。
+
+```powershell
+cd D:\CPathEval
+# 仅首次：conda create -n cpatheval python=3.11 pip -y
+conda activate cpatheval
+python -m pip install -r backend/requirements.lock.txt
+python -m pip install --no-deps -r backend/requirements-engine.lock.txt
+python -m pip install --no-deps -e './backend[dev]'
+cd frontend
+npm ci
+cd ..
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+两套 requirements 必须按顺序安装。引擎锁清单使用 `--no-deps`，未安装上游声明的 MinerU/OCR 栈；因此不能宣称 `pip check` 无缺项，也不能宣称完整依赖闭包或干净安装已验收。首版使用已有有界解析器提供文字、代码、表格，不提供扫描 PDF/图示 OCR/视觉模型。`scripts/setup.ps1` 使用同一安装顺序；本轮未重新安装。
+
+编辑根目录 `.env`，保留已有秘密，不覆盖运行配置。至少核对：
+
+```dotenv
+DATABASE_URL=sqlite:///./cpatheval.db
+GRAPH_BACKEND=sql
+LEGACY_LEARNING_ENABLED=false
+ALLOW_DEMO_ACCOUNTS=false
+KNOWLEDGE_ENGINE_ENABLED=true
+KNOWLEDGE_ENGINE_DIR=./knowledge_engine
+EMBEDDING_BASE_URL=你的兼容服务地址
+EMBEDDING_MODEL=你的向量模型
+EMBEDDING_DIM=实际向量维数
+EMBEDDING_API_KEY=仅本机填写
+LLM_BASE_URL=你的兼容接口地址
+LLM_MODEL=你的文本模型
+LLM_API_KEY=仅本机填写
+JUDGE0_URL=实际Judge0地址
+JUDGE0_API_KEY=仅本机填写
+JUDGE0_AUTH_HEADER=X-Auth-Token
+JUDGE0_LANGUAGE_ID=实例实际C语言ID
+```
+
+上面是配置说明，须替换占位值。API 从 `backend/` 启动，SQLite 与相对索引目录均相对此目录。`KNOWLEDGE_ENGINE_ENABLED` 代码默认 true；false 只停用检索，没有旧链路回退。旧 `RAG_MODE` / `RAG_RERANKER_*` / `RAG_GRAPH_*` / `RAG_MIN_SIMILARITY` / `RAG_CONTEXT_CHARS` 已无作用，升级时可手工移除旧配置。
+
+Judge0 必须为实际可用服务。按该实例语言清单核对 C 编译器，不能凭其他实例的 ID 推断。更改服务参数后重启 API 与 worker。生产不执行宿主机提交代码，不启用 mock；服务失败不计为学生错误成绩。
+
+## 2. 已有环境升级与新库
+
+已有库：先停服务并按第 5 节备份，保留对应程序版本和环境清单，再迁移。不要 bootstrap、重导 seed 或复制验收库到业务环境。
 
 ```powershell
 cd D:\CPathEval\backend
 conda activate cpatheval
-python -m tools.database_backup --source .\cpatheval.db --destination D:\CPathEval-backups\before-36.db
 python -m alembic upgrade head
 python -m alembic current
 ```
 
-目标备份文件必须不存在；每次使用新的文件名。备份包含课程原件、正文、题目及学习记录。保留旧程序版本，迁移后先检查健康接口和原有数据，再恢复服务。
-
-根目录 `.env` 配置实际数据库、Judge0、Embedding 和模型。`GRAPH_BACKEND=sql`，`RAG_MODE=rag2`，正式部署保持 `LEGACY_LEARNING_ENABLED=false`；先不启用图谱检索或付费重排，按真实效果决定是否启用。模型认证错误必须修正，不能用规则回复冒充 AI 回答。
-
-从仓库根目录分别运行 `scripts/run-backend.ps1`、`scripts/run-worker.ps1`、`scripts/run-frontend.ps1`。仅 API 启动不会完成正式判题。公网教学应使用受控的 Judge0 实例；不运行宿主机编译器，不把公共 CE 队列视为可保证的教学基础设施。
-
-## 新数据库与真实账户
-
-正式部署 `ALLOW_DEMO_ACCOUNTS=false`。全新库只执行 `python -m alembic upgrade head`，不需要导入演示资源。通过本地运维命令创建实际账户；密码从隐藏输入提示读取，不作为命令参数或写入文档：
+全新库也只执行迁移，然后创建真实账户，不导入演示成绩：
 
 ```powershell
 python -m tools.accounts create --username teacher01 --name 教师姓名 --role teacher
 python -m tools.accounts create --username student01 --name 学生姓名 --role student
 ```
 
-教师登录后建立课程。运维人员查看已创建教学班并加入学生：
+密码由隐藏提示输入，不写进参数或文档。教师建课后，运维人员查看教学班并加入学生：
 
 ```powershell
 python -m tools.accounts classes
@@ -39,31 +75,117 @@ python -m tools.accounts enroll --username student01 --class-id 实际教学班I
 python -m tools.accounts password --username student01
 ```
 
-重复入班不生成重复记录；重置密码使旧登录会话失效。创建账户不会生成成绩、知识掌握度或学习路径。命令需要服务器数据库访问权，仅由部署人员执行。
+重置密码会使旧会话失效；重复入班不产生重复记录。正式环境关闭演示账号。演示资源仍须保留来源/演示标记，不冒充真实教材授权或真实学生成绩。
 
-## 容器部署
+## 3. 本机启停与运行检查
 
-Compose 默认使用 PostgreSQL + SQL 图谱，不再要求 Neo4j，初始化只执行 Alembic 迁移，不导入演示用户和资源。先在 `.env` 配置独立的数据库密码和外部服务，再执行：
+从仓库根目录打开三个终端分别运行：
 
 ```powershell
+.\scripts\run-backend.ps1
+.\scripts\run-worker.ps1
+.\scripts\run-frontend.ps1
+```
+
+网页为 `http://127.0.0.1:5173`，API 文档为 `http://127.0.0.1:8000/docs`，健康接口为 `http://127.0.0.1:8000/api/v1/health`。检查健康响应和 schema 就绪，再登录。仅启动 API 不会完成正式提交；SQLite 本机只运行一个评测 worker。
+
+停止时先停止接收新操作，等待正在执行的提交完成，再在各终端 Ctrl+C；重启使用同一脚本，不删库、不重新 seed。维护中断后的任务状态须核对，不把未完成任务写为成功。依赖 SSH 隧道的 Judge0 需保持 `scripts/run-judge0-tunnel.ps1` 终端运行；隧道中断会导致服务不可用，实际网络/认证/超时全套演练仍未验收。
+
+当前脚本使用 Vite 开发服务器，不能作为正式公网部署验收。目标服务器需由部署人员配置进程守护、HTTPS 反向代理、访问策略、备份权限、容量与监控，不能把本机成功当作目标机通过。
+
+### 已有自托管 Judge0 的启停
+
+仓库保留 `deploy/judge0/compose.yaml` 与配置辅助脚本。历史实例目录为服务器 `/opt/cpatheval-judge0/judge0-v1.13.1`；下列命令仅适用于已经配置密码和 API token 的该实例，新服务器需另行核对配置，不能盲目重新生成运行中数据库密码。
+
+```bash
+cd /opt/cpatheval-judge0/judge0-v1.13.1
+docker compose -f compose.yaml up -d
+docker compose -f compose.yaml ps
+docker compose -f compose.yaml logs --tail=100 server workers
+# 停止并保留数据卷：
+docker compose -f compose.yaml stop
+```
+
+该配置 API 仅绑定服务器 `127.0.0.1:2358`，数据库与 Redis 不发布端口；Judge0 特权沙箱仍需独立安全运维。日志不得包含源代码、隐藏用例或凭据。首次使用本机隧道辅助工具时，另装 `scripts/requirements-judge0-tunnel.txt`，然后从根目录运行隧道脚本，核验 SSH 主机身份并交互输入密码，不保存密码到仓库。
+
+```powershell
+cd D:\CPathEval
+conda run -n cpatheval python -m pip install -r scripts/requirements-judge0-tunnel.txt
+.\scripts\run-judge0-tunnel.ps1
+```
+
+此历史隧道将本机 `127.0.0.1:12358` 转发到远端回环 API；匹配配置 `JUDGE0_URL=http://127.0.0.1:12358`、私密 token 和实际 C 编译器 ID，再启动 API/worker。隧道终端须持续运行。以上是现有部署的操作说明，本轮没有执行服务部署、Judge0 探针或真实提交，正式服务器与完整故障演练仍未验收。
+
+## 4. 容器部署候选流程
+
+`compose.yaml` 默认 PostgreSQL + SQL，不依赖 Neo4j。后端镜像配置为安装两套依赖并包含账户/备份工具；API 与 worker 共享持久化知识引擎卷，索引目录固定为 `/data/knowledge_engine`。`.env` 配置独立 `POSTGRES_PASSWORD` 与外部服务；密码若含 URL 特殊字符须处理连接字符串。构建使用 Linux 依赖，**本轮未构建镜像或实测容器**。
+
+```powershell
+cd D:\CPathEval
 docker compose config --quiet
 docker compose up --build -d
-docker compose exec api python -m tools.accounts create --username teacher01 --name 教师姓名 --role teacher
-docker compose logs --tail=100 api worker
+docker compose ps
+docker compose logs --tail=100 init api worker
+# 停止，保留卷：
+docker compose stop
+# 再启动已有容器：
+docker compose start
 ```
 
-默认端口只绑定回环地址，公网访问需要由部署人员配置反向代理、HTTPS 和访问策略。`legacy-graph` profile 仅保留旧投影容器，不属于正式使用的必需服务。不要使用 `down -v` 清理教学数据。
+首次启动按 PostgreSQL 健康 → Alembic init → API/worker/web 顺序；使用 `docker compose exec api python -m tools.accounts ...` 管理真实账户。宿主端口绑定回环地址；不要使用 `down -v` 删除已有数据卷。Neo4j 的 `legacy-graph` profile 只为历史投影兼容。
 
-本轮未将 Docker/PostgreSQL 正式服务器部署写为通过；部署到目标机器后必须重新验收。
+PostgreSQL 迁移、并发领取任务、备份/恢复、容器依赖与卷权限、HTTPS 及正式服务器均为 **NOT_RUN**，部署人员需在目标环境逐项验收后再作上线判断。
 
-## 恢复与验收
+## 5. 备份与恢复步骤
 
-SQLite 恢复时先停止 API/worker，把已核验备份恢复到新路径，不直接覆盖原库：
+本轮不重跑备份恢复。SQL 是权威数据：包括用户、课程版、教材原件/片段、题目、成绩、阅读与会话记录及 `alembic_version`。备份含教材与个人数据，保存在受控目录，不上传 Git。
+
+SQLite：先停止 API/worker，确认 `.env` 实际数据库路径；以下示例按默认路径，每次使用尚不存在的目标文件名：
 
 ```powershell
-python -m tools.database_backup --source D:\CPathEval-backups\before-36.db --destination D:\CPathEval-restored\cpatheval.db
+cd D:\CPathEval\backend
+conda activate cpatheval
+python -m tools.database_backup --source .\cpatheval.db --destination D:\CPathEval-backups\before-upgrade-唯一时间.db
+# 恢复到新路径，不覆盖现库：
+python -m tools.database_backup --source D:\CPathEval-backups\before-upgrade-唯一时间.db --destination D:\CPathEval-restored\cpatheval.db
 ```
 
-工具使用 SQLite backup API，包含 WAL 中已提交数据，并执行完整性检查；它不备份 `.env` 或外部 Judge0 服务。旧库恢复后配合对应程序版本，或在恢复副本上重新执行迁移。PostgreSQL 使用部署环境的数据库备份工具，另做实际恢复演练，不能把 SQLite 验收当成 PostgreSQL 已通过。
+工具使用 SQLite backup API，包含 WAL 中已提交数据并检查完整性。不要仅复制运行中的主 `.db` 而漏掉 WAL；目标必须是新文件。恢复后将 `DATABASE_URL` 指向恢复副本，使用对应程序版本，必要时只对副本迁移；核对健康、账户、课程、原件、历史记录和权限，再恢复业务。
 
-交付前至少检查：健康接口 schema ready、原用户可登录、学生之间/教师课程之间隔离、阅读记录恢复、客观题判分、Judge0 自测和正式提交、学伴成功/失败提示、教师回读结果。外部故障时保留已有成绩与草稿，不伪造成功或启用 mock。
+`KNOWLEDGE_ENGINE_DIR` 是派生索引，可停服务后整体备份，也可由 SQL 原文重建；丢弃索引不丢业务数据，但重建会调用 Embedding 并可能收费。恢复或升级后，教师显式检查学生与教师索引状态；只复用匹配当前发布版、资料、分块和向量空间的完整索引。
+
+`.env`、外部 Judge0 及其数据库/队列不在上述 SQLite 备份内，须独立受控保管。PostgreSQL 应使用目标环境的数据库备份工具（如 `pg_dump`/`pg_restore`）并在新库恢复核对；本项目尚未完成该验收，不套用 SQLite 命令。旧版 SQLite 成功记录不等于本轮恢复、真实灾难或 PostgreSQL 演练通过。
+
+## 6. 教师快速上手
+
+1. 使用运维创建的教师账户登录，在“我的课程”建课；安排学生入班。
+2. 进入教学资料，导入有使用授权的 TXT/MD/DOCX/PPTX/PDF 文字层文件。仅解析不调用 Embedding；资料“建立/检查索引”准备 SQL 向量。失败时保留原文，修正配置后再重试。
+3. 在全文分析/候选审核中逐项核对来源、知识和关系；编排章、节、正文及练习。AI 生成内容需教师审核，不能把自动结果视为人工确认。
+4. 需要学生使用的原件先发布资料，并在课程版中关联为“课程学生”资源。资料发布与课程版发布是两个步骤；不把教师私有资料带入学生范围。
+5. 保存草稿 → 送审 → 审核通过 → 明确发布。发布检查页与资料库均有“课程检索索引”；资料或当前发布版变化后会重新读取状态，提示“课程检索索引需要更新”。点击建立/更新，等待实际就绪。
+6. 核对“学生检索”和“教师备课检索”各自状态；等待发布、缺失、损坏或失败不会显示为就绪。状态刷新只读，不自动发起付费建索引。无学生可见资料时先完成两层发布。
+7. 查看真实阅读、客观题与编程提交记录；资料未覆盖、服务错误或学生尚未提交时保留真实空态。
+
+单份文件/格式限制见知识引擎格式矩阵及界面提示。换 Embedding 模型/维数、修改资料分块或发布新版本会更换索引身份；只换文本模型不会使纯向量索引失效。发布旧版本的历史原件受保护，不通过删除它们绕过发布约束。
+
+## 7. 学生快速上手
+
+1. 用学校/运维分配的账户登录；没有课程时联系教师核对入班与发布状态。
+2. 从课程首页继续阅读章、节，阅读位置可恢复。阅读与 AI 问答不增加客观成绩或推断掌握度。
+3. 在当前课程/小节向 AI 学伴提问，展开来源核对原文与位置。无课程证据、未核验引文或服务失败按真实状态显示；逐字匹配不保证每项推论正确。
+4. 完成客观题；编程练习先编辑 C 代码与公开样例输入。“运行自测”仅检查这份输入的运行输出，不计分；“正式提交”才由 worker 调用 Judge0 判题。隐藏用例不展示。
+5. 在学习记录回读自己的作答和提交。排队、网络错误或服务错误时保留代码，按页面状态处理，不反复点击制造重复提交；访问不到他人成绩或未发布资料。
+
+## 8. 已知边界与验收口径
+
+| 项目 | 当前事实 |
+|---|---|
+| 人工质量签署 | 固定 30 题有助手预审；独立教师逐题正确性、逐结论引用支持性及正式签署未完成。 |
+| 干净安装 | 两套锁文件的全新环境安装、完整依赖闭包及 Linux 镜像构建未验收；MinerU 是上游声明但首版未装的解析路径依赖。 |
+| 许可证/授权 | 依赖、模型/权重、教材及再分发条件的完整核对未完成；已有资源来源/演示标记保留，不宣称许可证审计通过。 |
+| 真实故障演练 | 有个别历史失败记录和本地 test_mock 故障回归；完整真实认证失败、超时、断网、恢复演练未完成。 |
+| PostgreSQL/服务器 | 正式数据库迁移/并发/恢复、HTTPS、目标班级容量与正式服务器均未验收。 |
+| 备份恢复 | 保留以前限定 SQLite 记录；本轮按要求不重跑，不宣称正式灾备通过。 |
+| 内容与产品范围 | OCR/图示/图片理解、SSO、教学质量实验及正式容量保证不属于已交付并验收能力；历史研究路径和掌握度预测默认停用。 |
+
+2026-11-10 本轮仅进行旧入口清理、界面提示及文档合并和本地回归。不重跑从零浏览器验收、30 题、真实 Judge0 提交与备份恢复；不新增付费评测，保守余额约 0.38 元，未把估算当作提供商账单。最终本地测试数与提交结果记录在 [实施状态](IMPLEMENTATION_STATUS.md)。

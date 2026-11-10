@@ -54,8 +54,10 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
         `/teacher/materials?course_id=${encodeURIComponent(course)}`,
       ),
   });
-  const refresh = () =>
+  const refresh = () => {
     cache.invalidateQueries({ queryKey: ["course-materials"] });
+    cache.invalidateQueries({ queryKey: ["knowledge-index", course] });
+  };
   const upload = useMutation({
     retry: false,
     mutationFn: async (buildIndex: boolean) => {

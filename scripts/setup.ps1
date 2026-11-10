@@ -6,9 +6,13 @@ if (-not ($envList.envs | Where-Object { (Split-Path $_ -Leaf) -eq 'cpatheval' }
     conda create -n cpatheval python=3.11 pip -y
     if ($LASTEXITCODE) { throw 'Miniconda 环境创建失败' }
 }
-conda run -n cpatheval python -m pip install -e './backend[dev]'
+conda run -n cpatheval python -m pip install -r backend/requirements.lock.txt
+if ($LASTEXITCODE) { throw '后端基础依赖安装失败' }
+conda run -n cpatheval python -m pip install --no-deps -r backend/requirements-engine.lock.txt
+if ($LASTEXITCODE) { throw '知识引擎依赖安装失败' }
+conda run -n cpatheval python -m pip install --no-deps -e './backend[dev]'
 if ($LASTEXITCODE) { throw '后端依赖安装失败' }
 if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env' }
 Push-Location frontend
 try { npm ci; if ($LASTEXITCODE) { throw '前端依赖安装失败' } } finally { Pop-Location }
-Write-Host '请编辑 .env 设置 DEMO_PASSWORD（至少12位），然后执行：cd backend; conda run -n cpatheval python -m app.bootstrap'
+Write-Host '依赖安装结束。请按 docs/DEPLOYMENT_36.md 配置服务、迁移数据库并创建真实账户；已有环境不要 bootstrap 或导入种子。'

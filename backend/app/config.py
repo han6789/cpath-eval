@@ -35,22 +35,11 @@ class Settings(BaseSettings):
     embedding_dim: int = Field(default=1024, ge=2, le=16384)
     # Single formal knowledge chain: RAG-Anything (LightRAG engine). SQL stays authoritative
     # for sources/permissions; engine indexes are derived, scope-isolated and rebuildable.
-    # Enabled in the delivered deployment/acceptance configuration; the legacy dense/rag2
-    # path remains only as a rollback fallback until the post-acceptance cleanup removes it.
-    knowledge_engine_enabled: bool = False
+    knowledge_engine_enabled: bool = True
     knowledge_engine_dir: str = "./knowledge_engine"
     knowledge_engine_max_async: int = Field(default=4, ge=1, le=16)
     knowledge_engine_chunk_top_k: int = Field(default=6, ge=1, le=20)
     knowledge_engine_timeout_seconds: int = Field(default=180, ge=30, le=600)
-    rag_min_similarity: float = Field(default=0.45, ge=0, le=1)
-    rag_mode: Literal["dense", "rag2"] = "dense"
-    rag_reranker_enabled: bool = False
-    rag_reranker_base_url: str = ""
-    rag_reranker_api_key: str = ""
-    rag_reranker_model: str = "BAAI/bge-reranker-v2-m3"
-    rag_graph_enabled: bool = False
-    rag_graph_depth: int = Field(default=1, ge=1, le=2)
-    rag_context_chars: int = Field(default=4500, ge=1000, le=10000)
     allow_demo_accounts: bool = False
     demo_password: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

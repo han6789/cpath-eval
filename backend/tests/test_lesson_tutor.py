@@ -29,6 +29,12 @@ from app.services.tutor_contract import (
 from .student_learning_support import COURSE, publish_learning_course
 from .test_lesson_content import DOC_ID, SECTION
 from .test_tutor_contract import enable_model, response
+from .engine_support import install_test_engine
+
+
+@pytest.fixture(autouse=True)
+def test_mock_engine(monkeypatch, factory, tmp_path):
+    install_test_engine(monkeypatch, factory, tmp_path)
 
 TUTOR_OUTPUT = {
     "version": "tutor-feedback.v1",
@@ -61,7 +67,7 @@ def context_of(published, block):
 
 
 def install_embedding(monkeypatch, vector=(1.0, 0.0)):
-    monkeypatch.setattr("app.services.materials.embed", lambda settings, texts: [list(vector)])
+    monkeypatch.setattr("app.adapters.embedding.embed", lambda settings, texts: [list(vector)])
 
 
 def model_context(body):

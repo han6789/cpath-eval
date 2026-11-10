@@ -34,6 +34,8 @@ services:
       DATABASE_URL: postgresql+psycopg://cpatheval:${POSTGRES_PASSWORD}@postgres:5432/cpatheval
       GRAPH_BACKEND: sql
       LEGACY_LEARNING_ENABLED: "false"
+      KNOWLEDGE_ENGINE_ENABLED: "true"
+      KNOWLEDGE_ENGINE_DIR: /data/knowledge_engine
     command: ["python", "-m", "alembic", "upgrade", "head"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -41,6 +43,7 @@ services:
     build: ./backend
     env_file: .env
     environment: *backend-env
+    volumes: ["knowledge-engine-data:/data/knowledge_engine"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       init: { condition: service_completed_successfully }
@@ -53,6 +56,7 @@ services:
     build: ./backend
     env_file: .env
     environment: *backend-env
+    volumes: ["knowledge-engine-data:/data/knowledge_engine"]
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     depends_on:
@@ -65,3 +69,4 @@ services:
 volumes:
   postgres-data:
   neo4j-data:
+  knowledge-engine-data:

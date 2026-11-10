@@ -19,6 +19,7 @@ from app.models import (
     User,
 )
 from app.services import course_extraction, materials
+from .engine_support import install_test_engine
 from .test_curriculum import publish
 
 
@@ -150,7 +151,7 @@ def decisions(row):
 
 
 def test_extract_resolve_publish_and_student_rag_without_evidence_writes(
-    client, headers, factory, monkeypatch, extraction
+    client, headers, factory, monkeypatch, extraction, tmp_path
 ):
     teacher, doc, request, calls = extraction
     student = headers()
@@ -204,7 +205,7 @@ def test_extract_resolve_publish_and_student_rag_without_evidence_writes(
     assert view["edition_id"] == row["id"]
     assert any(n["name"] == "格式说明符" for n in view["nodes"])
     assert "extraction" not in view
-    monkeypatch.setattr(materials, "embed", lambda settings, texts: [[1.0, 0.0]])
+    install_test_engine(monkeypatch, factory, tmp_path, [1.0, 0.0])
     with factory() as db:
         retrieval = materials.retrieve(
             db, db.get(User, "student"), query="格式说明符", problem=db.get(Problem, "problem-001")

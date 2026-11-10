@@ -14,13 +14,16 @@
 # NOT installed: mineru[core], torch, transformers, paddleocr, docling. The upstream
 # raganything wheel declares mineru[core]>=3.4.1,<4 for Python<3.14, but the MinerU
 # parsing stack (multi-GB torch/OCR weights) could not be fetched on this machine's
-# bandwidth within the acceptance budget. Parsing therefore uses the existing bounded,
+# bandwidth within the earlier acceptance budget. The first release explicitly excludes
+# OCR/figure/image processing; it is no longer a feature awaiting budget approval.
+# Parsing therefore uses the existing bounded,
 # position-preserving extractor (document_parser/docx_parser) feeding structured text
 # chunks into RAG-Anything; scanned-PDF/figure OCR is NOT claimed as supported.
-# See docs/KNOWLEDGE_ENGINE.md for the verified format matrix and the MinerU blocker.
+# See docs/KNOWLEDGE_ENGINE.md for the format matrix and docs/DEPLOYMENT_36.md for
+# the unverified clean-install, dependency-closure and license boundaries.
 #
-# websockets is held at 16.1.1 by google-genai 1.75.0 (supersedes the 17.3.0 pin in
-# requirements.lock.txt); uvicorn[standard] remains satisfied (>=10.4).
+# websockets is held at 16.1.1 by google-genai 1.75.0 in both lock files;
+# uvicorn[standard] remains satisfied (>=10.4).
 
 raganything==1.4.4
 lightrag-hku==1.4.9.9

@@ -36,7 +36,7 @@ def _context_json(context):
     if context.lesson_context is not None:
         data["lesson_context"] = context.lesson_context.model_dump()
     if context.course_materials and context.course_materials.graph_context:
-        from .rag2 import graph_prompt
+        from .legacy_rag_evidence import graph_prompt
         data["course_materials"]["graph_context"] = graph_prompt(context.course_materials.graph_context)
     if not get_settings().legacy_learning_enabled:
         data["path"] = None
@@ -533,7 +533,7 @@ def _chat(db, user, payload, *, on_delta=None):
         evidence["request_fingerprint"] = fingerprint
     if lesson_binding is not None:
         evidence["lesson_context"] = lesson_binding
-    if settings.rag_mode == "rag2" and model_attempts:
+    if model_attempts:
         from app.adapters.llm_pricing import estimate_cny, token_rates
 
         reported = len(usage_receipts) == model_attempts and all(

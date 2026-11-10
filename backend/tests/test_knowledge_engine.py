@@ -116,6 +116,41 @@ def write_ready_index(path, settings, manifest, items):
     )
 
 
+@pytest.mark.parametrize("change", ["publication", "material"])
+def test_index_status_requires_rebuild_after_course_changes(engine_env, client, headers, monkeypatch, change):
+    """test_mock engine files; actual API manifests must detect changed SQL scope."""
+    factory = engine_env
+    teacher = headers("t-eng")
+    url = "/api/v1/teacher/courses/course-eng/knowledge-index"
+
+    def build(settings, path, items):
+        write_index_files(path, items, settings.embedding_dim)
+        return {"indexed_chunks": len(items)}
+
+    monkeypatch.setattr(engine, "build_index", build)
+    assert client.post(url, headers=teacher).status_code == 200
+    initial = client.get(url, headers=teacher).json()["data"]
+    assert initial["student"]["state"] == initial["staff"]["state"] == "ready"
+    with factory() as db:
+        if change == "publication":
+            previous = db.get(CourseEdition, "ed-eng")
+            db.add(CourseEdition(id="ed-eng-2", course_id="course-eng", number=2, author_id="t-eng",
+                                 status="published", payload=previous.payload))
+            db.flush()
+            db.get(CoursePublication, "course-eng").edition_id = "ed-eng-2"
+        else:
+            db.get(DocumentChunk, "chunk-vis-eng").content += "test_mock 更新的教材原文。"
+            db.get(CourseDocument, "doc-vis-eng").content_hash = "h-updated"
+        db.commit()
+    changed = client.get(url, headers=teacher).json()["data"]
+    for scope in ("student", "staff"):
+        assert changed[scope]["state"] == "missing"
+        assert changed[scope]["key"] != initial[scope]["key"]
+    assert client.post(url, headers=teacher).status_code == 200
+    rebuilt = client.get(url, headers=teacher).json()["data"]
+    assert rebuilt["student"]["state"] == rebuilt["staff"]["state"] == "ready"
+
+
 def test_engine_maps_sources_and_excludes_private_even_if_leaked(engine_env, monkeypatch):
     factory = engine_env
     settings = get_settings()

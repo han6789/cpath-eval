@@ -10,6 +10,7 @@ import CandidateReview from "./CandidateReview";
 import LessonContentEditor from "./LessonContentEditor";
 import AuthoringOutline from "./AuthoringOutline";
 import PublicationCheck, { PublishConfirmation } from "./PublicationCheck";
+import KnowledgeIndexPanel from "./KnowledgeIndexPanel";
 import { authoringDraftKey, clearAuthoringDraft, clearAuthoringEditionDrafts, readAuthoringDraft, storeAuthoringDraft, useAuthoringLeaveProtection } from "./authoringDrafts";
 import { CheckCircle2, FileText, Layers, Link2, ShieldCheck } from "lucide-react";
 import "./authoringWorkspace.css";
@@ -137,6 +138,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     client.invalidateQueries({ queryKey: ["course-editions", course] });
     client.invalidateQueries({ queryKey: ["curriculum-courses"] });
     client.invalidateQueries({ queryKey: ["course-structure"] });
+    client.invalidateQueries({ queryKey: ["knowledge-index", course] });
     client.invalidateQueries({ queryKey: ["knowledge"] });
     client.invalidateQueries({ queryKey: ["graph"] });
   };
@@ -992,6 +994,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
           </div>
         </>
       )}
+      {course && (!studio || workspace === "release") && <KnowledgeIndexPanel key={`index:${course}`} course={course} />}
       {studio && confirmPublish && edition && <PublishConfirmation edition={edition} busy={busy} onCancel={() => setConfirmPublish(false)} onConfirm={() => { setConfirmPublish(false); action.mutate("publish"); }} />}
     </div>
   );

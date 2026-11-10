@@ -21,6 +21,7 @@ from app.models import (
 from app.security import hash_password
 from app.services.document_parser import DocumentInvalid, parse_document
 from .conftest import PASSWORD
+from .engine_support import install_test_engine
 from .test_path_regressions import factory as chain_factory, assess, request_path
 from .test_tutor_contract import business_snapshot
 
@@ -28,7 +29,7 @@ factory = chain_factory
 
 
 @pytest.fixture
-def rag(client, headers, factory, monkeypatch):
+def rag(client, headers, factory, monkeypatch, tmp_path):
     with factory() as db:
         # This access-control scenario needs a non-member. The shared path fixture
         # now enrolls both students, so establish the intended precondition here.
@@ -60,6 +61,7 @@ def rag(client, headers, factory, monkeypatch):
         )
 
     monkeypatch.setattr(httpx, "post", respond)
+    install_test_engine(monkeypatch, factory, tmp_path)
     return headers("teacher"), headers()
 
 
@@ -250,7 +252,7 @@ def test_no_fake_fallback_and_no_fabricated_sources(client, rag, monkeypatch, fa
     elif failure == "http":
         monkeypatch.setattr(httpx, "post", lambda url, **kw: httpx.Response(503, request=httpx.Request("POST", url)))
     elif failure == "irrelevant":
-        monkeypatch.setattr("app.services.materials.embed", lambda *args: [[0.8, -0.6]])
+        monkeypatch.setattr("app.adapters.embedding.embed", lambda *args: [[0.8, -0.6]])
     else:
         monkeypatch.setenv("EMBEDDING_MODEL", "different-model")
     from app.config import get_settings

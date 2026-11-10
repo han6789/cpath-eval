@@ -18,7 +18,8 @@
 |---|---|
 | `app/adapters/knowledge_engine.py` | 引擎传输：构造 RAG-Anything/LightRAG、真实 LLM/Embedding 适配、`build_index`/`query_index`、就绪标记。无静默假回退，失败抛 `EngineUnavailable`。 |
 | `app/services/engine_retrieval.py` | 单一正式检索：按调用者可见文档集计算 scope key、构建/复用隔离索引、结构化检索并映射回 SQL chunk。 |
-| `app/services/materials.py` | `retrieve()` 在 `KNOWLEDGE_ENGINE_ENABLED=true` 时走引擎；否则保留旧 dense/rag2 作为回滚回退（待验收后清理）。 |
+| `app/services/materials.py` | `retrieve()` 默认只走正式引擎；`KNOWLEDGE_ENGINE_ENABLED=false` 明确返回不可用，无旧检索回退。 |
+| `app/services/legacy_rag_evidence.py` | 仅校验/投影已存储的历史 `rag2.v1` SQL 证据，不执行检索或调用外部服务。 |
 | `app/api/materials.py` | `POST /teacher/courses/{id}/knowledge-index`：教师备课时显式构建本课程学生/教师索引。 |
 
 ## 3. 隔离发生在模型调用之前
@@ -49,9 +50,10 @@ LLM_BASE_URL / LLM_API_KEY / LLM_MODEL   # 文本模型，OpenAI 兼容
 EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL
 ```
 
-代码默认 `KNOWLEDGE_ENGINE_ENABLED=false`，使既有 623 项回归在旧路径上保持绿色；交付部署与验收
-环境显式置 `true`，此时检索只走引擎一条链路。验收通过后的清理阶段（R5）将翻转默认并删除旧
-dense/rag2/rag_lexical 生产入口及其纯实现细节测试。
+代码与 `.env.example` 默认 `KNOWLEDGE_ENGINE_ENABLED=true`。2026-11-10 已退休 dense/rag2/rag_lexical
+生产入口与重排适配器，移除旧 `RAG_*` 检索设置；历史环境中的这些变量不能重新启用旧链路。
+关闭正式引擎会明确返回不可用，索引缺失/损坏不会触发其他检索或生产 mock。
+删除前依赖清单、测试迁移与本轮回归见 [收尾审计](PRODUCTIZATION_20261110.md)。
 
 ## 5. 已验证格式矩阵（首版）
 
@@ -67,30 +69,17 @@ dense/rag2/rag_lexical 生产入口及其纯实现细节测试。
 授权样本：`test_materials/i2/C_Programming_Loops_Chapter.docx`（158 块，含代码与比较表）与
 `C_Programming_Syllabus.docx`（78 块）。样本无图示，图示能力不在首版已验证范围。
 
-## 6. 部署
+## 6. 部署与操作入口
 
-```bash
-cd backend
-python -m pip install -r requirements.lock.txt
-python -m pip install --no-deps -r requirements-engine.lock.txt
-# 配置环境变量（见第 4 节）后：
-alembic upgrade head
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-python -m app.worker
-```
-
-引擎索引目录 `KNOWLEDGE_ENGINE_DIR` 应放在持久卷；首次部署或更换 Embedding/文本模型后需重建索引
-（`engine_space` 变化会自动使旧索引失效）。教师上传资料 → 建立索引 → 发布课程后，调用
-`POST /teacher/courses/{id}/knowledge-index` 构建学生索引。
+部署、启停、安装顺序及师生上手统一见 [交付与使用手册](DEPLOYMENT_36.md)。引擎目录应持久化；
+资料、分块、发布版、Embedding 或索引格式变化会更换 scope key，纯向量索引不因只换文本模型失效。
+教师资料库与发布检查页均展示学生/教师索引状态，资料操作或课程发布后使状态缓存失效，并定期只读刷新。
+缺失或损坏时提示更新，教师显式点击才触发构建；状态查询不调用模型，不自动产生建索引费用。
 
 ## 7. 备份与恢复
 
-- **权威数据**：SQL 数据库（课程、版本、资料原文 `CourseDocument.original`、片段、题目、提交、学习记录、
-  会话）。按既有备份策略备份数据库与 `alembic_version`。
-- **派生索引**：`KNOWLEDGE_ENGINE_DIR` 可整体备份，也可丢弃后由 SQL 原文重建（不丢业务数据）。
-- **恢复顺序**：恢复 SQL → `alembic upgrade head` → 启动 API/worker → 对已发布课程重建引擎索引 →
-  用 `retrieval-preview` 核对来源可定位。重启后 worker 的持久化 SQL 任务队列（书稿分析/规划/正文）
-  自动续跑；引擎索引构建为显式备课步骤，重启后按需重新触发，就绪标记保证幂等复用。
+权威 SQL 与派生引擎索引的备份范围、恢复顺序及独立保管项统一见 [手册第 5 节](DEPLOYMENT_36.md#5-备份与恢复步骤)。
+本轮不重跑备份恢复，不把历史 SQLite 记录当作 PostgreSQL 或正式灾难恢复验收。
 
 ## 8. 阻塞与未决（如实记录）
 
@@ -105,9 +94,10 @@ python -m app.worker
   扫描 PDF、教材图示 OCR、图片理解均不宣称支持，UI 不得展示相应能力。教材解析继续用既有有界、保位置
   解析器（DOCX/PPTX/PDF 文字层/TXT/MD）。不再将 MinerU/torch/视觉模型列为待解锁阻塞；如未来需要图示，
   另行立项并核对许可证与模型权重条款。
-- **旧链路清理（R5，未完成）**：dense/rag2/rag_lexical 仍作为回滚回退保留；代码默认
-  `KNOWLEDGE_ENGINE_ENABLED=false` 尚未翻转，交付/验收环境显式置 true。最终清理需在全量回归后执行，
-  不能把“默认关闭旧链路”当成已删除。
+- **旧链路清理（R5，2026-11-10）**：旧生产入口及纯算法实现测试已删除，正式引擎默认启用；
+  保留 SQL 数据、历史 DTO、引用/版本/图谱证据只读复核和费用账本工具。本地回归结果见收尾记录。
+- **交付边界**：独立教师人工签署、干净环境安装、完整依赖/许可证核对、真实故障全套演练、
+  PostgreSQL 与正式服务器验收均未完成，见 [已知边界](DEPLOYMENT_36.md#8-已知边界与验收口径)。
 - **知识抽取统一（R2，部分完成）**：问答检索、全文分析（`book_analysis`）、目录/正文/题目现在都以
   SQL `DocumentChunk` 为唯一可定位解析产物；全文分析是持久化、分批、可暂停/重试/恢复的教师任务，并按
   文档/分块哈希校验复用。同步“局部原文抽取”仍保留为补充入口，尚未删除。引擎 `graph=True` 的通用实体

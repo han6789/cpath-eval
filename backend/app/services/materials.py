@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from app.adapters.embedding import EmbeddingUnavailable, embed, space
+from app.adapters.embedding import space
 from app.config import get_settings
 from app.models import CourseDocument, DocumentChunk, Problem, ProblemKnowledge
 from .course_scope import course_ids  # shared/re-exported for existing callers
@@ -128,30 +128,12 @@ def embedding_query(query, problem=None, knowledge=(), assessment=None):
     return "\n".join(parts)[:6000]
 
 
-def dense_ranks(chunks, vector, minimum):
-    ranked = []
-    for chunk in chunks:
-        if not chunk.vector or len(chunk.vector) != len(vector):
-            continue
-        similarity = sum(a * b for a, b in zip(vector, chunk.vector))
-        if similarity >= minimum:
-            ranked.append((similarity, chunk))
-    return sorted(ranked, key=lambda pair: (-pair[0], pair[1].id))
-
-
 def retrieve(db, user, *, lesson_sources=(), question=None, **kwargs):
-    settings = get_settings()
-    if settings.knowledge_engine_enabled:
-        from .engine_retrieval import retrieve as engine_retrieve
+    if not get_settings().knowledge_engine_enabled:
+        return Retrieval(status="unavailable", message="当前部署未启用正式知识引擎。")
+    from .engine_retrieval import retrieve as engine_retrieve
 
-        return engine_retrieve(
-            db, user, lesson_sources=lesson_sources, question=question, **kwargs
-        )
-    if settings.rag_mode == "rag2":
-        from .rag2 import retrieve as enhanced
-
-        return enhanced(db, user, lesson_sources=lesson_sources, question=question, **kwargs)
-    return dense_retrieve(db, user, **kwargs)
+    return engine_retrieve(db, user, lesson_sources=lesson_sources, question=question, **kwargs)
 
 
 def resource_gaps(db, user, courses, documents, knowledge):
@@ -179,79 +161,6 @@ def resource_gaps(db, user, courses, documents, knowledge):
                 }
             )
     return gaps
-
-
-def dense_retrieve(
-    db,
-    user,
-    *,
-    query,
-    problem=None,
-    knowledge=(),
-    assessment=None,
-    course_scope=None,
-    document_scope=None,
-    _limit=5,
-    _query_vector=None,
-):
-    """Preserved original ranking; private limit/vector support equal-input ablation only."""
-    settings = get_settings()
-    courses, documents = retrieval_documents(db, user, problem, course_scope, document_scope)
-    gaps = resource_gaps(db, user, courses, documents, knowledge)
-    eligible = [d for d in documents if d.status == "indexed" and d.embedding_space == space(settings)]
-    if not eligible:
-        return Retrieval(
-            status="insufficient",
-            message="课程资料证据不足：没有已发布且与当前向量模型一致的索引。",
-            resource_gaps=gaps,
-        )
-    chunks = list(
-        db.scalars(
-            select(DocumentChunk)
-            .where(
-                DocumentChunk.document_id.in_([d.id for d in eligible]),
-                DocumentChunk.vector.is_not(None),
-            )
-            .order_by(DocumentChunk.id)
-        )
-    )
-    # Only the question and task-specific public summaries go to the embedding provider.
-    # No user identifiers, hidden tests, code history or personal learner records are sent.
-    try:
-        vector = (
-            _query_vector
-            if _query_vector is not None
-            else embed(settings, [embedding_query(query, problem, knowledge, assessment)])[0]
-        )
-    except EmbeddingUnavailable as exc:
-        return Retrieval(status="unavailable", message=str(exc), resource_gaps=gaps)
-    ranked = dense_ranks(chunks, vector, settings.rag_min_similarity)
-    by_id = {d.id: d for d in eligible}
-    sources = []
-    for similarity, chunk in ranked[:_limit]:
-        doc = by_id[chunk.document_id]
-        sources.append(
-            Source(
-                chunk_id=chunk.id,
-                document_id=doc.id,
-                document_name=doc.filename,
-                course_id=doc.course_id,
-                page=chunk.page,
-                chapter=chunk.chapter,
-                locator=chunk.locator,
-                excerpt=chunk.content,
-                similarity=round(similarity, 6),
-                document_revision=doc.updated_at.isoformat(),
-            )
-        )
-    return Retrieval(
-        status="available" if sources else "insufficient",
-        message="检索片段仅提供课程依据，不代表已证实学生薄弱知识。"
-        if sources
-        else "课程资料证据不足：没有达到相关性门槛的片段，不能编造教材出处。",
-        sources=sources,
-        resource_gaps=gaps,
-    )
 
 
 def sources_current(db, user, retrieval, document_scope=None):
@@ -292,7 +201,7 @@ def sources_current(db, user, retrieval, document_scope=None):
         if current != retrieval.diagnostics.course_versions or not set(current) <= courses:
             return False
     if retrieval.graph_context:
-        from .rag2 import graph_current
+        from .legacy_rag_evidence import graph_current
 
         if not graph_current(db, user, retrieval):
             return False
