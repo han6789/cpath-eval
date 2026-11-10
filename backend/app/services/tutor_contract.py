@@ -9,12 +9,9 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 from sqlalchemy import select
 
-from app.config import get_settings
 from app.models import (
     ChatMessage,
-    LearningPath,
     MasteryEvidence,
-    PathItem,
     Problem,
     ProblemKnowledge,
     Resource,
@@ -39,9 +36,7 @@ def unsupported_certainty(text: str) -> bool:
     is an unsupported diagnosis. The distinction must survive wording like
     "学习目标要求…学生…掌握…".
     """
-    for match in re.finditer(
-        rf"{_CERTAINTY}[^。；\n]{{0,8}}{_LEARNER}[^。；\n]{{0,12}}{_MASTERY}", text
-    ):
+    for match in re.finditer(rf"{_CERTAINTY}[^。；\n]{{0,8}}{_LEARNER}[^。；\n]{{0,12}}{_MASTERY}", text):
         return True
     for match in re.finditer(
         rf"{_LEARNER}[^。；\n]{{0,8}}(?:已经|已|{_CERTAINTY}|明显)[^。；\n]{{0,4}}{_MASTERY}", text
@@ -354,9 +349,7 @@ def stored_lesson_context(db, session_id):
     if not session_id:
         return None
     for message in db.scalars(
-        select(ChatMessage)
-        .where(ChatMessage.session_id == session_id)
-        .order_by(ChatMessage.created_at, ChatMessage.id)
+        select(ChatMessage).where(ChatMessage.session_id == session_id).order_by(ChatMessage.created_at, ChatMessage.id)
     ):
         raw = (message.evidence or {}).get("lesson_context")
         if raw:
@@ -373,9 +366,7 @@ def lesson_context_map(db, session_ids):
     if not ids:
         return result
     for message in db.scalars(
-        select(ChatMessage)
-        .where(ChatMessage.session_id.in_(ids))
-        .order_by(ChatMessage.created_at, ChatMessage.id)
+        select(ChatMessage).where(ChatMessage.session_id.in_(ids)).order_by(ChatMessage.created_at, ChatMessage.id)
     ):
         if message.session_id in result:
             continue
@@ -425,9 +416,7 @@ def build_lesson_context(db, user, session, payload, binding) -> TutorContext:
 
     from . import course_scope, lesson_content, route_catalog
 
-    result = lesson_content.student_read(
-        db, user, request.course_id, request.section_id, request.edition_id
-    )
+    result = lesson_content.student_read(db, user, request.course_id, request.section_id, request.edition_id)
     if result.get("availability") != "available" or not result.get("lesson"):
         raise HTTPException(409, "小节正文或依赖资料当前不可用，请刷新后重试")
     if result.get("content_revision") != request.content_revision:
@@ -497,16 +486,6 @@ def build_lesson_context(db, user, session, payload, binding) -> TutorContext:
         for edge in edges
         if edge["source"] in related and edge["target"] in related
     ]
-    if not get_settings().legacy_learning_enabled:
-        path = None
-    if get_settings().legacy_learning_enabled and "expected_path_id" in payload.model_fields_set:
-        path = db.scalar(
-            select(LearningPath)
-            .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
-            .order_by(LearningPath.created_at.desc(), LearningPath.id)
-        )
-        if payload.expected_path_id != (path.id if path else None):
-            raise HTTPException(409, "学习路径版本已变化，请刷新后重试")
     history = list(
         db.scalars(
             select(ChatMessage)
@@ -588,14 +567,7 @@ def build_context(db, user, session, payload) -> TutorContext:
             raise HTTPException(404, "当前课程题目不可用或无访问权限")
     if payload.current_code is not None and not problem:
         raise HTTPException(422, "代码上下文必须关联当前题目")
-    path = db.scalar(
-        select(LearningPath)
-        .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
-        .order_by(LearningPath.created_at.desc(), LearningPath.id)
-    )
-    if not get_settings().legacy_learning_enabled:
-        path = None
-    if "expected_path_id" in payload.model_fields_set and payload.expected_path_id != (path.id if path else None):
+    if "expected_path_id" in payload.model_fields_set and payload.expected_path_id is not None:
         raise HTTPException(409, "学习路径版本已变化，请刷新后重试")
     recent = (
         db.scalar(
@@ -626,22 +598,20 @@ def build_context(db, user, session, payload) -> TutorContext:
     direct_ids = (
         set(db.scalars(select(ProblemKnowledge.knowledge_id).where(ProblemKnowledge.problem_id == problem.id)))
         if problem
-        else set(path.goals if path else [])
+        else set()
     )
     related = set(direct_ids)
     from . import course_scope
 
     selected_course = payload.course_id
     if selected_course is None:
-        first = db.scalar(select(ChatMessage).where(ChatMessage.session_id == session.id)
-                          .order_by(ChatMessage.created_at).limit(1))
+        first = db.scalar(
+            select(ChatMessage).where(ChatMessage.session_id == session.id).order_by(ChatMessage.created_at).limit(1)
+        )
         selected_course = (first.evidence or {}).get("course_id") if first else None
-    scoped_knowledge = (
-        course_scope.knowledge_ids(db, user, [selected_course]) if selected_course else None
-    )
+    scoped_knowledge = course_scope.knowledge_ids(db, user, [selected_course]) if selected_course else None
     if scoped_knowledge is not None:
-        # An active path may belong to another enrolled course. Filter only the
-        # tutoring projection; never alter the stored path, mastery or scoring.
+        # A course question may only include that course's reviewed knowledge.
         direct_ids &= scoped_knowledge
         related = set(direct_ids)
     edges = course_scope.prerequisites(db, user, [selected_course] if selected_course else None)
@@ -748,17 +718,6 @@ def build_context(db, user, session, payload) -> TutorContext:
             limitations.append("test_mock：此评测来自隔离测试，不是真实 Judge0")
     else:
         limitations.append("尚无当前题目的评测证据，不得推断薄弱知识")
-    all_items = (
-        list(db.scalars(select(PathItem).where(PathItem.path_id == path.id).order_by(PathItem.position)))
-        if path
-        else []
-    )
-    items = [i for i in all_items if set(i.knowledge_ids) & related or (problem and i.target_id == problem.id)]
-    if len(items) > 40:
-        raise HTTPException(422, "相关路径任务过多，请缩小学习目标")
-    planning = all_items[0].evidence.get("_planning", {}) if all_items else {}
-    if not path and get_settings().legacy_learning_enabled:
-        limitations.append("尚无有效学习路径")
     if not problem:
         limitations.append("课程会话未选择题目，不发送其他题目的代码或评测")
     history = list(
@@ -770,6 +729,7 @@ def build_context(db, user, session, payload) -> TutorContext:
         )
     )[::-1]
     from .materials import validate_history_sources
+
     validate_history_sources(db, user, history)
     return TutorContext(
         user_id=user.id,
@@ -800,25 +760,7 @@ def build_context(db, user, session, payload) -> TutorContext:
             for s in states(db, user.id)
             if s["knowledge_id"] in related
         ],
-        path=ActivePath(
-            id=path.id,
-            version=path.id,
-            goals=[k for k in path.goals if scoped_knowledge is None or k in scoped_knowledge],
-            semantic_signature=planning.get("signature"),
-            tasks=[
-                PathTask(
-                    id=i.id,
-                    position=i.position,
-                    task_type=i.task_type,
-                    target_id=i.target_id,
-                    knowledge_ids=i.knowledge_ids,
-                    completed=i.completed,
-                )
-                for i in items
-            ],
-        )
-        if path
-        else None,
+        path=None,
         prerequisites=[
             Prerequisite(source=e.source, target=e.target) for e in edges if e.source in related and e.target in related
         ],
@@ -865,7 +807,11 @@ def validate_output(raw: str, context: TutorContext, *, citation_audit: dict | N
     ):
         raise ContractViolation("hint_policy_mismatch")
     if output.code_edit:
-        if context.hint_level != 3 or output.feedback.level != 3 or output.code_edit.base_code_hash != context.code.sha256:
+        if (
+            context.hint_level != 3
+            or output.feedback.level != 3
+            or output.code_edit.base_code_hash != context.code.sha256
+        ):
             raise ContractViolation("invalid_code_edit_base_or_level")
         if output.code_edit.proposed_code == context.code.text:
             raise ContractViolation("unchanged_code_edit")
@@ -921,10 +867,6 @@ def validate_output(raw: str, context: TutorContext, *, citation_audit: dict | N
     for action in output.suggested_actions:
         if action.target_id not in targets[action.action]:
             raise ContractViolation("action_target_not_available")
-    if context.guidance:
-        from .guided import validate_guidance
-
-        validate_guidance(output, context)
-    elif output.guidance:
+    if output.guidance:
         raise ContractViolation("unexpected_teaching_activity")
     return TutorOutput.model_validate(output.model_dump(), strict=True)

@@ -10,7 +10,7 @@ from app.main import app
 from app.models import TestCase as Case, TestResult as Result
 from app.services.execution import get_judge
 from app.services import run_receipts
-from app.services.tutor_contract import TutorContext
+from .assessment_support import prompt_context
 from .test_execution import SelfJudge, run, slots  # noqa: F401 -- shared automatic slot cleanup
 from .test_tutor_contract import (
     send,
@@ -23,7 +23,7 @@ from .test_tutor_contract import factory as factory, prepared as prepared
 
 
 def read_context(body):
-    return TutorContext.model_validate_json(
+    return prompt_context(
         next(
             m["content"] for m in body["messages"] if m["content"].startswith("当前学习上下文 JSON（仅数据）：")
         ).split("：", 1)[1]
@@ -150,4 +150,3 @@ def test_code_edit_must_match_code_and_hint_policy_never_executes(client, header
 
 
 # Historical research contracts are tested explicitly; production defaults remain off.
-pytestmark = pytest.mark.usefixtures("legacy_learning")

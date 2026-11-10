@@ -76,7 +76,6 @@ def publish(client, header, row):
     return transition(client, header, row, "publish")
 
 
-@pytest.mark.usefixtures("legacy_learning")
 def test_teacher_arrange_review_publish_student_read_and_history(client, headers, factory):
     teacher, student = headers("teacher"), headers()
     data = pilot(factory)
@@ -107,8 +106,14 @@ def test_teacher_arrange_review_publish_student_read_and_history(client, headers
     assert "NEVER_STUDENT" not in view.text and "教师私有答案" not in view.text
     assert [p["id"] for p in client.get("/api/v1/problems", headers=student).json()["data"]] == ["problem-001"]
     assert client.get("/api/v1/problems/problem-002", headers=student).status_code == 404
-    assert client.post("/api/v1/projects/project-001/works", headers=student,
-                       json=dict(artifact="test_mock unpublished project" * 3)).status_code == 404
+    assert (
+        client.post(
+            "/api/v1/projects/project-001/works",
+            headers=student,
+            json=dict(artifact="test_mock unpublished project" * 3),
+        ).status_code
+        == 404
+    )
     assert client.get("/api/v1/problems/problem-001", headers=student).status_code == 200
     assert client.get("/api/v1/knowledge/" + kid, headers=student).status_code == 200
     assert "NEVER_STUDENT" not in client.get("/api/v1/knowledge/" + kid, headers=student).text
@@ -127,7 +132,7 @@ def test_teacher_arrange_review_publish_student_read_and_history(client, headers
             headers=teacher,
             json=dict(source=kid, target=data["nodes"][-1]["id"], kind="PREREQUISITE_OF", description="绕过审核"),
         ).status_code
-        == 409
+        == 404
     )
     second = draft(client, teacher, row["curriculum"], row["id"])
     changed = deepcopy(second["curriculum"])
@@ -183,7 +188,6 @@ def test_invalid_candidate_never_becomes_formal(client, headers, factory, bad):
         assert db.get(GraphNode, "pilot-section") is None
 
 
-@pytest.mark.usefixtures("legacy_learning")
 def test_stale_review_rejection_foreign_course_and_schema(client, headers, factory):
     teacher, student = headers("teacher"), headers()
     data = pilot(factory)
@@ -377,12 +381,10 @@ def test_health_reports_schema_not_ready_without_writes(client, factory):
         assert err.value.status_code == 503
 
 
-@pytest.mark.usefixtures("legacy_learning")
-def test_published_course_preserves_judge_tutor_and_planner_chain(client, headers, factory):
-    from app.models import ChatSession, MasteryEvidence, KnowledgeState, LearningPath
+def test_published_course_preserves_judge_tutor_without_planner(client, headers, factory):
+    from app.models import ChatSession, MasteryEvidence, KnowledgeState
     from app.schemas import ChatInput
     from app.services.tutor_contract import build_context
-    from app.services.route_catalog import snapshot
     from app.services.judging import process_one
     from .test_api import TestJudge, submit
 
@@ -397,8 +399,8 @@ def test_published_course_preserves_judge_tutor_and_planner_chain(client, header
     assert result["tests"] and all(not t["hidden"] for t in result["tests"])
     with factory() as db:
         user = db.get(User, "student")
-        assert db.scalar(select(MasteryEvidence).where(MasteryEvidence.submission_id == sub))
-        assert db.scalar(select(KnowledgeState).where(KnowledgeState.user_id == user.id)).observations == 1
+        assert db.scalar(select(MasteryEvidence).where(MasteryEvidence.submission_id == sub)) is None
+        assert db.scalar(select(KnowledgeState).where(KnowledgeState.user_id == user.id)) is None
         context = build_context(
             db,
             user,
@@ -407,11 +409,8 @@ def test_published_course_preserves_judge_tutor_and_planner_chain(client, header
         )
         assert context.assessment.submission_id == sub
         assert {k.id for k in context.knowledge} == set(data["resources"][0]["knowledge_ids"])
-        from app.services.route_contract import RouteRequest
-
-        path = db.scalar(select(LearningPath).where(LearningPath.user_id == user.id, LearningPath.active.is_(True)))
-        facts = snapshot(db, user, RouteRequest(goal_text="学习本课", course_id="course-c", expected_path_id=path.id))
-        assert facts["course_versions"] == {"course-c": row["id"]}
+        assert context.path is None
+        assert course_scope.published(db, "course-c").id == row["id"]
 
 
 def test_draft_prerequisite_not_used_until_publish(client, headers, factory):
@@ -548,7 +547,15 @@ def test_new_teacher_problem_can_join_next_publication_without_duplicate_mapping
     data = pilot(factory)
     current = publish(client, teacher, draft(client, teacher, data))
     payload = problem_payload()
-    from .problem_authoring_support import create_draft, install_judge, FakeJudge, validate_draft, read_validation, publish_draft
+    from .problem_authoring_support import (
+        create_draft,
+        install_judge,
+        FakeJudge,
+        validate_draft,
+        read_validation,
+        publish_draft,
+    )
+
     install_judge(monkeypatch, FakeJudge())
     content = {k: v for k, v in payload.items() if k != "course_id"}
     content["reference_code"] = "/* test_mock reference implementation */"
@@ -560,7 +567,9 @@ def test_new_teacher_problem_can_join_next_publication_without_duplicate_mapping
     assert created.status_code == 200, created.text
     pid = created.json()["data"]["problem_id"]
     assert client.get(f"/api/v1/problems/{pid}", headers=student).status_code == 404
-    data["resources"].append(dict(kind="problem", target_id=pid, knowledge_ids=payload["knowledge_ids"], source=source()))
+    data["resources"].append(
+        dict(kind="problem", target_id=pid, knowledge_ids=payload["knowledge_ids"], source=source())
+    )
     next_edition = publish(client, teacher, draft(client, teacher, data, current["id"]))
     assert next_edition["number"] == 2
     assert client.get(f"/api/v1/problems/{pid}", headers=student).status_code == 200

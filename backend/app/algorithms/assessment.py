@@ -1,7 +1,6 @@
-"""纯函数：客观评分、候选诊断与可解释 Beta 掌握度。"""
+"""客观评分、规则反馈及历史 Beta 记录的只读展示。"""
 
 import math
-import re
 
 
 def score_submission(results: list[dict], weights: dict, code: str, time_limit: float) -> tuple[float, float]:
@@ -15,55 +14,7 @@ def score_submission(results: list[dict], weights: dict, code: str, time_limit: 
         raise ValueError("评分权重必须非负、合计1且属于支持的维度")
     total = sum(r.get("weight", 1) for r in results)
     ratio = sum(r.get("weight", 1) for r in results if r["passed"]) / total if total else 0
-    # Static indicators are deliberately limited proxies, not proof of semantic quality.
-    dimensions = {
-        "correctness": ratio,
-        "efficiency": ratio * max(0, 1 - max((r.get("time") or 0 for r in results), default=0) / time_limit),
-        "quality": ratio * (0.5 + 0.5 * bool(re.search(r"\breturn\b", code))),
-        "style": ratio * (0.5 + 0.5 * ("\n" in code and len(max(code.splitlines(), key=len, default="")) <= 120)),
-    }
-    from app.config import get_settings
-
-    if not get_settings().legacy_learning_enabled:
-        return round(100 * ratio, 2), ratio
-    return round(100 * sum(dimensions[k] * w for k, w in weights.items()), 2), ratio
-
-
-def diagnose(results: list[dict], knowledge_ids: list[str]) -> list[dict]:
-    failed = [r for r in results if not r["passed"]]
-    if not failed:
-        return []
-    candidates = {}
-    for r in failed:
-        compilation = r["status"] == "Compilation Error"
-        tags = r.get("knowledge_ids") or knowledge_ids
-        for k in tags:
-            item = candidates.setdefault(
-                k,
-                {
-                    "knowledge_id": k,
-                    "confidence": 0.45,
-                    "error_pattern": "compile" if compilation else "boundary_or_logic",
-                    "evidence": [],
-                    "review": "请结合反例复习该知识点；该关联是候选推断，不能确定唯一原因。",
-                },
-            )
-            item["evidence"].append(
-                {"test_id": r["test_case_id"], "status": r["status"], "source": "judge0_test_result"}
-            )
-            item["confidence"] = min(0.85, item["confidence"] + 0.1)
-    return list(candidates.values())
-
-
-def update_mastery(
-    alpha: float, beta: float, ratio: float, evidence_count: int, duplicate: bool = False
-) -> tuple[float, float, bool]:
-    if not 0 <= ratio <= 1:
-        raise ValueError("通过率必须在0到1之间")
-    # At most five different source versions per learner/problem contribute evidence.
-    if duplicate or evidence_count >= 5:
-        return alpha, beta, False
-    return alpha + 2 * ratio, beta + 2 * (1 - ratio), True
+    return round(100 * ratio, 2), ratio
 
 
 def posterior(alpha: float, beta: float) -> dict:

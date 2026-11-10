@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.config import get_settings
 from app.db import get_db
 from app.models import (
     AuthSession,
@@ -15,10 +14,8 @@ from app.models import (
     Course,
     GraphEdge,
     GraphNode,
-    LearningPath,
     ObjectiveAttempt,
     ObjectiveQuestion,
-    PathItem,
     Problem,
     Project,
     Resource,
@@ -26,9 +23,8 @@ from app.models import (
     TestCase,
     User,
 )
-from app.repositories.catalog import node_public, problem_public, project_public, validate_knowledge_ids
-from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, PathInput, RunInput
-from app.product import require_legacy_learning
+from app.repositories.catalog import node_public, problem_public, project_public
+from app.schemas import ChatInput, CodeInput, LoginInput, PasswordInput, RunInput
 from app.security import current_user, dummy_verify, hash_password, issue_token, token_hash, verify_password
 from app.services import catalog_search, learning
 from app.services.materials import course_ids
@@ -122,10 +118,14 @@ def courses(user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.services import course_scope
 
     visible = course_ids(db, user)
-    if user.role == "student" and not get_settings().legacy_learning_enabled:
+    if user.role == "student":
         visible = course_scope.published_course_ids(db, user)
-    return ok([{"id": c.id, "title": c.title, "description": c.description}
-               for c in db.scalars(select(Course).where(Course.id.in_(visible)))])
+    return ok(
+        [
+            {"id": c.id, "title": c.title, "description": c.description}
+            for c in db.scalars(select(Course).where(Course.id.in_(visible)))
+        ]
+    )
 
 
 @router.get("/problems")
@@ -162,7 +162,11 @@ def problems(
             raise HTTPException(422, "分页搜索参数必须与 page 一起使用")
         from app.services import course_scope
 
-        query = select(Problem).where(Problem.id.in_(course_scope.resource_ids(db, user, "problem"))).order_by(Problem.created_at, Problem.id)
+        query = (
+            select(Problem)
+            .where(Problem.id.in_(course_scope.resource_ids(db, user, "problem")))
+            .order_by(Problem.created_at, Problem.id)
+        )
         if q:
             query = query.where(Problem.title.contains(q, autoescape=True))
         if difficulty:
@@ -195,31 +199,6 @@ def problem(id: str, user: User = Depends(current_user), db: Session = Depends(g
     return ok(problem_public(db, require_resource(db, user, "problem", id), True))
 
 
-@router.get("/projects", dependencies=[Depends(require_legacy_learning)])
-def projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from app.services import course_scope
-
-    return ok(
-        [
-            project_public(db, p)
-            for p in db.scalars(
-                select(Project).where(Project.id.in_(course_scope.resource_ids(db, user, "project"))).order_by(Project.id).limit(300)
-            )
-        ]
-    )
-
-
-@router.get("/projects/{id}", dependencies=[Depends(require_legacy_learning)])
-def project(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from app.services.course_scope import require_resource
-
-    require_resource(db, user, "project", id)
-    p = require(db, Project, id)
-    if p.course_id not in course_ids(db, user):
-        raise HTTPException(404, "项目不存在或没有访问权限")
-    return ok(project_public(db, p))
-
-
 @router.post("/submissions", status_code=201)
 def submit(
     payload: CodeInput,
@@ -230,9 +209,6 @@ def submit(
 ):
     require_runtime(runtime)
     started = time.perf_counter()
-    from app.services.route_catalog import require_problem_admission
-
-    require_problem_admission(db, user.id, payload.problem_id)
     from app.services.course_scope import require_resource
 
     submission = enqueue(db, user, require_resource(db, user, "problem", payload.problem_id), payload.code)
@@ -324,7 +300,11 @@ def knowledge(
         return ok(
             [
                 node_public(n)
-                for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(course_scope.knowledge_ids(db, user))).order_by(GraphNode.id))
+                for n in db.scalars(
+                    select(GraphNode)
+                    .where(GraphNode.id.in_(course_scope.knowledge_ids(db, user)))
+                    .order_by(GraphNode.id)
+                )
             ]
         )
     response.headers["Cache-Control"] = "no-store"
@@ -344,67 +324,6 @@ def knowledge(
             expected_edition_id=expected_edition_id,
         )
     )
-
-
-@router.get("/graph", dependencies=[Depends(require_legacy_learning)])
-def graph(
-    q: str = Query(default="", max_length=100),
-    chapter: str = "",
-    knowledge_type: str = "",
-    center: str | None = None,
-    depth: int = Query(default=1, ge=1, le=2),
-    relation: str = "",
-    user: User = Depends(current_user),
-    db: Session = Depends(get_db),
-):
-    from app.adapters.graph import Neo4jGraph
-    from app.services import course_scope
-
-    visible = course_scope.knowledge_ids(db, user)
-    query = select(GraphNode).where(GraphNode.id.in_(visible)).order_by(GraphNode.id)
-    if q:
-        query = query.where(GraphNode.name.contains(q, autoescape=True))
-    if chapter:
-        query = query.where(GraphNode.chapter == chapter)
-    if knowledge_type:
-        query = query.where(GraphNode.knowledge_type == knowledge_type)
-    if center:
-        require(db, GraphNode, center)
-        if center not in visible:
-            raise HTTPException(404, "知识点不存在或没有权限")
-        ids = {center}
-        for _ in range(depth):
-            edges = db.scalars(select(GraphEdge).where((GraphEdge.source.in_(ids)) | (GraphEdge.target.in_(ids))))
-            for e in edges:
-                if (
-                    (not relation or e.kind == relation)
-                    and e.source in visible and e.target in visible
-                    and db.get(GraphNode, e.source).kind == "KnowledgePoint"
-                    and db.get(GraphNode, e.target).kind == "KnowledgePoint"
-                ):
-                    ids.update((e.source, e.target))
-        ids = {center} | set(sorted(ids - {center})[:59])
-    else:
-        ids = set(db.scalars(query.with_only_columns(GraphNode.id).limit(32)))
-    settings = get_settings()
-    if settings.graph_backend == "neo4j":
-        adapter = Neo4jGraph(settings)
-        try:
-            nodes, edges = adapter.query(list(ids))
-        finally:
-            adapter.close()
-    else:
-        nodes = [node_public(n) for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(ids)))]
-        edges = [
-            {k: getattr(e, k) for k in ("id", "source", "target", "kind")}
-            for e in db.scalars(select(GraphEdge).where(GraphEdge.source.in_(ids), GraphEdge.target.in_(ids)))
-        ]
-    if relation:
-        edges = [e for e in edges if e["kind"] == relation]
-    mastery = {s["knowledge_id"]: s["mastery"] if s["observations"] else None for s in learning.states(db, user.id, learning_scope=True)}
-    for n in nodes:
-        n["mastery"] = mastery.get(n["id"])
-    return ok({"nodes": nodes, "edges": edges}, backend=settings.graph_backend, limit=60 if center else 32)
 
 
 @router.get("/knowledge/{id}")
@@ -433,7 +352,10 @@ def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = 
                 for p in db.scalars(
                     select(Problem)
                     .join(ProblemKnowledge, Problem.id == ProblemKnowledge.problem_id)
-                    .where(ProblemKnowledge.knowledge_id == id, Problem.id.in_(course_scope.resource_ids(db, user, "problem")))
+                    .where(
+                        ProblemKnowledge.knowledge_id == id,
+                        Problem.id.in_(course_scope.resource_ids(db, user, "problem")),
+                    )
                 )
             ],
             "projects": [
@@ -441,12 +363,19 @@ def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = 
                 for p in db.scalars(
                     select(Project)
                     .join(ProjectKnowledge, Project.id == ProjectKnowledge.project_id)
-                    .where(ProjectKnowledge.knowledge_id == id, Project.id.in_(course_scope.resource_ids(db, user, "project")))
+                    .where(
+                        ProjectKnowledge.knowledge_id == id,
+                        Project.id.in_(course_scope.resource_ids(db, user, "project")),
+                    )
                 )
             ],
             "resources": [
                 {"id": r.id, "title": r.title, "content": r.content, "source_type": r.source_type, "is_demo": r.is_demo}
-                for r in db.scalars(select(Resource).where(Resource.knowledge_id == id, Resource.id.in_(course_scope.resource_ids(db, user, "card"))))
+                for r in db.scalars(
+                    select(Resource).where(
+                        Resource.knowledge_id == id, Resource.id.in_(course_scope.resource_ids(db, user, "card"))
+                    )
+                )
             ],
         }
     )
@@ -455,68 +384,6 @@ def knowledge_detail(id: str, user: User = Depends(current_user), db: Session = 
 @router.get("/learning/states")
 def learner_states(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return ok(learning.states(db, user.id, learning_scope=True))
-
-
-@router.get("/learning/path")
-def path(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if not get_settings().legacy_learning_enabled:
-        return ok(None)
-    p = db.scalar(
-        select(LearningPath)
-        .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
-        .order_by(LearningPath.created_at.desc())
-    )
-    return ok(learning.path_public(db, p))
-
-
-@router.post("/learning/path", dependencies=[Depends(require_legacy_learning)])
-def new_path(payload: PathInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if payload.goals and not validate_knowledge_ids(db, payload.goals):
-        raise HTTPException(422, "目标包含无效知识点")
-    db.scalar(select(User).where(User.id == user.id).with_for_update())
-    active = db.scalar(select(LearningPath).where(LearningPath.user_id == user.id, LearningPath.active.is_(True)))
-    if active and (active.planning or {}).get("origin") == "llm_goal" and not payload.replace_ai:
-        raise HTTPException(409, "当前为已确认AI路线，切换规则规划需明确确认")
-    try:
-        p = learning.generate_path(db, user.id, payload.goals or None, payload.max_load, replace_ai=payload.replace_ai)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    db.commit()
-    return ok(learning.path_public(db, p))
-
-
-@router.post("/learning/items/{id}/complete", dependencies=[Depends(require_legacy_learning)])
-def complete_item(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    item = require(db, PathItem, id)
-    path = require(db, LearningPath, item.path_id)
-    if path.user_id != user.id:
-        raise HTTPException(404, "学习任务不存在")
-    if item.task_type != "knowledge":
-        raise HTTPException(409, "练习由通过评测自动完成；项目需教师按评分标准审核")
-    db.scalar(select(User).where(User.id == user.id).with_for_update())
-    db.refresh(path)
-    if item.completed:
-        active = db.scalar(select(LearningPath).where(LearningPath.user_id == user.id, LearningPath.active.is_(True)))
-        return ok(learning.path_public(db, active))
-    if not path.active:
-        raise HTTPException(409, "路径已更新，请刷新后完成当前版本的任务")
-    if item.evidence.get("resource_gap"):
-        raise HTTPException(409, "该项是补充诊断资源建议，不能标记为已完成评测")
-    if (path.planning or {}).get("origin") == "llm_goal":
-        from app.services.route_catalog import item_admission
-
-        admission = item_admission(db, user.id, {"evidence": item.evidence})
-        if not admission["ready"]:
-            raise HTTPException(409, admission["message"])
-    item.completed = True
-    db.flush()
-    p = learning.generate_path(
-        db,
-        user.id,
-        trigger={"kind": "reading", "item_id": item.id, "reason": "知识卡已阅读；只更新学习进度，不增加掌握度证据"},
-    )
-    db.commit()
-    return ok(learning.path_public(db, p))
 
 
 def public_cases_by_problem(db, submissions):
@@ -537,25 +404,31 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
     rows = list(db.scalars(select(Submission).where(Submission.user_id == user.id).order_by(Submission.created_at)))
     course_scope_ids = course_ids(db, user)
-    objective_rows = list(db.execute(
-        select(ObjectiveAttempt, ObjectiveQuestion)
-        .join(ObjectiveQuestion, ObjectiveQuestion.id == ObjectiveAttempt.question_id)
-        .where(ObjectiveAttempt.user_id == user.id, ObjectiveQuestion.course_id.in_(course_scope_ids))
-        .order_by(ObjectiveAttempt.created_at)
-    )) if course_scope_ids else []
+    objective_rows = (
+        list(
+            db.execute(
+                select(ObjectiveAttempt, ObjectiveQuestion)
+                .join(ObjectiveQuestion, ObjectiveQuestion.id == ObjectiveAttempt.question_id)
+                .where(ObjectiveAttempt.user_id == user.id, ObjectiveQuestion.course_id.in_(course_scope_ids))
+                .order_by(ObjectiveAttempt.created_at)
+            )
+        )
+        if course_scope_ids
+        else []
+    )
     objective_by_type = {}
     objective_points = []
     objective_attempts = []
     knowledge_ids = {
-        kid
-        for _, question in objective_rows
-        for kid in ((question.content or {}).get("knowledge_ids") or [])
+        kid for _, question in objective_rows for kid in ((question.content or {}).get("knowledge_ids") or [])
     }
     knowledge_names = {n.id: n.name for n in db.scalars(select(GraphNode).where(GraphNode.id.in_(knowledge_ids)))}
     for attempt, question in objective_rows:
         result = attempt.result or {}
         kind = question.question_type
-        stats = objective_by_type.setdefault(kind, {"attempt_count": 0, "correct_count": 0, "earned_points": 0.0, "total_points": 0.0})
+        stats = objective_by_type.setdefault(
+            kind, {"attempt_count": 0, "correct_count": 0, "earned_points": 0.0, "total_points": 0.0}
+        )
         score = float(result.get("score") or 0)
         points = float(result.get("points") or (question.content or {}).get("points") or 0)
         correct = bool(result.get("correct"))
@@ -565,33 +438,35 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
         stats["total_points"] += points
         objective_points.append((score, points))
         content = question.content or {}
-        objective_attempts.append({
-            "id": attempt.id,
-            "question_id": question.id,
-            "kind": kind,
-            "title": content.get("title") or question.id,
-            "score": score,
-            "points": points,
-            "correct": correct,
-            "created_at": attempt.created_at,
-            "knowledge_points": [
-                {"id": kid, "name": knowledge_names.get(kid, kid)}
-                for kid in (content.get("knowledge_ids") or [])
-            ],
-        })
+        objective_attempts.append(
+            {
+                "id": attempt.id,
+                "question_id": question.id,
+                "kind": kind,
+                "title": content.get("title") or question.id,
+                "score": score,
+                "points": points,
+                "correct": correct,
+                "created_at": attempt.created_at,
+                "knowledge_points": [
+                    {"id": kid, "name": knowledge_names.get(kid, kid)} for kid in (content.get("knowledge_ids") or [])
+                ],
+            }
+        )
     for stats in objective_by_type.values():
         stats["accuracy"] = stats["correct_count"] / stats["attempt_count"] if stats["attempt_count"] else None
-        stats["average_score"] = (
-            stats["earned_points"] / stats["total_points"] * 100 if stats["total_points"] else None
-        )
+        stats["average_score"] = stats["earned_points"] / stats["total_points"] * 100 if stats["total_points"] else None
     objective_summary = {
         "attempt_count": len(objective_attempts),
         "correct_count": sum(int(item["correct"]) for item in objective_attempts),
         "accuracy": (
             sum(int(item["correct"]) for item in objective_attempts) / len(objective_attempts)
-            if objective_attempts else None
+            if objective_attempts
+            else None
         ),
-        "average_score": sum(score for score, _ in objective_points) / len(objective_points) if objective_points else None,
+        "average_score": sum(score for score, _ in objective_points) / len(objective_points)
+        if objective_points
+        else None,
         "by_type": objective_by_type,
     }
     public_cases = public_cases_by_problem(db, rows)
@@ -681,16 +556,14 @@ def sessions(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
     rows = list(
         db.scalars(
-            select(ChatSession)
-            .where(ChatSession.user_id == user.id)
-            .order_by(ChatSession.created_at.desc())
-            .limit(50)
+            select(ChatSession).where(ChatSession.user_id == user.id).order_by(ChatSession.created_at.desc()).limit(50)
         )
     )
     bindings = lesson_context_map(db, [row.id for row in rows])
     first_messages = {}
-    for message in db.scalars(select(ChatMessage).where(ChatMessage.session_id.in_([r.id for r in rows]))
-                             .order_by(ChatMessage.created_at)):
+    for message in db.scalars(
+        select(ChatMessage).where(ChatMessage.session_id.in_([r.id for r in rows])).order_by(ChatMessage.created_at)
+    ):
         first_messages.setdefault(message.session_id, message)
     return ok(
         [
@@ -699,7 +572,9 @@ def sessions(user: User = Depends(current_user), db: Session = Depends(get_db)):
                 "problem_id": row.problem_id,
                 "created_at": row.created_at,
                 "lesson_context": bindings.get(row.id),
-                "course_id": (first_messages[row.id].evidence or {}).get("course_id") if row.id in first_messages else None,
+                "course_id": (first_messages[row.id].evidence or {}).get("course_id")
+                if row.id in first_messages
+                else None,
             }
             for row in rows
         ]

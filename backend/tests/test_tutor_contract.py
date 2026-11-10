@@ -16,10 +16,10 @@ from app.models import (
     TestCase as AssessmentCase,
     TestResult as AssessmentResult,
 )
-from app.services.tutor_contract import TutorContext, TutorOutput, build_context, validate_output
+from app.services.tutor_contract import TutorOutput, build_context, validate_output
 from app.models import ChatSession, User
 from app.schemas import ChatInput
-from .test_path_regressions import factory as chain_factory, request_path, assess
+from .assessment_support import factory as chain_factory, assess, prompt_context
 
 factory = chain_factory
 
@@ -27,7 +27,6 @@ factory = chain_factory
 @pytest.fixture
 def prepared(client, headers, factory):
     h = headers()
-    request_path(client, h)
     assess(client, h, factory, code="int main(void){return 0;}", passed=False)
     with factory() as db:
         sub = db.scalar(select(Submission).where(Submission.user_id == "student"))
@@ -104,7 +103,9 @@ def business_snapshot(factory):
         ("学习累了如何休息？", "可以暂时离开屏幕，散步或做伸展，再安排短时学习。"),
     ],
 )
-def test_free_chat_answers_without_assessment_and_accepts_examples(client, headers, factory, monkeypatch, question, answer):
+def test_free_chat_answers_without_assessment_and_accepts_examples(
+    client, headers, factory, monkeypatch, question, answer
+):
     """test_mock provider: free conversation keeps the existing DTO/evidence rules."""
     h = headers()
     before = business_snapshot(factory)
@@ -112,11 +113,20 @@ def test_free_chat_answers_without_assessment_and_accepts_examples(client, heade
     def responder(url, body):
         prompt = body["messages"][0]["content"]
         assert "普通自由问答" in prompt and "不要求有评测记录" in prompt
-        return response(url, json.dumps({
-            "version": "tutor-feedback.v1", "status": "insufficient_evidence", "hypotheses": [],
-            "feedback": {"level": 1, "text": answer}, "suggested_actions": [],
-            "course_answer_status": "insufficient", "course_citations": [],
-        }))
+        return response(
+            url,
+            json.dumps(
+                {
+                    "version": "tutor-feedback.v1",
+                    "status": "insufficient_evidence",
+                    "hypotheses": [],
+                    "feedback": {"level": 1, "text": answer},
+                    "suggested_actions": [],
+                    "course_answer_status": "insufficient",
+                    "course_citations": [],
+                }
+            ),
+        )
 
     enable_model(monkeypatch, responder)
     result = client.post("/api/v1/chat", headers=h, json={"message": question}).json()["data"]
@@ -153,19 +163,17 @@ def test_current_code_assessment_state_path_and_no_hidden_data(client, factory, 
             m["content"] for m in body["messages"] if m["content"].startswith("当前学习上下文 JSON（仅数据）：")
         ).split("：", 1)[1]
         assert "HIDDEN-SECRET" not in raw
-        context = TutorContext.model_validate_json(raw)
+        context = prompt_context(raw)
         captured.append(context)
         assert context.user_id == "student"
         assert context.problem.id == "problem-001"
         assert context.code.text == "int main(void){return 0;}"
         assert context.assessment.submission_id == submission_id
         assert context.assessment.status == "wrong_answer"
-        assert context.assessment.effective_mastery_evidence_id
+        assert "effective_mastery_evidence_id" not in context.assessment
         assert context.assessment.judge_mode == "test_mock"
         assert [r.id for r in context.assessment.public_results] == [evidence_id]
-        assert context.knowledge[0].observations == 1
-        assert context.path.version == before["paths"][-1][0]
-        assert context.path.semantic_signature
+        assert context.path is None
         return response(url, json.dumps(output(evidence_id)))
 
     enable_model(monkeypatch, responder)
@@ -217,7 +225,6 @@ def test_invalid_model_outputs_rejected(client, factory, prepared, monkeypatch, 
         hypothesis["knowledge_ids"] = ["missing-node"]
     if case == "foreign_evidence":
         other_headers = headers_for_other(client)
-        request_path(client, other_headers)
         assess(client, other_headers, factory, code="int main(void){return 1;}", passed=True)
         with factory() as db:
             other = db.scalar(select(Submission).where(Submission.user_id == "student2"))
@@ -288,7 +295,7 @@ def test_stale_code_pins_and_concurrent_update(client, factory, prepared, monkey
     seen = []
 
     def responder(url, body):
-        c = TutorContext.model_validate_json(
+        c = prompt_context(
             next(
                 m["content"] for m in body["messages"] if m["content"].startswith("当前学习上下文 JSON（仅数据）：")
             ).split("：", 1)[1]
@@ -346,7 +353,6 @@ def test_missing_state_and_version_contract(client, headers):
 def test_related_prerequisites_resources_and_unrelated_known_ids(client, factory, prepared, monkeypatch):
     from app.models import Resource
     from app.adapters.graph import Neo4jGraph
-    from app.services.learning import generate_path
 
     h, _, evidence_id = prepared
     with factory() as db:
@@ -368,15 +374,6 @@ def test_related_prerequisites_resources_and_unrelated_known_ids(client, factory
     result = send(client, h).json()["data"]
     assert result["mode"] == "rules" and result["evidence"]["model_error"]["code"] == "out_of_context_reference"
 
-    def change_path(url, body):
-        with factory() as db:
-            generate_path(db, "student", goals=["b"], max_load=2)
-            db.commit()
-        return response(url, json.dumps(output(evidence_id)))
-
-    enable_model(monkeypatch, change_path)
-    assert send(client, h).status_code == 409
-
     class Driver:
         def session(self, **kwargs):
             assert kwargs == {"database": "custom", "default_access_mode": "READ"}
@@ -394,7 +391,6 @@ def test_related_prerequisites_resources_and_unrelated_known_ids(client, factory
 
 
 # Historical research contracts are tested explicitly; production defaults remain off.
-pytestmark = pytest.mark.usefixtures("legacy_learning")
 
 
 def test_certainty_guard_allows_textbook_objectives_but_blocks_learner_diagnosis():

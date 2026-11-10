@@ -6,7 +6,6 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import CurriculumManager from "../pages/teacher/CurriculumManager";
-import CourseStructure from "../CourseStructure";
 import { api, post, put } from "../api";
 import type { CourseEdition } from "../curriculumTypes";
 
@@ -268,60 +267,4 @@ it("reconciles an unknown publish only after an explicit read and adoption", asy
   await userEvent.click(screen.getByRole("button", { name: "采用服务器版本（替换本地草稿）" }));
   expect(await screen.findByText(/已写入当前发布指针/)).toBeInTheDocument();
   expect(post).toHaveBeenCalledTimes(1);
-});
-
-it("reads the published hierarchy and real resources again after refresh", async () => {
-  let number = 1;
-  vi.mocked(api).mockImplementation(async (path) => {
-    const catalogPage = testMockCatalog(path, original.curriculum.nodes);
-    if (catalogPage) return catalogPage as never;
-    if (path === "/courses") return [{ id: "c", title: "C 课程" }] as never;
-    if (path === "/courses/c/structure")
-      return {
-        course_id: "c",
-        edition_id: `edition-${number}`,
-        number,
-        status: "published",
-        nodes: original.curriculum.nodes,
-        message: "已发布",
-        resources: [
-          {
-            ...original.curriculum.resources[0],
-            title: "真实整数题",
-            available: true,
-          },
-        ],
-      } as never;
-    throw new Error(path);
-  });
-  const view = mount(<CourseStructure />);
-  expect(await screen.findByText("基础章")).toBeVisible();
-  expect(screen.getByText("输入输出节")).toBeVisible();
-  expect(screen.getByRole("link", { name: "真实整数题 →" })).toHaveAttribute(
-    "href",
-    "/practice/p",
-  );
-  number = 2;
-  await view.client.invalidateQueries({ queryKey: ["course-structure"] });
-  await waitFor(() => expect(screen.getByText(/课程第 2 版/)).toBeVisible());
-  expect(post).not.toHaveBeenCalled();
-});
-
-it("explains the legacy gap without pretending the course has been reviewed", async () => {
-  vi.mocked(api).mockImplementation(async (path) =>
-    path === "/courses"
-      ? ([{ id: "c", title: "C 课程" }] as never)
-      : ({
-          course_id: "c",
-          number: null,
-          edition_id: null,
-          status: "legacy_compatibility",
-          nodes: [],
-          resources: [],
-          message: "尚未发布经审核的课程结构",
-        } as never),
-  );
-  mount(<CourseStructure />);
-  expect(await screen.findByText("尚未发布经审核的课程结构")).toBeVisible();
-  expect(screen.queryByText("可用课程资源")).not.toBeInTheDocument();
 });

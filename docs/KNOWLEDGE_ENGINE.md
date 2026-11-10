@@ -53,7 +53,7 @@ EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL
 代码与 `.env.example` 默认 `KNOWLEDGE_ENGINE_ENABLED=true`。2026-11-10 已退休 dense/rag2/rag_lexical
 生产入口与重排适配器，移除旧 `RAG_*` 检索设置；历史环境中的这些变量不能重新启用旧链路。
 关闭正式引擎会明确返回不可用，索引缺失/损坏不会触发其他检索或生产 mock。
-删除前依赖清单、测试迁移与本轮回归见 [收尾审计](PRODUCTIZATION_20261110.md)。
+删除前依赖清单、测试迁移与本轮回归见 [实施状态](IMPLEMENTATION_STATUS.md)。
 
 ## 5. 已验证格式矩阵（首版）
 
@@ -95,7 +95,7 @@ EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL
   解析器（DOCX/PPTX/PDF 文字层/TXT/MD）。不再将 MinerU/torch/视觉模型列为待解锁阻塞；如未来需要图示，
   另行立项并核对许可证与模型权重条款。
 - **旧链路清理（R5，2026-11-10）**：旧生产入口及纯算法实现测试已删除，正式引擎默认启用；
-  保留 SQL 数据、历史 DTO、引用/版本/图谱证据只读复核和费用账本工具。本地回归结果见收尾记录。
+  保留 SQL 数据、历史 DTO、引用/版本/图谱证据只读复核。本地回归结果见 [实施状态](IMPLEMENTATION_STATUS.md)。
 - **交付边界**：独立教师人工签署、干净环境安装、完整依赖/许可证核对、真实故障全套演练、
   PostgreSQL 与正式服务器验收均未完成，见 [已知边界](DEPLOYMENT_36.md#8-已知边界与验收口径)。
 - **知识抽取统一（R2，部分完成）**：问答检索、全文分析（`book_analysis`）、目录/正文/题目现在都以

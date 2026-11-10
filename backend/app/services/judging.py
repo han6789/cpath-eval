@@ -6,12 +6,9 @@ from datetime import timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
-from app.algorithms.assessment import diagnose, rule_feedback, score_submission
-from app.algorithms.static_analysis import analyze
+from app.algorithms.assessment import rule_feedback, score_submission
 from app.config import get_settings
-from app.models import LearningPath, PathItem, Problem, Submission, TestCase, TestResult, User, now
-from app.repositories.catalog import knowledge_ids
-from .learning import apply_evidence, generate_path
+from app.models import Problem, Submission, TestCase, TestResult, User, now
 from .oj_timing import elapsed_ms, emit, measure
 
 
@@ -36,9 +33,8 @@ def enqueue(db, user, problem, code):
         code_hash=hashlib.sha256(code.encode()).hexdigest(),
         status="queued",
     )
-    from .guided import assistance
 
-    s.feedback = {"assistance": assistance(db, user.id, problem.id) if get_settings().legacy_learning_enabled else {}}
+    s.feedback = {"assistance": {}}
     db.add(s)
     started = time.perf_counter()
     db.commit()
@@ -137,57 +133,18 @@ def process_one(session_factory, judge) -> bool:
                 if any(r["status"] not in ("Accepted", "Wrong Answer") for r in evidence)
                 else "wrong_answer"
             )
-            legacy = get_settings().legacy_learning_enabled
-            tags = knowledge_ids(db, "problem", p.id) if legacy else []
-            s.diagnostics = diagnose(evidence, tags) if legacy else []
-            changed = apply_evidence(db, s, tags) if legacy else False
+            s.diagnostics = []
+            changed = False
             s.feedback = {
                 "assistance": (s.feedback or {}).get("assistance", {}),
                 "runtime": runtime,
                 "mode": "rules",
                 "message": rule_feedback(s.status, s.pass_ratio, s.diagnostics),
                 "mastery_updated": changed,
-                "evidence_policy": "同代码仅计一次，每题最多五份不同代码产生掌握证据" if legacy else "仅记录本次真实评测结果，不推断掌握度",
-                "static_signals": analyze(s.code, tags) if legacy else [],
+                "evidence_policy": ("仅记录本次真实评测结果，不推断掌握度"),
+                "static_signals": ([]),
             }
-            if legacy and s.pass_ratio == 1:
-                paths = list(
-                    db.scalars(
-                        select(LearningPath.id).where(LearningPath.user_id == s.user_id, LearningPath.active.is_(True))
-                    )
-                )
-                for item in db.scalars(
-                    select(PathItem).where(
-                        PathItem.path_id.in_(paths),
-                        PathItem.task_type.in_(["exercise", "diagnostic"]),
-                        PathItem.target_id == p.id,
-                        PathItem.completed.is_(False),
-                    )
-                ):
-                    item.completed = True
-                    item.submission_id = s.id
             timings["scoring_and_mastery_ms"] = elapsed_ms(learner_started)
-            if legacy:
-                with measure(timings, "path_planning_ms"):
-                    generate_path(
-                        db,
-                        s.user_id,
-                        trigger={
-                            "kind": "assessment",
-                            "submission_id": s.id,
-                            "mastery_updated": changed,
-                            "reason": "客观评测完成，检查任务和证据是否有实质变化",
-                        },
-                    )
-                if changed:
-                    from .guided import observe_assessment
-
-                    observe_assessment(db, s)
-                    # Durable outbox only; the independent worker lane performs the
-                    # model request after this grading/evidence transaction commits.
-                    from .route_adjustments import enqueue_evidence
-
-                    enqueue_evidence(db, s)
             timings["before_final_commit_ms"] = elapsed_ms(worker_started)
             final_commit_started = time.perf_counter()
             db.commit()  # Release grading commits independently of retired learning workflows.
@@ -285,9 +242,9 @@ def submission_public(db, s):
     data["progress"] = {
         "completed": completed,
         "total": db.scalar(
-            select(func.count()).select_from(TestCase).where(
-                TestCase.problem_id == s.problem_id, TestCase.hidden.is_(False)
-            )
+            select(func.count())
+            .select_from(TestCase)
+            .where(TestCase.problem_id == s.problem_id, TestCase.hidden.is_(False))
         ),
     }
     return data

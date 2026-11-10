@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 from app.course_contract import StableId
 
@@ -25,12 +25,6 @@ class RunInput(CodeInput):
     stdin: str = Field(default="", max_length=20000)
 
 
-class PathInput(BaseModel):
-    goals: list[str] = Field(default_factory=list, max_length=10)
-    max_load: int = Field(default=6, ge=1, le=10)
-    replace_ai: bool = False
-
-
 class SelectionInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     start: int = Field(ge=0, le=60000)
@@ -47,7 +41,6 @@ class LessonContextInput(BaseModel):
 
 
 class ChatInput(BaseModel):
-    _claimed_step_id: str | None = PrivateAttr(default=None)
     context_version: Literal["tutor-context.v1"] = "tutor-context.v1"
     session_id: str | None = None
     problem_id: str | None = None
@@ -105,11 +98,7 @@ class ChatInput(BaseModel):
                 raise ValueError("小节问答不支持正式评测分析或自测凭据")
             if self.expected_submission_id is not None:
                 raise ValueError("小节问答不支持正式评测版本")
-            if (
-                self.activity_id is not None
-                or self.activity_revision is not None
-                or self.teaching_action != "start"
-            ):
+            if self.activity_id is not None or self.activity_revision is not None or self.teaching_action != "start":
                 raise ValueError("小节问答不支持引导式活动参数")
         return self
 
@@ -145,54 +134,4 @@ class ProblemInput(BaseModel):
             raise ValueError("至少提供一个公开样例")
         if not any(t.hidden for t in self.tests):
             raise ValueError("至少提供一个隐藏用例")
-        return self
-
-
-class ProjectInput(BaseModel):
-    course_id: str = "course-c"
-    title: str = Field(min_length=1, max_length=200)
-    description: str = Field(min_length=1, max_length=10000)
-    difficulty: int = Field(ge=1, le=5)
-    cognitive_load: int = Field(ge=1, le=10)
-    skills: list[str] = Field(min_length=1, max_length=30)
-    recommendation_conditions: dict = Field(default_factory=lambda: {"min_readiness": 0.6})
-    rubric: dict[str, int] = Field(default_factory=lambda: {"功能正确性": 60, "边界情况": 20, "结构与资源管理": 20})
-    knowledge_ids: list[str] = Field(min_length=1, max_length=30)
-    problem_ids: list[str] = Field(default_factory=list, max_length=30)
-
-    @model_validator(mode="after")
-    def check_rubric(self):
-        if sum(self.rubric.values()) != 100 or any(v < 0 for v in self.rubric.values()):
-            raise ValueError("评分标准权重必须非负且合计100")
-        return self
-
-
-class KnowledgeInput(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
-    chapter: str = Field(min_length=1, max_length=80)
-    knowledge_type: Literal["概念", "操作", "策略"] = "概念"
-    description: str = Field(min_length=1, max_length=10000)
-
-
-class EdgeInput(BaseModel):
-    source: str
-    target: str
-    kind: Literal["PREREQUISITE_OF", "PART_OF", "TESTS", "COVERS", "INDICATES_GAP_IN", "EXPLAINS", "SIMILAR_TO"]
-    description: str = Field(min_length=1, max_length=1000)
-
-
-class ProjectWorkInput(BaseModel):
-    artifact: str = Field(min_length=20, max_length=30000)
-
-
-class ReviewInput(BaseModel):
-    scores: dict[str, float]
-    review: str = Field(min_length=5, max_length=4000)
-
-    @model_validator(mode="after")
-    def finite_scores(self):
-        import math
-
-        if not all(math.isfinite(v) for v in self.scores.values()):
-            raise ValueError("得分必须是有限数值")
         return self

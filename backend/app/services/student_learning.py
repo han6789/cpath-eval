@@ -14,13 +14,11 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.algorithms.assessment import posterior
-from app.algorithms.planning_policy import knowledge_status
+from app.algorithms.evidence_status import knowledge_status
 from app.config import get_settings
 from app.course_contract import parse_curriculum
 from app.models import (
     CourseLearningProgress,
-    LearningPath,
-    PathItem,
     Problem,
     Submission,
     TestCase,
@@ -73,10 +71,7 @@ def _ordered_sections(data):
 
 
 def _availability(db, head, data, sections):
-    return {
-        section.id: lesson_content.section_learning_summary(db, head, data, section.id)
-        for section in sections
-    }
+    return {section.id: lesson_content.section_learning_summary(db, head, data, section.id) for section in sections}
 
 
 def _progress_rows(db, user_id, course_id):
@@ -129,7 +124,7 @@ def _section_views(sections, availability, stored_sections):
 def _knowledge(db, user, data):
     learner = {row["knowledge_id"]: row for row in learning.states(db, user.id)}
     admitted = route_catalog.admitted_knowledge(db, user.id)
-    policy = get_settings().path_policy
+    policy = get_settings().evidence_display_policy
     result = []
     for node in sorted((n for n in data.nodes if n.kind == "KnowledgePoint"), key=lambda n: n.id):
         state = learner.get(node.id)
@@ -187,19 +182,10 @@ def _latest_submissions(db, user_id, problem_ids):
     return latest, accepted
 
 
-def _practice_admission(db, user, problem, test_problem_ids, path_items, admitted):
+def _practice_admission(problem, test_problem_ids):
     if problem.id not in test_problem_ids:
         return {"ready": False, "message": "题目缺少可评测的真实测试用例，请联系教师。"}
-    if not get_settings().legacy_learning_enabled:
-        return {"ready": True, "message": "题目可用，可以开始练习。"}
-    items = path_items.get(problem.id, [])
-    if not items:
-        return {"ready": True, "message": "资源可用；当前个人路线未设置该题额外准入门槛。"}
-    for item in items:
-        admission = route_catalog.item_admission(db, user.id, {"evidence": item.evidence}, admitted)
-        if not admission["ready"]:
-            return admission
-    return {"ready": True, "message": "资源与必要准入条件满足。"}
+    return {"ready": True, "message": "题目可用，可以开始练习。"}
 
 
 def _practices(db, user, head, data, sections):
@@ -225,32 +211,11 @@ def _practices(db, user, head, data, sections):
     if not pairs:
         return []
     problem_ids = {problem_id for _, problem_id in pairs}
-    problems = {
-        problem.id: problem
-        for problem in db.scalars(select(Problem).where(Problem.id.in_(problem_ids)))
-    }
+    problems = {problem.id: problem for problem in db.scalars(select(Problem).where(Problem.id.in_(problem_ids)))}
     test_problem_ids = set(
-        db.scalars(
-            select(TestCase.problem_id).where(TestCase.problem_id.in_(problem_ids)).distinct()
-        )
+        db.scalars(select(TestCase.problem_id).where(TestCase.problem_id.in_(problem_ids)).distinct())
     )
     latest, accepted = _latest_submissions(db, user.id, problem_ids)
-    admitted = route_catalog.admitted_knowledge(db, user.id)
-    path = db.scalar(
-        select(LearningPath)
-        .where(LearningPath.user_id == user.id, LearningPath.active.is_(True))
-        .order_by(LearningPath.created_at.desc(), LearningPath.id)
-    )
-    path_items = {}
-    if path and (path.planning or {}).get("origin") == "llm_goal":
-        for item in db.scalars(
-            select(PathItem).where(
-                PathItem.path_id == path.id,
-                PathItem.target_id.in_(problem_ids),
-                PathItem.task_type.in_(["exercise", "diagnostic"]),
-            )
-        ):
-            path_items.setdefault(item.target_id, []).append(item)
     section_order = {section.id: index for index, section in enumerate(sections)}
     result = []
     for section_id, problem_id in sorted(pairs, key=lambda pair: (section_order[pair[0]], pair[1])):
@@ -263,9 +228,7 @@ def _practices(db, user, head, data, sections):
                 "problem_id": problem_id,
                 "latest": latest.get(problem_id),
                 "has_accepted": problem_id in accepted,
-                "admission": _practice_admission(
-                    db, user, problem, test_problem_ids, path_items, admitted
-                ),
+                "admission": _practice_admission(problem, test_problem_ids),
             }
         )
     return result

@@ -36,9 +36,7 @@ from .problem_authoring_support import (
 )
 
 
-def test_validation_pass_publish_materialization_and_search_isolation(
-    client, headers, factory, monkeypatch, caplog
-):
+def test_validation_pass_publish_materialization_and_search_isolation(client, headers, factory, monkeypatch, caplog):
     caplog.set_level(logging.INFO)
     teacher, student = headers("teacher"), headers()
     judge = install_judge(monkeypatch, FakeJudge())
@@ -132,15 +130,16 @@ def test_validation_pass_publish_materialization_and_search_isolation(
     assert [row["id"] for row in teacher_search["items"]] == [problem_id]
     assert teacher_search["items"][0]["authoring_verification"] == "passed_at_publish"
     assert teacher_search["items"][0]["publication_scope"] == "teacher_only"
-    assert problem_id not in {
-        item["id"] for item in client.get("/api/v1/problems", headers=student).json()["data"]
-    }
+    assert problem_id not in {item["id"] for item in client.get("/api/v1/problems", headers=student).json()["data"]}
     for header in (student, teacher):
-        assert client.get(
-            "/api/v1/problems",
-            headers=header,
-            params={"page": 1, "q": HIDDEN_SENTINEL},
-        ).json()["data"]["total"] == 0
+        assert (
+            client.get(
+                "/api/v1/problems",
+                headers=header,
+                params={"page": 1, "q": HIDDEN_SENTINEL},
+            ).json()["data"]["total"]
+            == 0
+        )
     legacy_item = client.get(
         "/api/v1/problems",
         headers=student,
@@ -154,11 +153,14 @@ def test_validation_pass_publish_materialization_and_search_isolation(
     with factory() as db:
         assert db.scalar(select(Problem.id).where(Problem.title == "教师验证题：区间求和")) == problem_id
         assert len(list(db.scalars(select(HiddenTestCase).where(HiddenTestCase.problem_id == problem_id)))) == 3
-    assert client.put(
-        f"/api/v1/teacher/problem-drafts/{draft['id']}",
-        headers=teacher,
-        json={"revision": draft["revision"], "content": valid_content(title="不能编辑")},
-    ).status_code == 409
+    assert (
+        client.put(
+            f"/api/v1/teacher/problem-drafts/{draft['id']}",
+            headers=teacher,
+            json={"revision": draft["revision"], "content": valid_content(title="不能编辑")},
+        ).status_code
+        == 409
+    )
     legacy_edit = client.put(
         f"/api/v1/teacher/problems/{problem_id}",
         headers=teacher,
@@ -180,11 +182,14 @@ def test_validation_pass_publish_materialization_and_search_isolation(
     assert legacy_edit.status_code == 409
     with factory() as db:
         assert db.get(Problem, problem_id).title == "教师验证题：区间求和"
-    assert client.post(
-        f"/api/v1/teacher/problem-drafts/{draft['id']}/validate",
-        headers=teacher,
-        json={"revision": draft["revision"], "request_id": "pass-validation-002"},
-    ).status_code == 409
+    assert (
+        client.post(
+            f"/api/v1/teacher/problem-drafts/{draft['id']}/validate",
+            headers=teacher,
+            json={"revision": draft["revision"], "request_id": "pass-validation-002"},
+        ).status_code
+        == 409
+    )
 
     assert HIDDEN_SENTINEL not in caplog.text
     assert HIDDEN_EXPLANATION not in caplog.text
@@ -234,9 +239,7 @@ def test_failed_validation_blocks_publish(client, headers, factory, monkeypatch,
     install_judge(monkeypatch, FakeJudge(["Accepted", status]))
     draft = create_draft(client, teacher, content=valid_content(), request_id=f"fail-draft-{status[:4]}")
     before = db_counts(factory)
-    validation = validate_draft(
-        client, teacher, draft, request_id=f"fail-validation-{status[:4]}"
-    )
+    validation = validate_draft(client, teacher, draft, request_id=f"fail-validation-{status[:4]}")
     final = read_validation(client, teacher, draft, validation["id"])
     assert final["status"] == "failed"
     assert final["progress"] == {"completed": 3, "total": 3}
@@ -328,7 +331,9 @@ def test_validation_rejects_incomplete_content_without_network(client, headers, 
     rejected(draft["revision"], "structure-validation-004")
 
     assert judge.calls == []
-    assert client.get(f"/api/v1/teacher/problem-drafts/{draft['id']}", headers=teacher).json()["data"]["status"] == "draft"
+    assert (
+        client.get(f"/api/v1/teacher/problem-drafts/{draft['id']}", headers=teacher).json()["data"]["status"] == "draft"
+    )
 
 
 def test_runtime_unavailable_returns_503_without_creating_report(client, headers, factory):
@@ -482,7 +487,7 @@ def test_idempotent_reports_and_publish_remain_readable_during_outage(client, he
     assert validate_draft(client, teacher, draft)["id"] == report["id"]
     assert publish_draft(client, teacher, draft, report["id"]).json()["data"]["problem_id"] == pid
     assert len(judge.calls) == calls
-    assert client.get("/api/v1/graph", headers=headers(), params={"center": pid}).status_code == 410
+    assert client.get("/api/v1/graph", headers=headers(), params={"center": pid}).status_code == 404
     override_runtime()
     bind_problem_to_course(client, teacher, pid)
     assert publish_draft(client, teacher, draft, report["id"]).json()["data"]["student_visible"] is True
@@ -490,6 +495,7 @@ def test_idempotent_reports_and_publish_remain_readable_during_outage(client, he
 
 def test_validation_policy_change_requires_revalidation(client, headers, monkeypatch):
     from app.config import get_settings
+
     teacher = headers("teacher")
     install_judge(monkeypatch, FakeJudge())
     draft = create_draft(client, teacher, content=valid_content())
@@ -501,6 +507,7 @@ def test_validation_policy_change_requires_revalidation(client, headers, monkeyp
 def test_invalid_draft_is_rejected_before_runtime_probe(client, headers):
     from app.main import app
     from app.services.execution import runtime_status
+
     teacher = headers("teacher")
     draft = create_draft(client, teacher)
 
@@ -508,6 +515,9 @@ def test_invalid_draft_is_rejected_before_runtime_probe(client, headers):
         pytest.fail("test_mock: incomplete drafts must not probe the remote runtime")
 
     app.dependency_overrides[runtime_status] = unexpected_probe
-    response = client.post(f"/api/v1/teacher/problem-drafts/{draft['id']}/validate", headers=teacher,
-                           json={"revision": 0, "request_id": "incomplete-validation"})
+    response = client.post(
+        f"/api/v1/teacher/problem-drafts/{draft['id']}/validate",
+        headers=teacher,
+        json={"revision": 0, "request_id": "incomplete-validation"},
+    )
     assert response.status_code == 422

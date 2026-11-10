@@ -1,6 +1,6 @@
 # CPathEval 交付与使用手册
 
-更新：2026-11-10。本文统一部署、升级、启停、备份恢复及教师/学生快速上手；技术细节见 [知识引擎](KNOWLEDGE_ENGINE.md)，本轮检查见 [收尾记录](PRODUCTIZATION_20261110.md)。历史阶段报告不替代本手册。
+更新：2026-11-10。本文统一部署、升级、启停、备份恢复及教师/学生快速上手；技术细节见 [知识引擎](KNOWLEDGE_ENGINE.md)，本轮检查见 [收尾记录](IMPLEMENTATION_STATUS.md)。历史阶段报告不替代本手册。
 
 这是收尾候选版。已有本机工程与限定真实流程记录；**独立人工签署、干净环境安装、许可证核对、完整真实故障演练、PostgreSQL 与正式服务器验收尚未完成**。下列命令是运维步骤，不表示本轮执行过安装、部署或恢复演练。
 
@@ -28,7 +28,6 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```dotenv
 DATABASE_URL=sqlite:///./cpatheval.db
 GRAPH_BACKEND=sql
-LEGACY_LEARNING_ENABLED=false
 ALLOW_DEMO_ACCOUNTS=false
 KNOWLEDGE_ENGINE_ENABLED=true
 KNOWLEDGE_ENGINE_DIR=./knowledge_engine
@@ -186,6 +185,6 @@ python -m tools.database_backup --source D:\CPathEval-backups\before-upgrade-唯
 | 真实故障演练 | 有个别历史失败记录和本地 test_mock 故障回归；完整真实认证失败、超时、断网、恢复演练未完成。 |
 | PostgreSQL/服务器 | 正式数据库迁移/并发/恢复、HTTPS、目标班级容量与正式服务器均未验收。 |
 | 备份恢复 | 保留以前限定 SQLite 记录；本轮按要求不重跑，不宣称正式灾备通过。 |
-| 内容与产品范围 | OCR/图示/图片理解、SSO、教学质量实验及正式容量保证不属于已交付并验收能力；历史研究路径和掌握度预测默认停用。 |
+| 内容与产品范围 | OCR/图示/图片理解、SSO、教学质量实验及正式容量保证不属于已交付并验收能力；旧路径、引导式活动和掌握度更新执行入口已删除。 |
 
-2026-11-10 本轮仅进行旧入口清理、界面提示及文档合并和本地回归。不重跑从零浏览器验收、30 题、真实 Judge0 提交与备份恢复；不新增付费评测，保守余额约 0.38 元，未把估算当作提供商账单。最终本地测试数与提交结果记录在 [实施状态](IMPLEMENTATION_STATUS.md)。
+2026-11-10 完成旧检索入口清理与界面提示后，本次继续收敛 master、删除退休功能和过期文档，并进行本地回归。不重跑从零浏览器验收、30 题、真实 Judge0 提交与备份恢复；不新增付费评测，保守余额约 0.38 元，未把估算当作提供商账单。最终本地测试数与提交结果记录在 [实施状态](IMPLEMENTATION_STATUS.md)。

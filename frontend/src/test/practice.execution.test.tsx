@@ -151,7 +151,7 @@ it("test_mock: library uses paged search and opens the existing OJ without loadi
     return original(url, options);
   });
   mount("/practice");
-  await userEvent.click(await screen.findByRole("button", { name: "开始练习题目 整数相加" }));
+  await userEvent.click(await screen.findByRole("button", { name: "开始练习题目 整数相加" }, { timeout: 5000 }));
   expect(await screen.findByRole("button", { name: "运行自测" })).toBeVisible();
   expect(vi.mocked(api).mock.calls.some(([url]) => url === "/problems")).toBe(false);
   expect(vi.mocked(api).mock.calls.some(([url]) => url.includes("expected_edition_id=pub"))).toBe(true);

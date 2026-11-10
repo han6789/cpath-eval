@@ -1,4 +1,4 @@
-// I4 学生课程学习中心读类型（docs/I4_STUDENT_LEARNING_CONTRACT.md §3/§6）。
+// I4 学生课程学习中心读类型（docs/ARCHITECTURE.md §3/§6）。
 // StudentLesson 是独立的学生读投影：check 无 teacher_notes，且无 generations/last_edit。
 import type { CurriculumNode, CurriculumRelation, CurriculumResource, CurriculumSource } from "./curriculumTypes";
 import type { AttributedText, LessonGap } from "./lessonTypes";

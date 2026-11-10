@@ -1,4 +1,3 @@
-import pytest
 from sqlalchemy import select
 from app.adapters.judge0 import JudgeResult, JudgeUnavailable
 from app.models import KnowledgeState, Submission, TestCase as Case, TestResult as Result, User
@@ -62,7 +61,6 @@ def test_password_change_revokes_all_sessions(client, headers):
     assert client.get("/api/v1/auth/me", headers=b).status_code == 401
 
 
-@pytest.mark.usefixtures("legacy_learning")
 def test_hidden_tests_protected_in_problem_and_result(client, headers, factory):
     student = headers()
     data = client.get("/api/v1/problems/problem-001", headers=student).json()["data"]
@@ -74,14 +72,11 @@ def test_hidden_tests_protected_in_problem_and_result(client, headers, factory):
         cases = list(db.scalars(select(Case).where(Case.problem_id == "problem-001")))
         hidden_ids = {t.id for t in cases if t.hidden}
         public_ids = {t.id for t in cases if not t.hidden}
-        internal = db.get(Submission, id)
-        assert hidden_ids & {e["test_id"] for d in internal.diagnostics for e in d["evidence"]}
     assert {t["test_case_id"] for t in result["tests"]} == public_ids
     assert all(not t["hidden"] for t in result["tests"])
     assert result["progress"] == {"completed": len(public_ids), "total": len(public_ids)}
     assert "timing" not in result["feedback"]
-    assert {e["test_id"] for d in result["diagnostics"] for e in d["evidence"]} == public_ids
-    assert all(d["confidence"] == 0.55 for d in result["diagnostics"])
+    assert result["diagnostics"] == []
     history = client.get("/api/v1/learning/knowledge/kp-01-01/history", headers=student).json()["data"]
     assert {e["test_id"] for s in history["submissions"] for d in s["diagnostics"] for e in d["evidence"]} <= public_ids
     for hidden_id in hidden_ids:
@@ -91,7 +86,6 @@ def test_hidden_tests_protected_in_problem_and_result(client, headers, factory):
     assert client.get(f"/api/v1/submissions/{id}", headers=headers("student2")).status_code == 404
 
 
-@pytest.mark.usefixtures("legacy_learning")
 def test_hidden_only_failure_does_not_generate_public_diagnostics(client, headers, factory):
     class HiddenFailure(TestJudge):
         def poll(self, token):
@@ -109,7 +103,7 @@ def test_hidden_only_failure_does_not_generate_public_diagnostics(client, header
     assert process_one(factory, HiddenFailure())
     with factory() as db:
         internal = db.get(Submission, id)
-        assert internal.diagnostics
+        assert internal.diagnostics == []
         hidden_ids = set(db.scalars(select(Case.id).where(Case.problem_id == "problem-001", Case.hidden.is_(True))))
         for result in db.scalars(select(Result).where(Result.submission_id == id, Result.test_case_id.in_(hidden_ids))):
             result.status = "Processing"  # Simulate a hidden result still pending during student polling.
@@ -131,24 +125,6 @@ def test_hidden_only_failure_does_not_generate_public_diagnostics(client, header
         assert "test-001-1" not in response_text
         assert "98765" not in response_text
         assert "9.876" not in response_text
-
-
-@pytest.mark.usefixtures("legacy_learning")
-def test_submission_to_mastery_and_path_end_to_end_mock(client, headers, factory):
-    student = headers()
-    first = submit(client, student)
-    process_one(factory, TestJudge())
-    result = client.get(f"/api/v1/submissions/{first}", headers=student).json()["data"]
-    assert result["status"] == "accepted" and result["score"] == 100 and result["feedback"]["mastery_updated"]
-    state = client.get("/api/v1/learning/states", headers=student).json()["data"][0]
-    assert state["mastery"] == 0.75 and state["observations"] == 1
-    path = client.get("/api/v1/learning/path", headers=student).json()["data"]
-    assert path and path["items"] and all(i["target_id"] != "problem-001" for i in path["items"])
-    second = submit(client, student)
-    process_one(factory, TestJudge())
-    r = client.get(f"/api/v1/submissions/{second}", headers=student).json()["data"]
-    assert not r["feedback"]["mastery_updated"]
-    assert client.get("/api/v1/learning/states", headers=student).json()["data"][0] == state
 
 
 def test_service_error_does_not_change_mastery(client, headers, factory):
@@ -179,19 +155,6 @@ def test_pending_limit_and_code_validation(client, headers):
         ).status_code
         == 422
     )
-
-
-@pytest.mark.usefixtures("legacy_learning")
-def test_graph_search_and_path_ownership(client, headers):
-    s = headers()
-    other = headers("student2")
-    g = client.get("/api/v1/graph?q=指针", headers=s).json()["data"]
-    assert g["nodes"] and all("指针" in n["name"] for n in g["nodes"])
-    path = client.post("/api/v1/learning/path", headers=s, json={"goals": ["kp-03-01"], "max_load": 5}).json()["data"]
-    item = path["items"][0]
-    assert client.post(f"/api/v1/learning/items/{item['id']}/complete", headers=other).status_code == 404
-    assert client.post(f"/api/v1/learning/items/{item['id']}/complete", headers=s).status_code == 200
-    assert client.post("/api/v1/learning/path", headers=s, json={"goals": ["bad"]}).status_code == 422
 
 
 def test_chat_rule_mode_multi_turn_and_private_session(client, headers):
@@ -231,13 +194,3 @@ def test_teacher_class_boundary_and_export(client, headers, factory):
     report = client.get("/api/v1/teacher/report.csv", headers=headers("teacher"))
     assert report.status_code == 200 and "编程提交数" in report.text
     assert "掌握度" not in report.text
-
-
-@pytest.mark.usefixtures("legacy_learning")
-def test_dag_mutation_cycle_rejected(client, headers):
-    r = client.post(
-        "/api/v1/teacher/graph/edges",
-        headers=headers("teacher"),
-        json={"source": "kp-01-02", "target": "kp-01-01", "kind": "PREREQUISITE_OF", "description": "非法环"},
-    )
-    assert r.status_code == 422

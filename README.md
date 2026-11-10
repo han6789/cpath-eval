@@ -34,7 +34,7 @@ npm run build
 
 - `backend/app/`：API、业务服务、适配器、SQL 模型；`backend/alembic/`：结构迁移。
 - `frontend/src/`：React / TypeScript 教师与学生界面；`scripts/`：本机启动脚本。
-- [旧入口依赖审计与本轮回归](docs/PRODUCTIZATION_20261110.md)、[知识引擎技术边界](docs/KNOWLEDGE_ENGINE.md)。
+- [当前架构与保留边界](docs/ARCHITECTURE.md)、[知识引擎技术边界](docs/KNOWLEDGE_ENGINE.md)。
 - [实施状态与已知边界](docs/IMPLEMENTATION_STATUS.md)、[上轮真实验收记录](docs/PRODUCTIZATION_20261109.md)。
 
-历史 `STAGE*`、`RELEASE_36.md`、研究算法与演示数据文档保留当时事实，不作为当前部署命令或验收承诺。遵守 [AGENTS.md](AGENTS.md)：Gitee 托管、禁止强推，不提交 `.env`、密钥、数据库或 `.workbuddy/`。
+当前只维护 `master` 主线；过期分支、研究执行入口和阶段文档已清理，历史可从 Git 提交查阅。演示资源与隔离初始化见 [演示指南](docs/DEMO_GUIDE.md)。遵守 [AGENTS.md](AGENTS.md)：Gitee 托管、禁止强推，不提交 `.env`、密钥、数据库或 `.workbuddy/`。

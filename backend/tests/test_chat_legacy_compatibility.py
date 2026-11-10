@@ -1,16 +1,13 @@
 """Legacy chat fingerprints/history, with an isolated DB and a test_mock model."""
 
-from copy import deepcopy
 import hashlib
 import json
 
 import pytest
-from sqlalchemy import func, select
 
-from app.models import ChatMessage, ChatSession, TeachingStep, User
+from app.models import ChatMessage, ChatSession, User
 from app.schemas import ChatInput
 from app.services.tutor_contract import build_context
-from .test_guided_activities import install
 from .test_tutor_contract import enable_model, response
 from .test_workbench_tutor import read_context
 
@@ -71,42 +68,6 @@ def test_explicit_course_still_serializes_and_changes_the_fingerprint():
     assert "course_id" not in scoped.model_dump(exclude={"course_id"})
 
 
-@pytest.mark.parametrize("explicit_null", [False, True])
-def test_persisted_legacy_guided_request_replays_without_new_model_or_messages(
-    client, headers, factory, monkeypatch, explicit_null,
-):
-    h = headers()
-    calls = []
-    install(monkeypatch, captured=calls)  # Explicit test_mock provider, never a real AI call.
-    body = dict(
-        problem_id="problem-001", current_code="legacy-code", message="请帮助我理解输入输出",
-        hint_level=2, guided=True, request_id="legacy-persisted-request",
-    )
-    first = client.post("/api/v1/chat", headers=h, json=body)
-    assert first.status_code == 200, first.text
-    old_reply = deepcopy(first.json()["data"])
-    old_reply["evidence"].pop("course_id", None)
-    expected_hash = fingerprint(legacy_request(**body))
-    with factory() as db:
-        step = db.scalar(select(TeachingStep).where(TeachingStep.request_id == body["request_id"]))
-        assert step.request_hash == expected_hash
-        # Model a stored pre-course-field reply, not a hash recomputed by current code.
-        step.request_hash = expected_hash
-        step.reply = old_reply
-        db.commit()
-        message_count = db.scalar(select(func.count()).select_from(ChatMessage))
-    replay_body = {**body, **({"course_id": None} if explicit_null else {})}
-    replay = client.post("/api/v1/chat", headers=h, json=replay_body)
-    assert replay.status_code == 200, replay.text
-    assert replay.json()["data"] == old_reply
-    assert len(calls) == 1
-    assert client.post("/api/v1/chat", headers=h, json={**body, "message": "另一个请求"}).status_code == 409
-    assert client.post("/api/v1/chat", headers=h, json={**body, "course_id": "course-c"}).status_code == 409
-    with factory() as db:
-        assert db.scalar(select(func.count()).select_from(ChatMessage)) == message_count
-        assert db.scalar(select(func.count()).select_from(TeachingStep)) == 1
-
-
 def test_old_chat_history_and_context_revision_survive_new_optional_fields(client, headers, factory, monkeypatch):
     h = headers()
     with factory() as db:
@@ -114,8 +75,16 @@ def test_old_chat_history_and_context_revision_survive_new_optional_fields(clien
         db.add(session)
         db.flush()
         for i, (role, content) in enumerate([("user", "旧问题"), ("assistant", "旧回答")]):
-            db.add(ChatMessage(id=f"legacy-message-{i}", session_id=session.id, role=role,
-                               content=content, mode="rules", evidence={}))
+            db.add(
+                ChatMessage(
+                    id=f"legacy-message-{i}",
+                    session_id=session.id,
+                    role=role,
+                    content=content,
+                    mode="rules",
+                    evidence={},
+                )
+            )
         db.commit()
         context = build_context(db, db.get(User, "student"), session, ChatInput(message="继续", session_id=session.id))
         old_context = context.model_dump(exclude={"history", "guidance"})
@@ -130,11 +99,21 @@ def test_old_chat_history_and_context_revision_survive_new_optional_fields(clien
     def respond(url, body):
         context = read_context(body)
         seen.extend((turn.role, turn.content) for turn in context.history)
-        return response(url, json.dumps(dict(
-            version="tutor-feedback.v1", status="insufficient_evidence", hypotheses=[],
-            feedback=dict(level=1, text="这是继续回答。"), suggested_actions=[],
-            course_answer_status="insufficient", course_citations=[],
-        ), ensure_ascii=False))
+        return response(
+            url,
+            json.dumps(
+                dict(
+                    version="tutor-feedback.v1",
+                    status="insufficient_evidence",
+                    hypotheses=[],
+                    feedback=dict(level=1, text="这是继续回答。"),
+                    suggested_actions=[],
+                    course_answer_status="insufficient",
+                    course_citations=[],
+                ),
+                ensure_ascii=False,
+            ),
+        )
 
     enable_model(monkeypatch, respond)
     result = client.post("/api/v1/chat", headers=h, json={"session_id": "legacy-chat", "message": "继续"})
@@ -148,4 +127,3 @@ def test_old_chat_history_and_context_revision_survive_new_optional_fields(clien
 
 
 # Historical research contracts are tested explicitly; production defaults remain off.
-pytestmark = pytest.mark.usefixtures("legacy_learning")

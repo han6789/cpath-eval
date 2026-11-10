@@ -1,7 +1,7 @@
 import type { CourseRetrieval, CourseSource, TutorReply } from "../../types";
 
 // 学伴回复展示模型：把后端回复/历史消息归一成「学生看到的结构」。
-// 后端 chat.py 会把状态行拼接进 content（见 docs/STAGE36B_B2_IMPLEMENTATION.md
+// 后端 chat.py 会把状态行拼接进 content（见 docs/ARCHITECTURE.md
 // 的 A 线接口提案）；在 A 线解耦落地前，这里依据持久化的结构化 evidence
 // （validated_output、course_answer_status、model_error）还原干净正文。
 

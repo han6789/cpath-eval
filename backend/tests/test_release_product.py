@@ -13,15 +13,6 @@ from .test_api import TestJudge, submit
 
 @pytest.mark.parametrize("passed", [True, False])
 def test_mock_release_grading_survives_retired_workflows(client, headers, factory, monkeypatch, passed):
-    assert not get_settings().legacy_learning_enabled
-
-    def retired(*args, **kwargs):
-        pytest.fail("Retired research workflows must never run during release grading")
-
-    for name in ("generate_path", "apply_evidence", "diagnose", "analyze"):
-        monkeypatch.setattr(judging, name, retired)
-    monkeypatch.setattr("app.services.route_adjustments.enqueue_evidence", retired)
-    monkeypatch.setattr("app.services.guided.observe_assessment", retired)
     student = headers()
     with factory() as db:
         # Even old resources with proxy weights use objective correctness now.
@@ -45,17 +36,20 @@ def test_mock_release_grading_survives_retired_workflows(client, headers, factor
     assert any(row["id"] == submission_id and row["score"] == data["score"] for row in report["trend"])
 
 
-@pytest.mark.parametrize("method,path,body", [
-    ("post", "/learning/path", {}),
-    ("get", "/graph", None),
-    ("get", "/projects", None),
-    ("get", "/teaching/activities?problem_id=problem-001", None),
-    ("post", "/teaching/routes", {}),
-    ("post", "/projects/project-001/works", {"artifact": "test_mock historical project"}),
-])
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("post", "/learning/path", {}),
+        ("get", "/graph", None),
+        ("get", "/projects", None),
+        ("get", "/teaching/activities?problem_id=problem-001", None),
+        ("post", "/teaching/routes", {}),
+        ("post", "/projects/project-001/works", {"artifact": "test_mock historical project"}),
+    ],
+)
 def test_mock_retired_endpoints_are_closed_by_default(client, headers, method, path, body):
     result = client.request(method, "/api/v1" + path, headers=headers(), json=body)
-    assert result.status_code == 410, result.text
+    assert result.status_code in {404, 405}, result.text
 
 
 def test_mock_plain_chat_replay_is_owned_content_bound_and_persistent(client, headers, factory, monkeypatch):
@@ -84,17 +78,38 @@ def test_mock_tutor_prompt_uses_code_and_public_facts_without_mastery(client, he
     monkeypatch.setattr(get_settings(), "llm_model", "test_mock")
 
     def complete(settings, messages, **kwargs):
-        data = json.loads(next(m["content"].split("：", 1)[1] for m in messages
-                               if m["content"].startswith("当前学习上下文 JSON（仅数据）：")))
+        data = json.loads(
+            next(
+                m["content"].split("：", 1)[1]
+                for m in messages
+                if m["content"].startswith("当前学习上下文 JSON（仅数据）：")
+            )
+        )
         seen.append(data)
-        return json.dumps({"version": "tutor-feedback.v1", "status": "insufficient_evidence", "hypotheses": [],
-                           "feedback": {"level": 3, "text": "先核对题目要求，再检查输入与输出。"},
-                           "suggested_actions": [], "course_answer_status": "insufficient", "course_citations": []})
+        return json.dumps(
+            {
+                "version": "tutor-feedback.v1",
+                "status": "insufficient_evidence",
+                "hypotheses": [],
+                "feedback": {"level": 3, "text": "先核对题目要求，再检查输入与输出。"},
+                "suggested_actions": [],
+                "course_answer_status": "insufficient",
+                "course_citations": [],
+            }
+        )
 
     monkeypatch.setattr(chat, "complete", complete)
-    result = client.post("/api/v1/chat", headers=headers(), json={
-        "problem_id": "problem-001", "current_code": "int main(void){return 0;}",
-        "message": "检查当前代码", "hint_level": 3, "request_id": "release-oj-0001"})
+    result = client.post(
+        "/api/v1/chat",
+        headers=headers(),
+        json={
+            "problem_id": "problem-001",
+            "current_code": "int main(void){return 0;}",
+            "message": "检查当前代码",
+            "hint_level": 3,
+            "request_id": "release-oj-0001",
+        },
+    )
     assert result.status_code == 200, result.text
     reply = result.json()["data"]
     assert reply["mode"] == "llm" and reply["content"] == reply["evidence"]["validated_output"]["feedback"]["text"]

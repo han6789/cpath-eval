@@ -1,4 +1,4 @@
-// I3 小节教学内容合同（docs/I3_LESSON_CONTENT_CONTRACT.md §2–§3）的前端镜像类型。
+// I3 小节教学内容合同（docs/ARCHITECTURE.md §2–§3）的前端镜像类型。
 // 课程 payload 升级为 course-ontology.v2 后新增 lessons；v1 历史版本没有该字段。
 import type { Curriculum, CurriculumV1, CurriculumSource } from "./curriculumTypes";
 

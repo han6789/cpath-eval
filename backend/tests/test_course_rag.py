@@ -22,7 +22,7 @@ from app.security import hash_password
 from app.services.document_parser import DocumentInvalid, parse_document
 from .conftest import PASSWORD
 from .engine_support import install_test_engine
-from .test_path_regressions import factory as chain_factory, assess, request_path
+from .assessment_support import factory as chain_factory, assess
 from .test_tutor_contract import business_snapshot
 
 factory = chain_factory
@@ -350,21 +350,14 @@ def test_chat_true_citations_and_business_state_unchanged(client, factory, rag, 
     assert business_snapshot(factory) == before
 
 
-@pytest.mark.usefixtures("legacy_learning")
-def test_assessment_retrieval_then_existing_mastery_and_path_chain(client, factory, rag):
+def test_assessment_retrieval_preserves_results_without_mastery_or_path(client, factory, rag):
     teacher, student = rag
     publish(client, teacher)
-    initial = request_path(client, student)
     wrong = assess(client, student, factory, code="int main(void){return 0;}", passed=False)
     r = client.get(f"/api/v1/submissions/{wrong['id']}/materials", headers=student)
     assert r.status_code == 200 and r.json()["data"]["sources"]
-    after_wrong = business_snapshot(factory)
-    assert len(after_wrong["evidence"]) == 1
-    # An actual worker result, not a fabricated mastery update, feeds the existing planner.
     correct = assess(client, student, factory, code="int main(void){return 1;}", passed=True)
-    path = client.get("/api/v1/learning/path", headers=student).json()["data"]
-    assert path["id"] != initial["id"] and path["planning"]["trigger"]["submission_id"] == correct["id"]
-    assert len(business_snapshot(factory)["evidence"]) == 2
-    assess(client, student, factory, code=correct["code"], passed=True)
-    assert len(business_snapshot(factory)["evidence"]) == 2
+    assert correct["status"] == "accepted"
+    after = business_snapshot(factory)
+    assert not after["evidence"] and not after["paths"] and not after["states"]
     assert client.get(f"/api/v1/submissions/{wrong['id']}/materials", headers=student).status_code == 409

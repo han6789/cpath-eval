@@ -15,29 +15,47 @@ def stored_retrieval(db):
     edition = db.get(CourseEdition, "rag-pub")
     nodes = edition.payload["nodes"]
     graph = GraphEvidence(
-        status="available", seed_ids=["a"],
+        status="available",
+        seed_ids=["a"],
         nodes=[GraphKnowledge(**{k: n[k] for k in ("id", "name", "description", "source")}) for n in nodes],
         relations=[GraphRelation(**r) for r in edition.payload["relations"]],
     )
     chunk = db.get(DocumentChunk, "rag-array")
     doc = db.get(CourseDocument, chunk.document_id)
     source = materials.Source(
-        chunk_id=chunk.id, document_id=doc.id, document_name=doc.filename,
-        course_id=doc.course_id, page=chunk.page, chapter=chunk.chapter,
-        locator=chunk.locator, excerpt=chunk.content, similarity=1.0,
+        chunk_id=chunk.id,
+        document_id=doc.id,
+        document_name=doc.filename,
+        course_id=doc.course_id,
+        page=chunk.page,
+        chapter=chunk.chapter,
+        locator=chunk.locator,
+        excerpt=chunk.content,
+        similarity=1.0,
         document_revision=doc.updated_at.isoformat(),
     )
     return materials.Retrieval(
-        status="available", message="test_mock stored rag2.v1", sources=[source], graph_context=graph,
-        diagnostics=RagTrace(scheme="hybrid_rerank_graph", route="relational",
-                             course_versions={"course-c": "rag-pub"}, candidate_count=3,
-                             dense_status="available", reranker_status="applied",
-                             context_chars=1000, elapsed_ms=1.0),
+        status="available",
+        message="test_mock stored rag2.v1",
+        sources=[source],
+        graph_context=graph,
+        diagnostics=RagTrace(
+            scheme="hybrid_rerank_graph",
+            route="relational",
+            course_versions={"course-c": "rag-pub"},
+            candidate_count=3,
+            dense_status="available",
+            reranker_status="applied",
+            context_chars=1000,
+            elapsed_ms=1.0,
+        ),
     )
 
 
-@pytest.mark.parametrize("change", [None, "withdraw", "publication", "quote", "page", "deleted",
-                                   "relation", "node", "no_diagnostics", "foreign"])
+@pytest.mark.parametrize(
+    "change",
+    [None, "withdraw", "publication", "quote", "page", "deleted", "relation", "node", "no_diagnostics", "foreign"],
+)
 def test_stored_graph_sources_still_revalidate_without_retired_services(factory, corpus, change):
     with factory() as db:
         value = stored_retrieval(db)
@@ -74,8 +92,9 @@ def test_legacy_projection_and_history_permission_rejection(factory, corpus):
         projection = legacy_rag_evidence.graph_prompt(value.graph_context)
         assert projection["relations"][0]["kind"] == "SIMILAR_TO"
         assert "revision" not in str(projection)
-        message = ChatMessage(role="assistant", content="test_mock", mode="llm",
-                              evidence={"course_materials": value.model_dump()})
+        message = ChatMessage(
+            role="assistant", content="test_mock", mode="llm", evidence={"course_materials": value.model_dump()}
+        )
         materials.validate_history_sources(db, db.get(User, "student"), [message])
         value.graph_context.relations[0].reason = "test_mock forged"
         message.evidence = {"course_materials": value.model_dump()}
@@ -91,8 +110,11 @@ def test_default_engine_and_explicit_disable_never_enable_retired_path(factory, 
     assert Settings(_env_file=None).knowledge_engine_enabled is True
     monkeypatch.setenv("RAG_MODE", "dense")  # obsolete env variables cannot change the formal chain
     calls = []
-    monkeypatch.setattr(engine_retrieval, "retrieve", lambda *a, **k: calls.append(k) or
-                        materials.Retrieval(status="insufficient", message="test_mock"))
+    monkeypatch.setattr(
+        engine_retrieval,
+        "retrieve",
+        lambda *a, **k: calls.append(k) or materials.Retrieval(status="insufficient", message="test_mock"),
+    )
     with factory() as db:
         materials.retrieve(db, db.get(User, "student"), query="test_mock")
         assert len(calls) == 1
@@ -185,19 +207,6 @@ def corpus(client, factory, rag, monkeypatch):  # noqa: F811
     return dict(teacher=teacher, student=student, document_id=doc["id"], sources=sources)
 
 
-
-def test_frozen_metrics_count_missing_evidence_and_graded_gain():
-    from tools.evaluate_rag36 import metrics
-
-    relevance = [dict(chunk_id="a", grade=2), dict(chunk_id="b", grade=1)]
-    value = metrics(["x", "a", "b"], relevance)
-    assert value["recall_at_5"] == 1 and value["mrr_at_10"] == 0.5
-    assert 0 < value["ndcg_at_10"] < 1
-    assert metrics([], relevance) == dict(recall_at_5=0.0, mrr_at_10=0.0, ndcg_at_10=0.0)
-    assert metrics(["a", "b"], relevance)["ndcg_at_10"] == 1.0
-
-
-
 @pytest.mark.parametrize("stored_scope", [False, True])
 def test_mock_course_context_does_not_borrow_other_path_knowledge(factory, corpus, stored_scope):
     from app.models import ChatMessage, ChatSession, LearningPath
@@ -211,8 +220,15 @@ def test_mock_course_context_does_not_borrow_other_path_knowledge(factory, corpu
         db.add_all([path, session])
         db.flush()
         if stored_scope:
-            db.add(ChatMessage(session_id=session.id, role="user", content="first", mode="rules",
-                               evidence={"course_id": "course-c"}))
+            db.add(
+                ChatMessage(
+                    session_id=session.id,
+                    role="user",
+                    content="first",
+                    mode="rules",
+                    evidence={"course_id": "course-c"},
+                )
+            )
             db.flush()
         payload = ChatInput(message="解释数组", **({} if stored_scope else {"course_id": "course-c"}))
         context = build_context(db, db.get(User, "student"), session, payload)

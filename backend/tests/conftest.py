@@ -31,18 +31,6 @@ PASSWORD = "Tests-Only-Password!"
 
 def pytest_addoption(parser):
     parser.addoption("--run-external", action="store_true", help="显式启用标记为 external 的外部服务测试")
-    parser.addoption("--path-report", default=None, help="将本轮路径回归的实际场景结果写入指定JSON文件")
-
-
-@pytest.fixture(scope="session")
-def path_cases(request):
-    import json
-
-    cases = []
-    yield cases
-    filename = request.config.getoption("--path-report")
-    if filename:
-        Path(filename).write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -61,7 +49,7 @@ def temporary_database_only(dialect, record, args, kwargs):
 
 
 @pytest.fixture(autouse=True)
-def isolate_runtime(monkeypatch, tmp_path, request, legacy_learning):
+def isolate_runtime(monkeypatch, tmp_path, request):
     _allowed_roots.add(tmp_path.resolve())
     get_settings.cache_clear()
     if not request.node.get_closest_marker("external"):
@@ -141,13 +129,3 @@ def headers(client):
         return {"Authorization": "Bearer " + response.json()["data"]["token"]}
 
     return login
-
-
-@pytest.fixture
-def legacy_learning(monkeypatch, request):
-    """test_mock: explicit historical-contract mode, never the release default."""
-    historical = any("legacy_learning" in marker.args for marker in request.node.iter_markers("usefixtures"))
-    monkeypatch.setenv("LEGACY_LEARNING_ENABLED", "true" if historical else "false")
-    get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()

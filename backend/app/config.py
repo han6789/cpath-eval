@@ -3,8 +3,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from .algorithms.planning_policy import PlanningPolicy
-from .algorithms.adjustment_policy import AdjustmentPolicy
+from .algorithms.evidence_status import EvidenceDisplayPolicy
 
 
 class Settings(BaseSettings):
@@ -47,10 +46,8 @@ class Settings(BaseSettings):
     max_pending_per_user: int = 3
     # Historical research workflows are retained for data compatibility only.
     # The 3.6 teaching product does not plan routes or infer mastery.
-    legacy_learning_enabled: bool = False
     worker_stale_seconds: int = 600
-    path_policy: PlanningPolicy = Field(default_factory=PlanningPolicy)
-    adjustment_policy: AdjustmentPolicy = Field(default_factory=AdjustmentPolicy)
+    evidence_display_policy: EvidenceDisplayPolicy = Field(default_factory=EvidenceDisplayPolicy)
 
     @model_validator(mode="after")
     def queue_lease(self):
