@@ -1,10 +1,12 @@
 import { testMockCatalog } from "./catalogFixture";
 /** test_mock 数据与 API；两层 CAS、来源逐字校验与发布指纹由后端 lesson 服务测试覆盖（契约 §8）。 */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import LessonContentEditor from "../pages/teacher/LessonContentEditor";
+import LessonBlocks from "../pages/courses/LessonBlocks";
+import LessonContentPreview from "../pages/teacher/LessonContentPreview";
 import { api, post, put } from "../api";
 import type { CourseEdition, Curriculum } from "../curriculumTypes";
 import type {
@@ -473,7 +475,45 @@ describe("LessonContentEditor 查看与预览", () => {
 });
 
 describe("LessonContentEditor 编辑与保存", () => {
-  it("blocks saving without the five required kinds and posts the write DTO without execution_status", async () => {
+  it("starts with one free lecture and saves Markdown without mandatory template blocks", async () => {
+    mockBase();
+    vi.mocked(post).mockResolvedValueOnce({ ...editionRow, revision: 1 } as never);
+    mountEditor(v2Curriculum([]));
+    await userEvent.click(await screen.findByRole("button", { name: "从空白编写小节" }));
+    const input = screen.getByLabelText("讲解文本");
+    expect(input.closest(".lesson-text-editor")!.querySelector("details")).not.toHaveAttribute("open");
+    const markdown = "## 循环\n\n- **先判断**条件\n\n" + "讲义内容。".repeat(450);
+    fireEvent.change(input, { target: { value: markdown } });
+    expect(screen.queryByText(/缺少必需内容/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存正文" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledOnce());
+    expect(post).toHaveBeenCalledWith("/teacher/course-editions/ed1/sections/sec-42/teacher-lesson", expect.objectContaining({
+      content_revision: 0,
+      content: expect.objectContaining({ blocks: [expect.objectContaining({
+        type: "explanation", body: expect.objectContaining({ text: markdown, origin: "teacher" }),
+      })] }),
+    }));
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("marks a rewritten quote as teacher writing and keeps its citation", async () => {
+    mockBase();
+    vi.mocked(put).mockResolvedValueOnce({ ...editionRow, revision: 1 } as never);
+    mountEditor(v2Curriculum([adoptedLesson]));
+    await userEvent.click(await screen.findByRole("button", { name: "编辑正文（两层版本保护）" }));
+    fireEvent.change(screen.getByLabelText("讲解文本"), { target: { value: "教师重新解释先判断的过程。" } });
+    await userEvent.type(screen.getByLabelText("正文保存理由"), "改写讲解");
+    await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+    await vi.waitFor(() => expect(put).toHaveBeenCalledOnce());
+    expect(put).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      content: expect.objectContaining({ blocks: expect.arrayContaining([expect.objectContaining({
+        id: "b-exp", body: expect.objectContaining({ origin: "teacher", citation_ids: ["cite-1"] }),
+      })]) }),
+    }));
+  });
+
+  it("allows optional teaching blocks and posts the write DTO without execution_status", async () => {
     mockBase();
     vi.mocked(put).mockResolvedValueOnce({ ...editionRow, revision: 1 } as never);
     mountEditor(v2Curriculum([adoptedLesson]));
@@ -482,7 +522,7 @@ describe("LessonContentEditor 编辑与保存", () => {
       await screen.findByRole("button", { name: "编辑正文（两层版本保护）" }),
     );
     await userEvent.click(screen.getAllByRole("button", { name: "移除此块" })[3]!);
-    expect(screen.getByText(/缺少必需内容：易错点/)).toBeInTheDocument();
+    expect(screen.queryByText(/缺少必需内容/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存正文" })).toBeDisabled();
 
     await userEvent.click(screen.getByRole("button", { name: "+ 易错点" }));
@@ -491,7 +531,7 @@ describe("LessonContentEditor 编辑与保存", () => {
       "把 while 条件后的结构写成逗号。",
     );
     await userEvent.type(screen.getByLabelText("更正文本"), "条件后直接跟循环体。");
-    // 五类齐备但未填保存理由时仍然不允许提交。
+    // 栏目可选，但未填保存理由时仍然不允许提交。
     expect(screen.getByRole("button", { name: "保存正文" })).toBeDisabled();
 
     await userEvent.type(screen.getByLabelText("代码解释文本"), "循环结束后 i 等于 3。");
@@ -534,4 +574,21 @@ describe("LessonContentEditor 编辑与保存", () => {
     // 已有块 ID 保留，仅新增手工块由前端生成 UUID（契约 §6.2）。
     expect(content.blocks.find(b => b.id === "b-code")).toBeTruthy();
   });
+});
+
+it("renders Markdown consistently in preview and student reading without interpreting HTML", () => {
+  const block = { id: "lecture", type: "explanation" as const, body: {
+    text: '## 条件判断\n\n- **先判断**再执行\n\n<img src=x onerror="alert(1)">',
+    origin: "teacher" as const, citation_ids: [], note: "",
+  } };
+  const { container } = render(<>
+    <LessonContentPreview title="循环讲义" blocks={[block]} citations={[]} knowledgeIds={[]}
+      relationRefs={[]} resourceLinks={[]} resourceGaps={[]} nodes={[]} catalog={[]} variant="draft" />
+    <LessonBlocks blocks={[block]} citations={[]} readBlockIds={new Set()} canMarkRead={false}
+      onMarkRead={vi.fn()} onAskTutor={vi.fn()} tutorBusyId={null} />
+  </>);
+  expect(screen.getAllByRole("heading", { name: "条件判断" })).toHaveLength(2);
+  expect(screen.getAllByText("先判断")).toHaveLength(2);
+  expect(container.querySelectorAll("strong")).toHaveLength(2);
+  expect(container.querySelector("img")).toBeNull();
 });

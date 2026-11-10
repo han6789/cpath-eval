@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.adapters.llm import CompletionReceipt, LLMUnavailable
 from app.models import BodyGeneration, BodySection, CourseBody, DocumentChunk, now
 from app.services import course_bodies as service
+from app.services.course_bodies import check_examples
 from tests.test_book_analysis import book, formal_counts  # noqa: F401 -- imported isolated fixture
 from tests.test_course_plans import planning, ready, confirm  # noqa: F401 -- imported isolated fixture
 
@@ -175,6 +176,36 @@ def test_whole_course_queue_skip_completed_review_projection_and_no_publication(
     assert formal_counts(factory) == before
 
 
+def test_text_only_course_preserves_grounding_and_skips_judge0(client, factory, body, monkeypatch):
+    assert all(s["has_code"] is None for s in read(client, body)["sections"])
+    original = body["complete"]
+    # Restore execution dispatch replaced by the fixture; any Judge0 use must fail.
+    def forbidden_judge(*args, **kwargs):
+        raise AssertionError("A text-only lesson must not initialize Judge0")
+
+    monkeypatch.setattr(service, "check_examples", check_examples)
+    monkeypatch.setattr(service, "Judge0", forbidden_judge)
+
+    def complete(*args, **kwargs):
+        receipt = original(*args, **kwargs)
+        value = json.loads(receipt.text)
+        value["blocks"] = [b for b in value["blocks"] if b["type"] == "explanation"]
+        value["example_tests"] = []
+        return CompletionReceipt(json.dumps(value), receipt.usage, "test_mock", "test_mock-text-only")
+
+    monkeypatch.setattr(service, "complete_with_usage", complete)
+    assert queue(client, body).status_code == 201
+    drain(factory)
+    row = read(client, body)
+    assert row["progress"]["generated"] == 2
+    assert all(s["has_code"] is False and s["code_verified"] for s in row["sections"])
+    item = adopt(client, body, detail(client, body))
+    assert len(item["content"]["blocks"]) == 1 and item["example_tests"] == []
+    assert item["code_checks"] == []
+    assert check_examples(item["content"], []) == []
+    assert review(client, body).status_code == 200
+
+
 def test_pause_in_flight_resume_and_finished_calls_not_repeated(client, factory, body, monkeypatch):
     row = queue(client, body).json()["data"]
     job = row["jobs"][0]["id"]
@@ -225,7 +256,7 @@ def test_failed_section_retry_keeps_usage_and_successes(client, factory, body, m
         if bad == "code_test":
             value["example_tests"][0]["block_id"] = "foreign"
         if bad == "missing_block":
-            value["blocks"] = value["blocks"][:-1]
+            value["blocks"] = []
         if bad == "ungrounded":
             value["blocks"][1]["body"].update(origin="ai_supplement", citation_ids=[])
         receipt.text = json.dumps(value)

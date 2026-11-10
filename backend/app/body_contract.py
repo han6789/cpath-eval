@@ -20,10 +20,10 @@ class ExampleTest(Contract):
 class BodyOutput(Contract):
     title: str = Field(min_length=1, max_length=200)
     knowledge_ids: list[StableId] = Field(min_length=1, max_length=10)
-    blocks: list[GenBlock] = Field(min_length=5, max_length=18)
+    blocks: list[GenBlock] = Field(min_length=1, max_length=18)
     relation_refs: list[RelationRef] = Field(default_factory=list, max_length=20)
     coverage: list[KnowledgeCoverage] = Field(min_length=1, max_length=10)
-    example_tests: list[ExampleTest] = Field(min_length=1, max_length=6)
+    example_tests: list[ExampleTest] = Field(default_factory=list, max_length=6)
     warnings: list[str] = Field(default_factory=list, max_length=8)
 
 
@@ -57,7 +57,7 @@ class AdoptBody(BodyTransition):
 class SaveBody(BodyTransition):
     content: LessonContentWrite
     coverage: dict[StableId, list[StableId]]
-    example_tests: list[ExampleTest] = Field(min_length=1, max_length=6)
+    example_tests: list[ExampleTest] = Field(default_factory=list, max_length=6)
 
 
 class ReviewBody(BodyTransition):

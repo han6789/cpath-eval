@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put, downloadBlob } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
+import { newStableId } from "../../lessonTypes";
 import type { AttributedText, LessonWriteBlock } from "../../lessonTypes";
 import LessonContentPreview from "./LessonContentPreview";
 import {
@@ -185,7 +186,7 @@ export default function BatchLessonWorkspace({
     <div className="batch-lessons">
       <Panel title="批量教学正文 · 已确认课程规划">
         <p className="muted">
-          使用确认目录和原文证据，逐节生成五类教学内容。先核对代表性小节，再生成剩余部分；新提案始终保留教师活动正文。
+          使用确认目录和原文证据，按小节内容生成适合的教学讲义，不强制五类栏目齐备。先核对代表性小节，再生成剩余部分；新提案始终保留教师活动正文。
         </p>
         <label>
           已确认课程规划
@@ -251,7 +252,7 @@ export default function BatchLessonWorkspace({
               生成 {row.progress.generated}/{row.progress.total} 节
             </strong>
             <span>
-              已采纳 {row.progress.active} · 代码验证 {row.progress.verified}
+              已采纳 {row.progress.active} · 代码检查就绪 {row.progress.verified}
             </span>
             <span>
               {row.usage.call_count}次模型调用 · {row.usage.input_tokens}/
@@ -388,7 +389,7 @@ export default function BatchLessonWorkspace({
                           {ci + 1}.{si + 1} {s.title}
                           <small>
                             {bodyStatus[state.status] || state.status} ·{" "}
-                            {state.code_verified ? "代码已验证" : "代码待验证"}
+                            {state.has_code === false ? "无代码，无需执行" : state.code_verified ? "代码已验证" : "代码待验证"}
                             {state.teacher_edits
                               ? ` · 教师修改${state.teacher_edits}`
                               : ""}
@@ -430,7 +431,7 @@ export default function BatchLessonWorkspace({
           <Panel title="整门课程统一审核">
             <p>
               生成 {row.progress.generated}/{row.progress.total} · 已采纳{" "}
-              {row.progress.active} · 当前代码验证 {row.progress.verified}
+              {row.progress.active} · 代码检查就绪 {row.progress.verified}（无代码节无需执行）
               。知识与引用须逐项有效，代码修改后旧验证失效。
             </p>
             {!!row.duplicate_warnings.length && (
@@ -772,6 +773,22 @@ function BodyEditor({
       block[field] = { ...block[field], text: value, origin: "teacher" };
       return next;
     });
+  const removeBlock = (id: string) => setDraft(old => {
+    if (!old || old.content.blocks.length <= 1 || Object.values(old.coverage).some(ids => ids.includes(id))) return old;
+    const next = copy(old);
+    next.content.blocks = next.content.blocks.filter(b => b.id !== id);
+    next.example_tests = next.example_tests.filter(t => t.block_id !== id);
+    next.code_checks = next.code_checks.filter(c => c.block_id !== id);
+    return next;
+  });
+  const addLecture = () => setDraft(old => {
+    if (!old || old.content.blocks.length >= 18) return old;
+    const next = copy(old);
+    next.content.blocks.push({ id: newStableId(), type: "explanation", body: {
+      text: "", origin: "teacher", citation_ids: [], note: "",
+    } });
+    return next;
+  });
   const allErrors =
     save.error ||
     adopt.error ||
@@ -893,7 +910,7 @@ function BodyEditor({
               </button>
               <button
                 className="secondary"
-                disabled={busy || changed || row.status === "reviewed"}
+                disabled={busy || changed || row.status === "reviewed" || !shown.content.blocks.some(b => b.type === "code")}
                 onClick={() => code.mutate()}
               >
                 仅重验代码（Judge0）
@@ -927,16 +944,24 @@ function BodyEditor({
               <details
                 className="body-block"
                 key={block.id}
-                open={block.type === "explanation"}
+                open
               >
                 <summary>
                   {index + 1}. {labels[block.type]}
                 </summary>
+                {!readonly && <button type="button" className="text-link"
+                  disabled={shown.content.blocks.length <= 1 || Object.values(shown.coverage).some(ids => ids.includes(block.id))}
+                  title="知识覆盖所引用的段落须保留；其他段落可按教学需要移除"
+                  onClick={() => removeBlock(block.id)}>
+                  移除这段{block.type === "code" ? "及其示例用例" : ""}
+                </button>}
                 {fields(block).map(([field, text]) => (
                   <label key={field}>
                     {labels[field] || field} · {text.origin}
                     <textarea
                       aria-label={`${index + 1}-${field}`}
+                      rows={block.type === "explanation" ? 12 : 5}
+                      placeholder={block.type === "explanation" ? "直接编写讲义，支持 Markdown 标题、列表和强调。" : undefined}
                       disabled={readonly}
                       value={text.text}
                       onChange={(e) => editText(index, field, e.target.value)}
@@ -1008,6 +1033,10 @@ function BodyEditor({
                     ))}
               </details>
             ))}
+            {!readonly && <button type="button" className="secondary"
+              disabled={shown.content.blocks.length >= 18} onClick={addLecture}>
+              添加自由讲义段落
+            </button>}
             <details>
               <summary>知识覆盖映射与原文引用</summary>
               <p className="fine">

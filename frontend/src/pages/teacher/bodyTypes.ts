@@ -67,6 +67,7 @@ export type BodyWorkspace = {
     status: string;
     has_success: boolean;
     code_verified: boolean;
+    has_code?: boolean | null;
     teacher_edits: number;
     latest_generation_id: string | null;
   }[];

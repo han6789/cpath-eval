@@ -14,7 +14,6 @@ Origin = Literal["textbook_quote", "textbook_based", "ai_supplement", "inference
 BlockType = Literal["objective", "explanation", "code", "pitfall", "check"]
 RELATION_KINDS = {"PREREQUISITE_OF", "SIMILAR_TO", "INDICATES_GAP_IN"}
 RESOURCE_KINDS = {"problem", "project", "card", "document"}
-REQUIRED_BLOCK_TYPES = {"objective", "explanation", "code", "pitfall", "check"}
 
 
 def _unique(values, label):
@@ -61,11 +60,6 @@ class ExplanationBlock(Contract):
     id: StableId
     type: Literal["explanation"] = "explanation"
     body: AttributedText
-
-    @model_validator(mode="after")
-    def limits(self):
-        _regular_text(self.body, "讲解")
-        return self
 
 
 class CodeBlock(Contract):
@@ -135,10 +129,6 @@ WriteBlock = Annotated[
     ObjectiveBlock | ExplanationBlock | CodeBlockWrite | PitfallBlock | CheckBlock,
     Field(discriminator="type"),
 ]
-
-
-def block_types(blocks) -> set[str]:
-    return {block.type for block in blocks}
 
 
 def block_texts(blocks):
@@ -315,8 +305,6 @@ class Lesson(Contract):
             active = next((g for g in self.generations if g.id == self.active_generation_id), None)
             if self.authoring_mode != "teacher" and (not active or active.disposition != "adopted"):
                 raise ValueError("活动生成记录不存在或未被采纳")
-            if block_types(self.blocks) != REQUIRED_BLOCK_TYPES:
-                raise ValueError("正文必须包含目标、讲解、代码、易错点和理解检查五类内容")
         return self
 
 
@@ -430,11 +418,6 @@ class GenExplanationBlock(Contract):
     type: Literal["explanation"] = "explanation"
     body: AttributedText
 
-    @model_validator(mode="after")
-    def limits(self):
-        _regular_text(self.body, "讲解")
-        return self
-
 
 class GenCodeBlock(Contract):
     key: StableId
@@ -500,8 +483,8 @@ class GenerationOutput(Contract):
         _unique([b.key for b in self.blocks], "内容块 key")
         _unique(self.knowledge_ids, "知识点")
         _unique([(r.kind, r.target_id) for r in self.resource_links], "关联资源")
-        if block_types(self.blocks) != REQUIRED_BLOCK_TYPES:
-            raise ValueError("生成提案必须包含目标、讲解、代码、易错点和理解检查五类")
+        if not self.blocks:
+            raise ValueError("生成提案正文不得为空")
         if any(len(warning) > 500 for warning in self.warnings):
             raise ValueError("每条警告最多500字符")
         quotes = {c.key: c.quote for c in self.citations}

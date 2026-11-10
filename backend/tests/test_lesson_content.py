@@ -41,7 +41,7 @@ def transition(client, header, row, action, **extra):
 
 def publish_row(client, header, row):
     row = transition(client, header, row, "submit")
-    row = transition(client, header, row, "review", approved=True, reason="核对小节五类内容、来源与练习映射")
+    row = transition(client, header, row, "review", approved=True, reason="核对小节正文、来源与练习映射")
     return transition(client, header, row, "publish")
 
 
@@ -326,6 +326,63 @@ def writable_content(lesson):
     return content
 
 
+def test_optional_markdown_proposal_and_teacher_revision_publish(client, headers, factory, monkeypatch):
+    teacher, head, _ = prepare_base(client, headers, factory)
+    output = sample_output()
+    output["blocks"] = [b for b in output["blocks"] if b["type"] == "explanation"]
+    # Above the former 2000-character field limit, below the lecture limit.
+    markdown = "## 先判断再执行\n\n- **零次执行**也是正常情况。\n\n" + "循环先判断条件。" * 300
+    output["blocks"][0]["body"]["text"] = markdown
+    output["blocks"][0]["body"]["origin"] = "textbook_based"
+    install_model(monkeypatch, output)
+    row = generate(client, teacher, new_draft(client, teacher, head), head)
+    assert row.status_code == 200, row.text
+    row = row.json()["data"]
+    row = resolve(client, teacher, row, lesson_of(row), "adopt").json()["data"]
+    content = writable_content(lesson_of(row))
+    content["blocks"][0]["body"]["text"] = markdown + "\n\n教师补充总结。"
+    content["blocks"][0]["body"]["origin"] = "teacher"
+    saved = client.put(
+        f"/api/v1/teacher/course-editions/{row['id']}/sections/{SECTION}/lesson",
+        headers=teacher,
+        json=dict(revision=row["revision"], content_revision=1, reason="改为连续讲义", content=content),
+    )
+    assert saved.status_code == 200, saved.text
+    row = publish_row(client, teacher, saved.json()["data"])
+    view = client.get(f"/api/v1/courses/course-c/sections/{SECTION}/lesson", headers=headers())
+    assert view.status_code == 200, view.text
+    blocks = view.json()["data"]["lesson"]["blocks"]
+    assert len(blocks) == 1 and blocks[0]["type"] == "explanation"
+    assert blocks[0]["body"]["text"] == markdown + "\n\n教师补充总结。"
+    assert blocks[0]["body"]["origin"] == "teacher"
+    assert "execution_status" not in view.text and "generations" not in view.text
+    assert row["status"] == "published"
+
+
+def test_teacher_can_start_with_one_lecture_without_model(client, headers, factory, monkeypatch):
+    teacher, head, _ = prepare_base(client, headers, factory)
+    row = new_draft(client, teacher, head)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Manual writing must not call a model")
+
+    monkeypatch.setattr(lesson_content, "complete", forbidden)
+    content = dict(
+        title=SECTION_NAME, knowledge_ids=KNOWLEDGE, relation_refs=[], citations=[], resource_links=[],
+        blocks=[dict(id="teacher-lecture", type="explanation", body=dict(
+            text="## 循环\n\n- 先判断条件。", origin="teacher", citation_ids=[], note=""))],
+    )
+    response = client.post(
+        f"/api/v1/teacher/course-editions/{row['id']}/sections/{SECTION}/teacher-lesson",
+        headers=teacher,
+        json=dict(revision=row["revision"], content_revision=0, reason="教师自编讲义", content=content),
+    )
+    assert response.status_code == 201, response.text
+    lesson = lesson_of(response.json()["data"])
+    assert lesson["authoring_mode"] == "teacher" and lesson["generations"] == []
+    assert lesson["blocks"] == content["blocks"]
+
+
 def test_generate_adopt_edit_review_publish_and_student_read(client, headers, factory, monkeypatch):
     teacher, head, base_v1 = prepare_base(client, headers, factory)
     student = headers()
@@ -420,11 +477,11 @@ def test_generate_adopt_edit_review_publish_and_student_read(client, headers, fa
     ).status_code == 409
 
     incomplete = copy.deepcopy(content)
-    incomplete["blocks"] = [b for b in incomplete["blocks"] if b["type"] != "check"]
+    incomplete["blocks"] = []
     assert client.put(
         f"/api/v1/teacher/course-editions/{row['id']}/sections/{SECTION}/lesson",
         headers=teacher,
-        json=dict(revision=row["revision"], content_revision=2, reason="删除检查", content=incomplete),
+        json=dict(revision=row["revision"], content_revision=2, reason="清空正文", content=incomplete),
     ).status_code == 422
 
     row = publish_row(client, teacher, row)
@@ -479,7 +536,7 @@ def test_model_failures_never_upgrade_v1_or_save_proposal(client, headers, facto
         output["citations"][2]["quote"] = "教材中不存在的编造原文"
         payload = output
     elif case == "missing_block":
-        output["blocks"] = [b for b in output["blocks"] if b["type"] != "check"]
+        output["blocks"] = []
         payload = output
     elif case == "fake_resource":
         output["resource_links"] = [{"kind": "problem", "target_id": "problem-001"}]

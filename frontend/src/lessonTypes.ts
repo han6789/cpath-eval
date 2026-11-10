@@ -192,6 +192,7 @@ export const GAP_KIND_LABELS: Record<LessonGap["kind"], string> = {
 };
 
 export const TEXT_MAX = 2000;
+export const EXPLANATION_MAX = 6000;
 export const CODE_MAX = 6000;
 export const NOTE_MAX = 500;
 export const QUOTE_MAX = 500;
@@ -290,8 +291,9 @@ function blockIssues(
   const label = BLOCK_LABELS[block.type];
   switch (block.type) {
     case "objective":
-    case "explanation":
       return attributedIssues(`${label}`, block.body, citations, TEXT_MAX);
+    case "explanation":
+      return attributedIssues(`${label}`, block.body, citations, EXPLANATION_MAX);
     case "code":
       return [
         ...attributedIssues(`${label}·代码`, block.code, citations, CODE_MAX),
@@ -316,23 +318,6 @@ function blockIssues(
           : []),
       ];
   }
-}
-
-const REQUIRED_KINDS: LessonBlock["type"][] = [
-  "objective",
-  "explanation",
-  "code",
-  "pitfall",
-  "check",
-];
-
-// 每次保存/采纳都必须包含五类最小块；材料不足时应补选或由教师编写，不能假造完整小节。
-export function missingRequiredKinds(
-  blocks: { type: LessonWriteBlock["type"] }[],
-): string[] {
-  return REQUIRED_KINDS.filter(kind => !blocks.some(b => b.type === kind)).map(
-    kind => BLOCK_LABELS[kind],
-  );
 }
 
 // 收集一个块的全部公开文本，用于推测检查等结构化判断。
@@ -363,8 +348,7 @@ export function lessonBlockers(
   citations: LessonCitation[],
 ): string[] {
   const issues: string[] = [];
-  const missing = missingRequiredKinds(blocks);
-  if (missing.length) issues.push(`缺少必需内容：${missing.join("、")}。`);
+  if (!blocks.length) issues.push("正文至少需要一段内容。");
   if (blocks.length > 18) issues.push("块数量超过 18 个上限。");
   if (citations.length > 32) issues.push("引文数量超过 32 条上限。");
   for (const block of blocks) issues.push(...blockIssues(block, citations));

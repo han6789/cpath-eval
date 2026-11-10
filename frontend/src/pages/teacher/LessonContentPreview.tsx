@@ -1,5 +1,6 @@
 // 学生视图安全投影预览（契约 §3.2/§6.3）：纯文本与代码渲染，剥离教师专用字段。
 // 本地预览不代表服务器投影；服务器预览也不代表发布，正式可见性以发布版 API 为准。
+import AnswerMarkdown from "../../components/tutor/AnswerMarkdown";
 import { Badge } from "../../components";
 import {
   BLOCK_LABELS,
@@ -44,7 +45,7 @@ export function AttributedView({
         <OriginTag text={text} />
         {field && <span className="fine"> {field}</span>}
       </p>
-      <pre className="lesson-text">{text.text}</pre>
+      {field === "代码" ? <pre className="lesson-text">{text.text}</pre> : <AnswerMarkdown text={text.text} />}
       {text.note && <p className="fine">说明：{text.note}</p>}
       {!!cited.length && (
         <ul className="fine lesson-cites">

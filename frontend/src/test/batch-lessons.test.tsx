@@ -361,6 +361,31 @@ it("test_mock: explicit adoption, teacher editing, save and refresh restoration"
   );
 });
 
+it("test_mock: removes optional code and its tests, preserves knowledge coverage, and adds a free lecture", async () => {
+  item = {
+    ...item, revision: 1, content: clone(bundle.content), coverage: bundle.coverage,
+    example_tests: bundle.example_tests, code_checks: bundle.code_checks,
+  };
+  mount();
+  await screen.findByLabelText("2-body");
+  // The grounded explanation cannot be removed while knowledge points refer to it.
+  expect(screen.getAllByRole("button", { name: "移除这段" })[1]).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "移除这段及其示例用例" }));
+  expect(screen.queryByLabelText("3-code")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "添加自由讲义段落" }));
+  const added = screen.getAllByPlaceholderText("直接编写讲义，支持 Markdown 标题、列表和强调。").at(-1)!;
+  fireEvent.change(added, { target: { value: "## 教师总结\n\n自由讲义内容。" } });
+  fireEvent.change(screen.getByLabelText("正文教师操作说明"), { target: { value: "改为概念讲义" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存教师正文" }));
+  await waitFor(() => expect(put).toHaveBeenCalledOnce());
+  const payload = vi.mocked(put).mock.calls[0][1] as BodyBundle;
+  expect(payload.example_tests).toEqual([]);
+  expect(payload.content.blocks.some(b => b.type === "code")).toBe(false);
+  expect(payload.content.blocks.some(b => b.type === "explanation" && b.body.origin === "teacher")).toBe(true);
+  expect(payload.coverage).toEqual(bundle.coverage);
+  expect(post).not.toHaveBeenCalled();
+});
+
 it("test_mock: regeneration is an independent proposal and dirty edits block it", async () => {
   item = {
     ...item,

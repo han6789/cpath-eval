@@ -1,3 +1,4 @@
+import AnswerMarkdown from "../../components/tutor/AnswerMarkdown";
 import { useState } from "react";
 import { Badge, Empty } from "../../components";
 import {
@@ -28,10 +29,8 @@ export function AttributedView({
   return (
     <div className="lesson-attributed">
       {label && <h4>{label}</h4>}
-      <p>
-        <Badge tone={ORIGIN_TONES[text.origin]}>{ORIGIN_LABELS[text.origin]}</Badge>{" "}
-        {text.text}
-      </p>
+      <Badge tone={ORIGIN_TONES[text.origin]}>{ORIGIN_LABELS[text.origin]}</Badge>
+      <AnswerMarkdown text={text.text} />
       {text.note && <p className="fine">说明：{text.note}</p>}
       {cited.length > 0 && (
         <details className="lesson-citations">

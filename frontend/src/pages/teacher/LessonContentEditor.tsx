@@ -20,6 +20,7 @@ import type {
 import {
   BLOCK_LABELS,
   CODE_MAX,
+  EXPLANATION_MAX,
   GAP_KIND_LABELS,
   NOTE_MAX,
   ORIGIN_LABELS,
@@ -120,10 +121,15 @@ function TextEditor({
         {label}文本（{value.text.length}/{limit}）
         <textarea
           aria-label={`${label}文本`}
+          rows={label === "讲解" ? 12 : 5}
+          placeholder={label === "讲解" ? "像写讲义一样直接输入，可使用 Markdown 标题、列表、重点和代码围栏。" : undefined}
           value={value.text}
-          onChange={e => onChange({ ...value, text: e.target.value })}
+          onChange={e => onChange({ ...value, text: e.target.value, origin: "teacher" })}
         />
       </label>
+      <details className="lesson-text-metadata" open={value.origin === "inference" || ((value.origin === "textbook_quote" || value.origin === "textbook_based") && !value.citation_ids.length)}>
+        <summary>来源与引用 · {ORIGIN_LABELS[value.origin]}{value.citation_ids.length ? ` · ${value.citation_ids.length} 处引用` : ""}</summary>
+      <p className="fine">直接改写会标记为教师编写，并保留原引用供复核。</p>
       <label>
         {label}来源标注
         <select
@@ -176,6 +182,7 @@ function TextEditor({
           onChange={e => onChange({ ...value, note: e.target.value })}
         />
       </label>
+      </details>
     </div>
   );
 }
@@ -283,6 +290,7 @@ export default function LessonContentEditor({
   const [area, setArea] = useState<"body" | "ai">("body");
   const [editArea, setEditArea] = useState("blocks");
   const [activeBlock, setActiveBlock] = useState(0);
+  const [continuous, setContinuous] = useState(true);
   const localKey = authoringDraftKey(edition.course_id, edition.id, section.id);
   type LocalDraft = { draft: LessonWriteContent; draftVersion: { edition: number; content: number }; reason: string };
   const [restorable, setRestorable] = useState(() => studio ? readAuthoringDraft<LocalDraft>(localKey) : null);
@@ -490,7 +498,7 @@ export default function LessonContentEditor({
   };
   const startManual = () => {
     setDraft({ title: section.name, knowledge_ids: knowledgePoints.filter(n => n.parent_id === section.id).slice(0, 10).map(n => n.id),
-      relation_refs: [], citations: [], blocks: [], resource_links: [] });
+      relation_refs: [], citations: [], blocks: [{ id: newStableId(), type: "explanation", body: emptyText() }], resource_links: [] });
     setDraftVersion({ edition: edition.revision, content: 0 });
     setSaveReason("教师自编小节正文"); setMode("edit");
   };
@@ -1103,9 +1111,11 @@ export default function LessonContentEditor({
           </fieldset>
 
           </div><div hidden={studio && (editArea !== "blocks" || showPreview)}>
-          {studio && <nav className="author-block-tabs" aria-label="正文内容块">{draft.blocks.map((b, i) => <button key={b.id} className={activeBlock === i ? "active" : ""} onClick={() => setActiveBlock(i)}>{i + 1} · {BLOCK_LABELS[b.type]}</button>)}</nav>}
+          {studio && <div className="tabs" aria-label="正文编辑方式"><button type="button" className={continuous ? "active" : ""} onClick={() => setContinuous(true)}>连续写作</button><button type="button" className={!continuous ? "active" : ""} onClick={() => setContinuous(false)}>逐块编辑</button></div>}
+          <p className="fine">按自己的教学顺序组织正文；目标、代码、易错点和检查题都可选，无需凑齐固定栏目。文字讲解支持 Markdown，最多6000字。</p>
+          {studio && !continuous && <nav className="author-block-tabs" aria-label="正文内容块">{draft.blocks.map((b, i) => <button key={b.id} className={activeBlock === i ? "active" : ""} onClick={() => setActiveBlock(i)}>{i + 1} · {BLOCK_LABELS[b.type]}</button>)}</nav>}
           {draft.blocks.map((block, index) => (
-            <fieldset key={block.id} className="lesson-block-editor" hidden={studio && index !== Math.min(activeBlock, draft.blocks.length - 1)}>
+            <fieldset key={block.id} className="lesson-block-editor" hidden={studio && !continuous && index !== Math.min(activeBlock, draft.blocks.length - 1)}>
               <legend>
                 {BLOCK_LABELS[block.type]}
                 <span className="fine"> · 块 ID {block.id}</span>
@@ -1128,7 +1138,7 @@ export default function LessonContentEditor({
                 <TextEditor
                   label="讲解"
                   value={block.body}
-                  limit={TEXT_MAX}
+                  limit={EXPLANATION_MAX}
                   citations={draft.citations}
                   onChange={body => updateBlock(block.id, b => ({ ...b, body }))}
                 />
@@ -1270,7 +1280,7 @@ export default function LessonContentEditor({
             </fieldset>
           ))}
           <p className="fine">
-            添加块（保存/送审要求目标、讲解、代码、易错点、理解检查五类齐备）：
+            按需添加内容（可自由组合、调整顺序）：
             {(Object.keys(BLOCK_LABELS) as LessonBlock["type"][]).map(type => (
               <button
                 key={type}
