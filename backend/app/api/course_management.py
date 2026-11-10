@@ -10,7 +10,7 @@ from app.course_contract import StableId
 from app.db import get_db
 from app.models import Classroom, Course, CourseDocument, CourseEdition, Enrollment, Problem, User
 from app.security import teacher
-from app.services import course_scope
+from app.services import course_scope, course_preparation
 from .routes import ok
 from .teacher import allowed_students
 
@@ -43,12 +43,12 @@ def summary(db, course, user):
     problem_count = db.scalar(select(func.count()).select_from(Problem).where(Problem.course_id == course.id)) or 0
     draft_count = db.scalar(select(func.count()).select_from(CourseEdition).where(
         CourseEdition.course_id == course.id, CourseEdition.status.in_(["draft", "in_review", "approved"]))) or 0
-    if not document_count:
+    if draft_count:
+        workflow = {"stage": "curriculum", "label": "继续课程准备", "detail": f"已有 {draft_count} 个未发布版本，进入工作区核对正文与发布进度。"}
+    elif not document_count:
         workflow = {"stage": "materials", "label": "上传教学资料", "detail": "先上传教材、讲义或课件，开始课程知识构建。"}
-    elif indexed_count < document_count:
-        workflow = {"stage": "materials", "label": "完成资料索引", "detail": f"{document_count - indexed_count} 份资料仍在等待索引或需要重试。"}
     elif not draft_count and not edition:
-        workflow = {"stage": "curriculum", "label": "开始 AI 课程编排", "detail": "资料已可检索，可以从真实片段生成课程结构。"}
+        workflow = {"stage": "materials", "label": "继续资料分析与课程准备", "detail": "进入工作区读取真实进度；资料分析无需先付费建立检索索引。"}
     elif not edition:
         workflow = {"stage": "curriculum", "label": "继续课程编排", "detail": f"已有 {draft_count} 个版本，完成正文后送审发布。"}
     else:
@@ -72,6 +72,12 @@ def summary(db, course, user):
 def list_courses(user: User = Depends(teacher), db: Session = Depends(get_db)):
     return ok([summary(db, c, user) for c in db.scalars(
         select(Course).where(Course.id.in_(course_scope.course_ids(db, user))).order_by(Course.created_at.desc()))])
+
+
+@router.get("/course-management/{course_id}/preparation")
+def preparation(course_id: str, edition_id: str | None = None,
+                user: User = Depends(teacher), db: Session = Depends(get_db)):
+    return ok(course_preparation.progress(db, user, course_id, edition_id))
 
 
 @router.post("/course-management", status_code=201)

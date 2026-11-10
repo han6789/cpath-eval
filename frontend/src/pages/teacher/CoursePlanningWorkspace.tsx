@@ -60,7 +60,7 @@ export default function CoursePlanningWorkspace({
       api<{ id: string; title: string; status: string; analysis_id: string }[]>(
         `/teacher/courses/${course}/course-plans`,
       ),
-    refetchInterval: 3000,
+    refetchInterval: q => q.state.data?.some(p => ["queued", "running"].includes(p.status)) ? 3000 : false,
   });
   const select = (value: string) => {
     const next = new URLSearchParams(params);
@@ -128,7 +128,7 @@ export default function CoursePlanningWorkspace({
               ))}
             </select>
           </label>
-          <label>
+          <details><summary>高级选项 · 生成模型</summary><label>
             任务模型（留空沿用配置）
             <input
               aria-label="规划模型"
@@ -137,7 +137,7 @@ export default function CoursePlanningWorkspace({
               disabled={generate.isPending}
               placeholder="如 deepseek-flash"
             />
-          </label>
+          </label></details>
           <button
             disabled={
               (!analysisId && !row) || dirty || generating || generate.isPending

@@ -94,3 +94,7 @@ export function teacherWorkspace(pathname: string): TeacherWorkspace {
     ? (segment as TeacherWorkspace)
     : "home";
 }
+
+export function continuePreparationHref(courseId: string): string {
+  return teacherHref("curriculum", { courseId }, new URLSearchParams({ resume: "1" }));
+}

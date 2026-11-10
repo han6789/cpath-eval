@@ -31,7 +31,7 @@ it("test_mock: teacher course tools preserve the selected draft version while pu
   await screen.findByRole("heading", { name: course.title });
   expect(screen.getByText("已发布 · 第 8 版")).toBeInTheDocument();
   expect(screen.getByText("1 个未发布版本")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "继续备课" })).toHaveAttribute("href", "/teacher/courses/c/curriculum?edition=v9");
+  expect(screen.getByRole("link", { name: "继续备课" })).toHaveAttribute("href", "/teacher/courses/c/curriculum?resume=1");
   for (const link of screen.getAllByRole("link", { name: "教学资料" })) expect(link).toHaveAttribute("href", "/teacher/courses/c/materials?edition=v9");
   await userEvent.type(screen.getByLabelText("搜索教学课程"), "不存在");
   expect(screen.queryByRole("heading", { name: course.title })).not.toBeInTheDocument();

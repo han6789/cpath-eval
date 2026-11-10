@@ -89,7 +89,7 @@ export default function BatchLessonWorkspace({
     enabled: !!planId,
     queryFn: () =>
       api<BodyWorkspace | null>(`/teacher/course-plans/${planId}/body`),
-    refetchInterval: 1800,
+    refetchInterval: q => q.state.data?.jobs.some(j => ["queued", "running"].includes(j.status)) ? 1800 : false,
   });
   const row = query.data;
   const update = (next: BodyWorkspace) =>

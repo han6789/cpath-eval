@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, BookOpen, FileText, GraduationCap, Sparkles, Network, Search, Users, Code2, Plus } from "lucide-react";
 import { api } from "../../api";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
-import { teacherHref } from "../../app/navigation";
+import { continuePreparationHref, teacherHref } from "../../app/navigation";
 import { CourseCover, StudioHeading } from "../../components/Studio";
 
 export type ManagedCourse = {
@@ -57,14 +57,14 @@ export default function TeachingHome() {
         <h3>{c.title}</h3><p className="studio-course-description">{c.description || "暂无课程介绍，可在课程管理中查看课程信息。"}</p>
         <div className="studio-course-facts"><span><FileText size={14} />{c.document_count} 份资料</span><span><BookOpen size={14} />{c.section_count} 个小节</span><span><Users size={14} />{c.student_count} 位学生</span></div>
         <div className="studio-course-next"><strong>{workflow.label}</strong><span>{workflow.detail}</span></div>
-        <div className="studio-course-actions"><Link className="primary" to={href(workflow.stage, c)}>{workflow.stage === "overview" ? "查看学情" : "继续备课"} <ArrowRight size={15} /></Link><Link className="text-link" to={href("materials", c)}>教学资料</Link><Link className="text-link" to={href("graph", c)}>知识图谱</Link><Link className="text-link" to={href("problems", c)}>题目管理</Link></div></div>
+        <div className="studio-course-actions"><Link className="primary" to={continuePreparationHref(c.id)}>继续备课 <ArrowRight size={15} /></Link><Link className="text-link" to={href("materials", c)}>教学资料</Link><Link className="text-link" to={href("graph", c)}>知识图谱</Link><Link className="text-link" to={href("problems", c)}>题目管理</Link></div></div>
       </article>})}</div>}
     </section><aside className="studio-dashboard-aside">
       <section className="studio-ai-card"><span className="studio-icon-ai"><Sparkles size={21} /></span><span className="studio-overline">AI 辅助备课</span><h2>让备课更有条理</h2><p>从真实资料中提炼知识，再由你决定课程内容。</p><Link className="studio-ai-link" to={href("materials")}>进入资料与知识构建 <ArrowRight size={16} /></Link><small>AI 生成候选 · 教师审核后发布</small></section>
       <Panel title="课程快捷入口"><nav className="studio-quick-links">{[["materials", "教学资料", FileText], ["graph", "课程知识图谱", Network], ["curriculum", "课程编排与发布", GraduationCap]].map(([id, text, Icon]) => { const I = Icon as typeof BookOpen; return <Link key={String(id)} to={href(String(id))}><I size={18} /><span>{String(text)}</span><ArrowRight size={15} /></Link>; })}</nav><p className="fine">{current ? `当前：${current.title}` : "选择课程后继续教学准备"}</p></Panel>
     </aside></div>
-    <Panel title="待处理任务" className="studio-pending-tasks">
-      {!list.length ? <Empty>创建课程后，这里会根据真实资料、版本和发布状态显示下一步。</Empty> : <div className="studio-task-list">{list.map(c => ({ course: c, workflow: workflowFor(c) })).filter(item => item.workflow.stage !== "overview").slice(0, 5).map(({ course: c, workflow }) => <Link key={c.id} to={href(workflow.stage, c)}><span><strong>{workflow.label}</strong><small>{c.title} · {workflow.detail}</small></span><ArrowRight size={16} /></Link>)}{list.every(c => workflowFor(c).stage === "overview") && <p className="fine">当前没有待处理备课任务。可以进入学习分析查看学生反馈。</p>}</div>}
+    <Panel title="继续课程准备" className="studio-pending-tasks">
+      {!list.length ? <Empty>创建课程后，这里会显示课程备课入口。</Empty> : <div className="studio-task-list">{list.slice(0, 5).map(c => <Link key={c.id} to={continuePreparationHref(c.id)}><span><strong>{c.title}</strong><small>读取已保存进度，继续原任务或版本</small></span><ArrowRight size={16} /></Link>)}</div>}
     </Panel>
     <Panel title="备课与发布流程" className="workflow-guide studio-workflow-guide">
       <div className="teaching-steps">{[

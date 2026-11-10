@@ -289,7 +289,7 @@ export default function BookAnalysisWorkspace({
               </label>
             ))}
           </div>
-          <div className="book-options">
+          <details><summary>高级选项 · 模型与估算费率</summary><div className="book-options">
             <label>
               任务模型（留空使用当前配置）
               <input
@@ -327,7 +327,7 @@ export default function BookAnalysisWorkspace({
                 }}
               />
             </label>
-          </div>
+          </div></details>
           <p className="fine">
             已选 {selectedDocs.length} 份 ·{" "}
             {documents

@@ -22,6 +22,7 @@ import CourseKnowledgeGraph from "./teacher/CourseKnowledgeGraph";
 import TeachingHome from "./teacher/TeachingHome";
 import CourseManagement from "./teacher/CourseManagement";
 import MaterialsWorkspace from "./teacher/MaterialsWorkspace";
+import CoursePreparation from "./teacher/CoursePreparation";
 type Student = {
   id: string;
   display_name: string;
@@ -76,6 +77,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const tab = ["home", "courses", "materials", "curriculum", "graph", "problems", "overview", "projects", "reviews", "legacy-graph"].includes(requested) ? requested : "home";
   const course = route.courseId || params.get("course") || "";
   const editionId = params.get("edition") || undefined;
+  const resume = params.get("resume") === "1";
   const setCourse = (value: string) => navigate(teacherHref(tab, { courseId: value, editionId: value === course ? editionId : undefined }), { replace: true });
   const [selected, setSelected] = useState("");
   const [courseFilter, setCourseFilter] = useState(course);
@@ -99,7 +101,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   }, [tab, course, planningCourses.data]);
   const curriculumEditions = useQuery({
     queryKey: ["curriculum-editions", course],
-    enabled: tab === "curriculum" && planning === "edit" && !!course && !editionId,
+    enabled: tab === "curriculum" && planning === "edit" && !!course && !editionId && !resume,
     retry: false,
     queryFn: () =>
       api<{ id: string; number: number; status: string }[]>(
@@ -107,7 +109,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       ),
   });
   useEffect(() => {
-    if (tab !== "curriculum" || planning !== "edit" || !course || editionId || !curriculumEditions.data?.length || !planningCourses.data) return;
+    if (tab !== "curriculum" || resume || planning !== "edit" || !course || editionId || !curriculumEditions.data?.length || !planningCourses.data) return;
     const pick =
       curriculumEditions.data.find((e) => e.status === "draft") ||
       curriculumEditions.data.find((e) => e.id === planningCourses.data?.find(c => c.id === course)?.published_id) ||
@@ -115,7 +117,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
     navigate(teacherHref("curriculum", { courseId: course, editionId: pick.id }, params), {
       replace: true,
     });
-  }, [tab, planning, course, editionId, curriculumEditions.data, planningCourses.data, params]);
+  }, [tab, resume, planning, course, editionId, curriculumEditions.data, planningCourses.data, params]);
   const overview = useQuery({
     queryKey: ["teacher-overview", courseFilter, studentFilter],
     queryFn: () => {
@@ -169,17 +171,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
         }
       />}
       {download.error && <ErrorBox error={download.error} />}
-      {course && ["materials", "curriculum", "problems"].includes(tab) && <nav className="teacher-preparation" aria-label="备课流程">
-        {[
-          ["materials", "1 · 教学资料", teacherHref("materials", { courseId: course })],
-          ["content", "2 · 课程内容", authoringHref("edit", "structure")],
-          ["problems", "3 · 配置题目", teacherHref("problems", { courseId: course })],
-          ["release", "4 · 检查与发布", authoringHref("edit", "release")],
-        ].map(([id, label, href]) => {
-          const active = id === (tab === "curriculum" ? planning === "edit" && params.get("editor") === "release" ? "release" : "content" : tab);
-          return <Link key={id} to={href} aria-current={active ? "step" : undefined}>{label}</Link>;
-        })}
-      </nav>}
+      {course && ["materials", "curriculum", "problems"].includes(tab) && <CoursePreparation key={`${course}:${params.toString()}`} course={course} editionId={editionId} resume={resume} current={tab === "materials" ? "materials" : tab === "curriculum" ? planning === "body" || params.get("editor") === "lessons" ? "body" : params.get("editor") === "release" ? "release" : "outline" : ""} />}
       {tab === "home" ? <TeachingHome /> : tab === "courses" ? <CourseManagement /> : tab === "overview" ? (
         overview.isLoading ? (
           <Loading />
@@ -303,13 +295,13 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       ) : (
         <ProblemAuthoring key={course} initialCourseId={course} onCourseChange={setCourse} />
       )}
-      {tab === "curriculum" && <div className="authoring-route">
-          <nav className="authoring-tools" aria-label="课程编辑工具">
+      {tab === "curriculum" && !resume && <div className="authoring-route">
+          <details className="preparation-tools"><summary>其他备课工具</summary><nav className="authoring-tools" aria-label="课程编辑工具">
             <Link to={authoringHref("edit")} aria-current={planning === "edit" ? "page" : undefined}>编辑课程内容</Link>
             <span>可选 AI 辅助：</span>
             <Link to={authoringHref("extract")} aria-current={planning === "extract" ? "page" : undefined}>生成课程目录</Link>
             <Link to={authoringHref("body")} aria-current={planning === "body" ? "page" : undefined}>批量生成正文</Link>
-          </nav>
+          </nav></details>
           {planning === "body" && <div><Panel title="正文课程"><label>所属课程<select aria-label="正文所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label></Panel>{course && <BatchLessonWorkspace key={course} course={course} onImported={(editionId) => {
             const next = new URLSearchParams(params);
             next.delete("body_plan");
