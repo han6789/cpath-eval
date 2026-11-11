@@ -171,6 +171,34 @@ def test_unknown_graph_search_preserves_ready_state_and_global_count(factory, en
         assert view["nodes"] == [] and "没有匹配" in view["message"]
 
 
+def test_native_viewer_depth_traverses_only_authorized_edges_and_prioritizes_match(factory, engine_env):  # noqa: F811
+    with factory() as db:
+        path, _ = graph_files(db, db.get(User, "s-eng"))
+        graph = nx.read_graphml(path / "graph_chunk_entity_relation.graphml")
+        graph.add_node("body", file_path="chunk-vis-eng")
+        graph.add_node("reachable-only-through-private-edge", file_path="chunk-vis-eng")
+        graph.add_edge("condition", "body", file_path="chunk-vis-eng")
+        graph.add_edge("body", "reachable-only-through-private-edge", file_path="chunk-priv-eng")
+        nx.write_graphml(graph, path / "graph_chunk_entity_relation.graphml")
+        one = engine.read_graph(str(path), ["chunk-vis-eng"], query="while", depth=1)
+        two = engine.read_graph(str(path), ["chunk-vis-eng"], query="while", depth=2)
+        assert {n["id"] for n in one["nodes"]} == {"while", "condition"}
+        assert {n["id"] for n in two["nodes"]} == {"while", "condition", "body"}
+        bounded = engine.read_graph(str(path), ["chunk-vis-eng"], query="body", max_nodes=1)
+        assert [n["id"] for n in bounded["nodes"]] == ["body"] and bounded["truncated"]
+
+
+def test_native_viewer_query_limits_are_validated_and_do_not_call_models(client, factory, engine_env, headers):  # noqa: F811
+    with factory() as db:
+        graph_files(db, db.get(User, "s-eng"))
+    for params in ("depth=0", "depth=6", "max_nodes=0", "max_nodes=1001"):
+        assert client.get(f"/api/v1/courses/course-eng/engine-graph?{params}", headers=headers("s-eng")).status_code == 422
+    result = client.get("/api/v1/courses/course-eng/engine-graph?q=while&depth=2&max_nodes=1000", headers=headers("s-eng"))
+    assert result.status_code == 200 and len(result.json()["data"]["nodes"]) == 2
+    with factory() as db:
+        assert list(db.scalars(select(EngineCall))) == []
+
+
 def test_paid_graph_checkpoint_survives_failure_and_is_reused(factory, engine_env, monkeypatch):  # noqa: F811
     attempts = []
 

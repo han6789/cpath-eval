@@ -21,7 +21,7 @@ def corpus(db, user, course_id, scope):
     return settings, docs, chunks, manifest, er.index_path(settings, manifest["key"])
 
 
-def snapshot(db, user, course_id, scope="student", query=""):
+def snapshot(db, user, course_id, scope="student", query="", *, depth=1, max_nodes=200):
     settings, docs, chunks, manifest, path = corpus(db, user, course_id, scope)
     job = db.scalar(select(EngineGraphJob).where(EngineGraphJob.course_id == course_id,
                     EngineGraphJob.scope_key == manifest["key"]).order_by(EngineGraphJob.created_at.desc()).limit(1))
@@ -32,7 +32,7 @@ def snapshot(db, user, course_id, scope="student", query=""):
     else:
         try:
             er.engine.validate_index_cached(settings, str(path), manifest)
-            data = er.engine.read_graph(str(path), [c.id for c in chunks], query=query)
+            data = er.engine.read_graph(str(path), [c.id for c in chunks], query=query, depth=depth, max_nodes=max_nodes)
             state = "ready" if data["total_nodes"] else "empty"
             message = "这是模型抽取的派生图，不是教师审核后的课程事实。" if data["total_nodes"] else "抽取已完成，但没有可追溯的实体；不补造节点。"
             if query and data["total_nodes"] and not data["nodes"]:

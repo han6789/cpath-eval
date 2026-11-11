@@ -1,0 +1,195 @@
+{
+  "graphPanel": {
+    "dataIsTruncated": "图数据已截断至最大返回节点数",
+    "statusDialog": {
+      "title": "LightRAG 服务器设置",
+      "description": "查看当前系统状态和连接信息"
+    },
+    "legend": "图例",
+    "nodeTypes": {
+      "person": "人物角色",
+      "category": "分类",
+      "geo": "地理名称",
+      "location": "位置",
+      "organization": "组织机构",
+      "event": "事件",
+      "equipment": "装备",
+      "weapon": "武器",
+      "animal": "动物",
+      "unknown": "未知",
+      "object": "物品",
+      "group": "群组",
+      "technology": "技术",
+      "product": "产品",
+      "document": "文档",
+      "content": "内容",
+      "data": "数据",
+      "artifact": "人工制品",
+      "concept": "概念",
+      "naturalobject": "自然物品",
+      "method": "方法",
+      "creature": "生物神怪",
+      "plant": "植物",
+      "disease": "疾病",
+      "drug": "药物",
+      "food": "食物",
+      "other": "其他"
+    },
+    "sideBar": {
+      "settings": {
+        "settings": "设置",
+        "healthCheck": "健康检查",
+        "showPropertyPanel": "显示属性面板",
+        "showSearchBar": "显示搜索栏",
+        "showNodeLabel": "显示节点标签",
+        "nodeDraggable": "节点可拖动",
+        "showEdgeLabel": "显示边标签",
+        "hideUnselectedEdges": "隐藏未选中的边",
+        "edgeEvents": "边事件",
+        "maxQueryDepth": "最大查询深度",
+        "maxNodes": "最大返回节点数",
+        "maxLayoutIterations": "最大布局迭代次数",
+        "resetToDefault": "重置为默认值",
+        "edgeSizeRange": "边粗细范围",
+        "depth": "深",
+        "max": "Max",
+        "degree": "邻边",
+        "apiKey": "API密钥",
+        "enterYourAPIkey": "输入您的API密钥",
+        "save": "保存",
+        "refreshLayout": "刷新布局"
+      },
+      "zoomControl": {
+        "zoomIn": "放大",
+        "zoomOut": "缩小",
+        "resetZoom": "重置缩放",
+        "rotateCamera": "顺时针旋转图形",
+        "rotateCameraCounterClockwise": "逆时针旋转图形"
+      },
+      "layoutsControl": {
+        "startAnimation": "继续布局动画",
+        "stopAnimation": "停止布局动画",
+        "layoutGraph": "图布局",
+        "layouts": {
+          "Circular": "环形",
+          "Circlepack": "圆形打包",
+          "Random": "随机",
+          "Noverlaps": "无重叠",
+          "Force Directed": "力导向",
+          "Force Atlas": "力地图"
+        }
+      },
+      "fullScreenControl": {
+        "fullScreen": "全屏",
+        "windowed": "窗口"
+      },
+      "legendControl": {
+        "toggleLegend": "切换图例显示"
+      }
+    },
+    "statusIndicator": {
+      "connected": "已连接",
+      "disconnected": "未连接"
+    },
+    "statusCard": {
+      "unavailable": "状态信息不可用",
+      "serverInfo": "服务器信息",
+      "workingDirectory": "工作目录",
+      "inputDirectory": "输入目录",
+      "maxParallelInsert": "并行处理文档",
+      "summarySettings": "摘要设置",
+      "llmConfig": "LLM配置",
+      "llmBinding": "LLM绑定",
+      "llmBindingHost": "LLM端点",
+      "llmModel": "LLM模型",
+      "embeddingConfig": "嵌入配置",
+      "embeddingBinding": "嵌入绑定",
+      "embeddingBindingHost": "嵌入端点",
+      "embeddingModel": "嵌入模型",
+      "storageConfig": "存储配置",
+      "kvStorage": "KV存储",
+      "docStatusStorage": "文档状态存储",
+      "graphStorage": "图存储",
+      "vectorStorage": "向量存储",
+      "workspace": "工作空间",
+      "maxGraphNodes": "最大图节点数",
+      "rerankerConfig": "重排序配置",
+      "rerankerBindingHost": "重排序端点",
+      "rerankerModel": "重排序模型",
+      "lockStatus": "锁状态",
+      "threshold": "阈值"
+    },
+    "propertiesView": {
+      "editProperty": "编辑{{property}}",
+      "editPropertyDescription": "在下方文本区域编辑属性值。",
+      "errors": {
+        "duplicateName": "节点名称已存在",
+        "updateFailed": "更新节点失败",
+        "tryAgainLater": "请稍后重试",
+        "updateSuccessButMergeFailed": "属性已更新，但合并失败：{{error}}",
+        "mergeFailed": "合并失败：{{error}}"
+      },
+      "success": {
+        "entityUpdated": "节点更新成功",
+        "relationUpdated": "关系更新成功",
+        "entityMerged": "节点合并成功"
+      },
+      "mergeOptionLabel": "重名时自动合并",
+      "mergeOptionDescription": "勾选后，重命名为已存在的名称会将当前节点自动合并过去，而不会报错。",
+      "mergeDialog": {
+        "title": "节点已合并",
+        "description": "\"{{source}}\" 已合并到 \"{{target}}\"。",
+        "refreshHint": "请刷新图谱以获取最新结构。",
+        "keepCurrentStart": "刷新并保持当前起始节点",
+        "useMergedStart": "刷新并以合并后的节点为起始节点",
+        "refreshing": "正在刷新图谱..."
+      },
+      "node": {
+        "title": "节点",
+        "id": "ID",
+        "labels": "标签",
+        "degree": "度数",
+        "properties": "属性",
+        "relationships": "关系(子图内)",
+        "expandNode": "扩展节点",
+        "pruneNode": "在当前画布隐藏节点（刷新恢复）",
+        "deleteAllNodesError": "拒绝删除图中的所有节点",
+        "nodesRemoved": "已删除 {{count}} 个节点，包括孤立节点",
+        "noNewNodes": "没有发现可以扩展的节点",
+        "propertyNames": {
+          "description": "描述",
+          "entity_id": "名称",
+          "entity_type": "类型",
+          "source_id": "C-ID",
+          "Neighbour": "邻接",
+          "file_path": "文件",
+          "keywords": "Keys",
+          "weight": "权重"
+        }
+      },
+      "edge": {
+        "title": "关系",
+        "id": "ID",
+        "type": "类型",
+        "source": "源节点",
+        "target": "目标节点",
+        "properties": "属性"
+      }
+    },
+    "search": {
+      "placeholder": "页面内搜索节点...",
+      "message": "还有 {{count}} 个"
+    },
+    "graphLabels": {
+      "selectTooltip": "获取节点(标签)子图",
+      "noLabels": "未找到匹配的节点",
+      "label": "搜索节点名称",
+      "placeholder": "搜索节点名称...",
+      "andOthers": "还有 {{count}} 个",
+      "refreshGlobalTooltip": "刷新全图数据和重置搜索历史",
+      "refreshCurrentLabelTooltip": "刷新当前页面图数据",
+      "refreshingTooltip": "正在刷新数据..."
+    },
+    "emptyGraph": "无数据(请重载图形数据)"
+  }
+}

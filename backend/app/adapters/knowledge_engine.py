@@ -466,7 +466,7 @@ def write_ready(working_dir: str, manifest: dict) -> None:
     os.replace(tmp, path / "_ready.json")
 
 
-def read_graph(working_dir: str, allowed_chunk_ids, *, max_nodes=200, query="") -> dict:
+def read_graph(working_dir: str, allowed_chunk_ids, *, max_nodes=200, query="", depth=1) -> dict:
     """No model calls. Only expose derived entities with a current SQL source pointer."""
     import networkx as nx
     path = Path(working_dir, "graph_chunk_entity_relation.graphml")
@@ -493,21 +493,34 @@ def read_graph(working_dir: str, allowed_chunk_ids, *, max_nodes=200, query="") 
              for key, attrs in graph.nodes(data=True) if refs(attrs) and len(str(key)) <= 500]
     total_nodes = len(nodes)
     all_ids = {node["id"] for node in nodes}
-    total_edges = sum(a in all_ids and b in all_ids and bool(refs(attrs)) for a, b, attrs in graph.edges(data=True))
+    visible_edges = [(i, a, b, attrs) for i, (a, b, attrs) in enumerate(graph.edges(data=True))
+                     if a in all_ids and b in all_ids and refs(attrs)]
+    total_edges = len(visible_edges)
+    max_nodes = max(1, min(1000, max_nodes))
+    max_edges = min(8000, max_nodes * 8) if max_nodes > 200 else 800
     if query.strip():
         matches = {n["id"] for n in nodes if query.casefold().strip() in n["name"].casefold()}
-        neighborhood = matches | {neighbor for name in matches for neighbor in graph.neighbors(name)}
-        nodes = [n for n in nodes if n["id"] in neighborhood]
+        # Traverse only authorized, traceable edges. Hidden sources cannot bridge visible entities.
+        adjacency = {name: set() for name in all_ids}
+        for _, a, b, _ in visible_edges:
+            adjacency[a].add(b)
+            adjacency[b].add(a)
+        neighborhood, frontier = set(matches), set(matches)
+        for _ in range(max(1, min(5, depth))):
+            frontier = {neighbor for name in frontier for neighbor in adjacency[name]} - neighborhood
+            neighborhood.update(frontier)
+            if not frontier:
+                break
+        nodes = [n for n in nodes if n["id"] in matches] + [n for n in nodes if n["id"] in neighborhood - matches]
     matched_nodes = len(nodes)
     nodes = nodes[:max_nodes]
     ids = {node["id"] for node in nodes}
     edges = [dict(id=f"relation-{i}", source=str(a), target=str(b),
                   description=str(attrs.get("description", ""))[:3000],
                   keywords=str(attrs.get("keywords", ""))[:300], chunk_ids=refs(attrs))
-             for i, (a, b, attrs) in enumerate(graph.edges(data=True))
-             if a in ids and b in ids and refs(attrs)]
-    return dict(nodes=nodes, edges=edges[:800], total_nodes=total_nodes, total_edges=total_edges,
-                truncated=matched_nodes > len(nodes) or len(edges) > 800)
+             for i, a, b, attrs in visible_edges if a in ids and b in ids]
+    return dict(nodes=nodes, edges=edges[:max_edges], total_nodes=total_nodes, total_edges=total_edges,
+                truncated=matched_nodes > len(nodes) or len(edges) > max_edges)
 
 
 def read_ready(working_dir: str) -> dict | None:

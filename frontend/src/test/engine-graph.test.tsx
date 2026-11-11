@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import EngineGraph from "../features/knowledge-map/EngineGraph";
 import { api, post } from "../api";
 vi.mock("../api", () => ({ api: vi.fn(), post: vi.fn() }));
-vi.mock("cytoscape", () => ({ default: () => ({ on: vi.fn(), resize: vi.fn(), destroy: vi.fn(), center: vi.fn(), getElementById: () => ({ length: 1, select: vi.fn() }) }) }));
+vi.mock("../features/knowledge-map/NativeEngineGraph", () => ({ default: () => <div aria-label="test_mock 官方图谱画布" /> }));
 let state: string, remaining: number;
 beforeEach(() => {
   vi.clearAllMocks(); state = "missing"; remaining = 10;

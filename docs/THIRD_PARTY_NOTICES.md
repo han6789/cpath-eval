@@ -3,6 +3,12 @@
 本文件覆盖 `backend/requirements-engine.lock.txt` 引入的 RAG-Anything 知识引擎依赖。
 产品原有依赖见 `backend/requirements.lock.txt` 与各发行物自带许可证。
 
+## LightRAG 官方图谱前端复用（2026-11-11）
+
+`frontend/src/vendor/lightrag/` 复用 HKUDS/LightRAG **v1.4.9.9** 的 WebUI 图谱源码，保留其 Sigma/Graphology 查看器、布局、搜索、图例、属性与视图控件。原 MIT 许可证和版权声明保存在该目录 `LICENSE`，并复制到 `frontend/public/licenses/LightRAG-LICENSE.txt` 随前端构建分发。来源与原文件哈希见 `UPSTREAM.json`，适配清单见同目录 `README.md`。这是明确标注来源的代码复用，不作为自主研究创新。
+
+新增 React Sigma、Sigma、Graphology、Radix UI、i18next、Zustand、MiniSearch 等所需前端包由 `frontend/package-lock.json` 锁定；依赖包保留自身声明。尚未完成所有传递依赖的正式分发许可证审查，不能将上游主项目 MIT 等同于所有依赖均已人工验收。
+
 > 说明：下表许可证取自本机已安装发行物的元数据（`importlib.metadata`，2026-11-08）。
 > 元数据为空者以发行包内 `LICENSE`/`COPYING` 为准；对外分发或商用前须逐项复核实际锁定版本
 > 的许可证原文与模型权重条款，不能仅凭本表笼统声明“全部 MIT”。

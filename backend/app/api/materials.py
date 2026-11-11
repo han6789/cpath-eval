@@ -47,9 +47,10 @@ class GraphBuild(BaseModel):
 @router.get("/courses/{course_id}/engine-graph")
 def engine_graph(course_id: str, scope: Literal["student", "staff"] = "student",
                  q: str = Query("", max_length=200),
+                 depth: int = Query(1, ge=1, le=5), max_nodes: int = Query(200, ge=1, le=1000),
                  user: User = Depends(current_user), db: Session = Depends(get_db)):
     from app.services import engine_graph as service
-    return ok(service.snapshot(db, user, course_id, scope, q))
+    return ok(service.snapshot(db, user, course_id, scope, q, depth=depth, max_nodes=max_nodes))
 
 
 @router.get("/teacher/courses/{course_id}/engine-capabilities")
