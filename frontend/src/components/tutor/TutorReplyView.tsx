@@ -10,6 +10,7 @@ import {
 import AnswerMarkdown from "./AnswerMarkdown";
 import CitationList from "./CitationList";
 import TutorErrorNotice from "./TutorErrorNotice";
+import { Link } from "react-router-dom";
 
 // 三个学伴入口（AI 聊天页 / 课程小节学伴 / 编程工作台学伴）共用的回复视图：
 // 第一屏只出现回答正文与依据徽标；引用默认折叠；失败轮次显示学生可读的
@@ -63,6 +64,12 @@ export default function TutorReplyView({
       )}
       <AnswerMarkdown text={answerText} />
       <CitationList citations={citations} retrieval={retrieval} verification={reply.evidence?.citation_verification} />
+      {!!retrieval?.engine_trace?.indexes.length && <details><summary>本次如何搜集教材证据</summary>
+        <p>先按课程权限筛选资料，再检索片段，回查SQL原文，最后核对引用与发布版本。实体关系只是检索导航，不代表已审核事实。</p>
+        {retrieval.engine_trace.indexes.map(index => <div key={index.key}><p>{index.mode === "mix" ? "图谱 + 向量混合检索" : "向量检索（当前范围尚无就绪实体图）"} · 命中 {index.entities.length} 个实体、{index.relations.length} 条关系。</p>
+          {index.entities.slice(0, 12).map(name => <Link className="text-link" key={name} to={`${index.scope === "staff" ? `/teacher/courses/${encodeURIComponent(index.course_id)}/graph` : "/graph"}?${new URLSearchParams({ course: index.course_id, map_view: "engine", engine_scope: index.scope || "student", engine_node: name })}`}>{name} </Link>)}</div>)}
+        <p>最终送入回答的可核验片段：{retrieval.engine_trace.source_chunk_ids.length} 处。引用核验不等于每条结论均已确认。</p>
+      </details>}
       {after}
     </>
   );

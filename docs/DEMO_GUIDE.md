@@ -4,6 +4,44 @@
 
 ## 按需建立隔离样例
 
+已有本机2026-11-11实体图时，优先使用下节现有库，不重新初始化或重复付费构建。新建样例只适用于没有现有库的环境。
+
+## 本机已准备的实体图（2026-11-11）
+
+这是一份本机已有演示库，不是Git中预置或干净安装自动生成的数据：`D:\CPathEval\backend\outputs\local-demo-20261110\demo.db`，索引目录为同级 `indexes`。库已升级0016，学生图63实体/67关系，教师图303实体/429关系；累计保守费用估算6.593353元，剩余3.406647元。保留既有账户、课程原件与发布版本，不重置密码，不新造学生成绩。后台启动操作被自动审批审查拒绝，以下是手动步骤，不表示已启动服务。
+
+终端一（API）：
+
+```powershell
+conda activate cpatheval
+cd D:\CPathEval\backend
+$env:DATABASE_URL='sqlite:///D:/CPathEval/backend/outputs/local-demo-20261110/demo.db'
+$env:KNOWLEDGE_ENGINE_DIR='D:/CPathEval/backend/outputs/local-demo-20261110/indexes'
+python -m uvicorn app.main:app --host 127.0.0.1 --port 18090
+```
+
+终端二（仅现有备课/图谱任务队列，不启动Judge0评测循环）：
+
+```powershell
+conda activate cpatheval
+cd D:\CPathEval\backend
+$env:DATABASE_URL='sqlite:///D:/CPathEval/backend/outputs/local-demo-20261110/demo.db'
+$env:KNOWLEDGE_ENGINE_DIR='D:/CPathEval/backend/outputs/local-demo-20261110/indexes'
+python -c "from app.worker import book_loop; from app.db import SessionLocal; from threading import Event; book_loop(SessionLocal, Event())"
+```
+
+终端三（前端）：
+
+```powershell
+cd D:\CPathEval\frontend
+$env:CPATHEVAL_API_PROXY='http://127.0.0.1:18090'
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+用既有演示账户登录后，进入“知识地图 → 引擎实体关系图”，可切换学生/教师范围。不要因为已有图谱而再次建索引；问答展开“本次如何搜集教材证据”可查看mix/naive路径。图片或扫描PDF在资料上传时明确勾选AI视觉解析，费用计入同一预算池，结果须核对原件。独立人工、浏览器、干净安装及正式服务器验收未由这些命令完成。
+
+## 新环境初始化
+
 本轮没有重新初始化或走查。以下命令供以后人工需要时使用，在已有 `cpatheval` 环境执行：
 
 ```powershell

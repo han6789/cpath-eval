@@ -31,6 +31,7 @@ def normalize(vector):
 
 
 def embed(settings, texts: list[str], *, on_response=None) -> list[list[float]]:
+    from app.services import engine_budget
     if not settings.embedding_api_key or not settings.embedding_model or not settings.embedding_base_url:
         raise EmbeddingUnavailable(
             "Embedding 未配置：请设置 EMBEDDING_API_KEY、EMBEDDING_BASE_URL 和 EMBEDDING_MODEL。"
@@ -38,6 +39,8 @@ def embed(settings, texts: list[str], *, on_response=None) -> list[list[float]]:
     vectors = []
     for offset in range(0, len(texts), 16):
         batch = texts[offset : offset + 16]
+        ticket = engine_budget.reserve(settings, "embedding", settings.embedding_model, sum(len(t.encode()) + 256 for t in batch))
+        usage, succeeded = None, False
         try:
             response = httpx.post(
                 settings.embedding_base_url.rstrip("/") + "/embeddings",
@@ -47,16 +50,22 @@ def embed(settings, texts: list[str], *, on_response=None) -> list[list[float]]:
             )
             response.raise_for_status()
             data = response.json()
+            usage = data.get("usage") or {}
+            if "prompt_tokens" not in usage and type(usage.get("total_tokens")) is int:
+                usage["prompt_tokens"] = usage["total_tokens"]
             if on_response is not None:
                 on_response(data)
             rows = data["data"]
             if not isinstance(rows, list) or sorted(r["index"] for r in rows) != list(range(len(batch))):
                 raise ValueError("incomplete embedding response")
             vectors.extend(normalize(r["embedding"]) for r in sorted(rows, key=lambda r: r["index"]))
+            succeeded = True
         except httpx.HTTPStatusError as exc:
             raise EmbeddingUnavailable(f"Embedding 服务 HTTP {exc.response.status_code}，未使用模拟向量。") from None
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             raise EmbeddingUnavailable("Embedding 请求超时、连接失败或向量格式无效，未使用模拟向量。") from None
+        finally:
+            engine_budget.settle(ticket, settings, usage, success=succeeded)
     if len({len(v) for v in vectors}) != 1:
         raise EmbeddingUnavailable("Embedding 返回的向量维数不一致。")
     if vectors and len(vectors[0]) != settings.embedding_dim:

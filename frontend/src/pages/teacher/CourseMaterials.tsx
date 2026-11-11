@@ -28,6 +28,7 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
   const cache = useQueryClient();
   const [selected, setSelected] = useState(initialCourseId);
   const [file, setFile] = useState<File | null>(null);
+  const [vision, setVision] = useState(false);
   const [knowledgeIds, setKnowledgeIds] = useState<string[]>([]);
   const [uploadStage, setUploadStage] = useState<"upload" | "index" | null>(null);
   const [savedUpload, setSavedUpload] = useState<CourseDocument | null>(null);
@@ -67,6 +68,7 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
       data.append("file", file);
       data.append("course_id", course);
       data.append("knowledge_ids", JSON.stringify(knowledgeIds));
+      data.append("parse_mode", vision ? "vision" : "local");
       const doc = await api<CourseDocument>("/teacher/materials", {
         method: "POST",
         body: data,
@@ -110,10 +112,11 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
             {file ? <FileText size={38} /> : <UploadCloud size={38} />}
             <strong>{file ? file.name : "点击选择教学文档"}</strong>
             <span>PDF · PPTX · DOCX · TXT · MD，最大 10MB</span>
-            <input id="course-file" aria-label="课程文件" type="file" accept=".pdf,.pptx,.docx,.txt,.md" required
+            <input id="course-file" aria-label="课程文件" type="file" accept=".pdf,.pptx,.docx,.txt,.md,.png,.jpg,.jpeg,.webp" required
               disabled={upload.isPending || action.isPending} onChange={e => { setFile(e.target.files?.[0] || null); upload.reset(); setSavedUpload(null); }} />
           </label>
           <div className="upload-actions">
+            <label><input type="checkbox" checked={vision} disabled={upload.isPending} onChange={e => setVision(e.target.checked)} />使用AI视觉解析（扫描PDF、PNG/JPEG/WebP；计入知识引擎预算，结果须核对原件）</label>
             <button className="primary" disabled={!file || !course || upload.isPending || action.isPending}>
               <UploadCloud size={18} />{upload.isPending ? uploadStage === "index" ? "解析已完成，正在建立索引…" : "正在上传并解析…" : "导入并建立索引"}
             </button>

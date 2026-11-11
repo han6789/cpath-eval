@@ -18,6 +18,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
+from urllib.parse import urlsplit
 
 from filelock import FileLock, Timeout
 from sqlalchemy import select
@@ -27,7 +28,7 @@ from app.adapters.embedding import space
 from app.adapters.knowledge_engine import EngineUnavailable
 from app.config import get_settings
 from app.models import CourseDocument, DocumentChunk
-from . import course_scope as scopes, materials
+from . import course_scope as scopes, materials, engine_budget
 
 BUILD_LOCK_TIMEOUT_SECONDS = 600
 STALE_BUILD_SECONDS = 3600
@@ -78,13 +79,13 @@ def _chunk_digest(chunks) -> str:
     return digest.hexdigest()
 
 
-def scope_manifest(db, settings, course_id, documents, *, chunks=None) -> dict:
+def scope_manifest(db, settings, course_id, documents, *, chunks=None, graph=False) -> dict:
     edition = scopes.published(db, course_id)
     documents = sorted(documents, key=lambda d: d.id)
     docs = {d.id: d.content_hash for d in documents}
     if chunks is None:
         chunks = _chunks_for(db, documents)
-    return {
+    manifest = {
         "engine_space": engine.engine_space(settings),
         "index_format": engine.INDEX_FORMAT_VERSION,
         "course_id": course_id,
@@ -92,6 +93,14 @@ def scope_manifest(db, settings, course_id, documents, *, chunks=None) -> dict:
         "documents": docs,
         "chunks_sha256": _chunk_digest(chunks),
     }
+    if graph:
+        url = urlsplit(settings.llm_base_url)
+        host = url.hostname or ""
+        if url.port:
+            host += f":{url.port}"
+        public_endpoint = url._replace(netloc=host, query="", fragment="").geturl().rstrip("/")
+        manifest.update(graph_format="lightrag-entities-zh-v1", graph_model=public_endpoint + "|" + settings.llm_model)
+    return manifest
 
 
 def scope_key(manifest: dict) -> str:
@@ -141,7 +150,7 @@ def _reuse(settings, target: Path, manifest: dict) -> dict | None:
     return {"key": manifest["key"], "path": str(target), "reused": True, "documents": len(manifest["documents"])}
 
 
-def build_course_index(db, course_id, documents, *, force=False) -> dict:
+def build_course_index(db, course_id, documents, *, force=False, graph=False) -> dict:
     """Build (or reuse) the scope-isolated engine index for one course's allowed docs.
 
     A per-key file lock serialises concurrent builds and processes; a failed build only
@@ -159,7 +168,7 @@ def build_course_index(db, course_id, documents, *, force=False) -> dict:
             "empty": True,
         }
     chunks = _chunks_for(db, documents)
-    manifest = scope_manifest(db, settings, course_id, documents, chunks=chunks)
+    manifest = scope_manifest(db, settings, course_id, documents, chunks=chunks, graph=graph)
     key = scope_key(manifest)
     manifest["key"] = key
     target = index_path(settings, key)
@@ -171,16 +180,20 @@ def build_course_index(db, course_id, documents, *, force=False) -> dict:
             if reused:
                 return reused
         items = _chunk_items(chunks)
-        staging = base / f"{key}.building-{uuid4().hex[:8]}"
-        if staging.exists():
+        staging = base / (f"{key}.graph-checkpoint" if graph else f"{key}.building-{uuid4().hex[:8]}")
+        if staging.exists() and not graph:
             shutil.rmtree(staging, ignore_errors=True)
         try:
-            receipt = engine.build_index(settings, str(staging), items)
+            with engine_budget.bind(db):
+                receipt = engine.build_index(settings, str(staging), items, **({"graph": True} if graph else {}))
             manifest.update({"chunk_count": len(items), "indexed_chunks": receipt["indexed_chunks"]})
             engine.write_ready(str(staging), manifest)
             engine.validate_index(settings, str(staging), manifest)
         except Exception:
-            shutil.rmtree(staging, ignore_errors=True)
+            if not graph:
+                shutil.rmtree(staging, ignore_errors=True)
+            # A paid graph checkpoint is not queryable without a ready marker.
+            # Preserve its completed document statuses for an explicit retry.
             raise
         if target.exists():
             backup = base / f"{key}.old-{uuid4().hex[:8]}"
@@ -264,6 +277,7 @@ def _source_from_chunk(chunk, doc, similarity=0.0):
         excerpt=chunk.content,
         similarity=round(similarity, 6),
         document_revision=doc.updated_at.isoformat(),
+        parse_method=doc.parse_method,
     )
 
 
@@ -307,7 +321,7 @@ def retrieve(
         doc = doc_by_id.get(chunk.document_id)
         if doc:
             chunks_by_course.setdefault(doc.course_id, []).append(chunk)
-    sources, seen, warnings = [], set(), []
+    sources, seen, warnings, traces = [], set(), [], []
     engine_used = False
     engine_query = question or materials.embedding_query(query, problem, knowledge, assessment)
     for course_id in courses:
@@ -317,19 +331,40 @@ def retrieve(
         manifest = scope_manifest(db, settings, course_id, docs, chunks=chunks_by_course.get(course_id, []))
         key = scope_key(manifest)
         path = index_path(settings, key)
+        mode = "naive"
+        if settings.knowledge_graph_enabled:
+            graph_manifest = scope_manifest(db, settings, course_id, docs, chunks=chunks_by_course.get(course_id, []), graph=True)
+            graph_manifest["key"] = scope_key(graph_manifest)
+            graph_path = index_path(settings, graph_manifest["key"])
+            if engine.read_ready(str(graph_path)):
+                try:
+                    engine.validate_index_cached(settings, str(graph_path), graph_manifest)
+                    path, key, manifest, mode = graph_path, graph_manifest["key"], graph_manifest, "mix"
+                except EngineUnavailable as exc:
+                    warnings.append(f"实体关系索引不可用，当前使用向量索引：{exc}")
         try:
             engine.validate_index_cached(settings, str(path), {**manifest, "key": key})
         except EngineUnavailable as exc:
             warnings.append(f"课程 {course_id}：{exc}")
             continue
         try:
-            data = engine.query_index(
-                settings, str(path), engine_query, chunk_top_k=settings.knowledge_engine_chunk_top_k
-            )
+            with engine_budget.bind(db):
+                data = engine.query_index(
+                    settings, str(path), engine_query, chunk_top_k=settings.knowledge_engine_chunk_top_k,
+                    **({"mode": "mix"} if mode == "mix" else {}),
+                )
         except EngineUnavailable as exc:
             warnings.append(f"课程 {course_id}：{exc}")
             continue
         engine_used = True
+        graph_scope = "student"
+        if user.role in {"teacher", "admin"} and {d.id for d in docs} != {d.id for d in student_documents(db, course_id)}:
+            graph_scope = "staff"
+        traces.append(dict(course_id=course_id, key=key, mode=mode, scope=graph_scope,
+                           entities=[str(v.get("entity_name", ""))[:500] for v in data.get("entities", [])[:40]],
+                           relations=[dict(source=str(v.get("src_id", v.get("source", "")))[:500],
+                                           target=str(v.get("tgt_id", v.get("target", "")))[:500])
+                                      for v in data.get("relationships", [])[:60]]))
         for chunk_ref in data.get("chunks", []):
             chunk_id = chunk_ref.get("file_path") or chunk_ref.get("chunk_id")
             chunk = chunk_by_id.get(chunk_id)
@@ -379,4 +414,6 @@ def retrieve(
         message=message,
         sources=sources,
         resource_gaps=gaps,
+        engine_trace=dict(version="engine-trace.v1", indexes=traces, course_versions=scopes.versions(db, courses),
+                          source_chunk_ids=[s.chunk_id for s in sources]),
     )

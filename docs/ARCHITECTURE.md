@@ -34,6 +34,9 @@ flowchart LR
 | 正式提交与自测 | `api/routes.py`、`services/judging.py`、`services/execution.py`、`adapters/judge0.py` |
 | 学伴、会话重放与引用安全 | `services/chat.py`、`services/tutor_contract.py`、`services/citation_policy.py` |
 | 正式知识引擎 | `services/engine_retrieval.py`、`adapters/knowledge_engine.py` |
+| 实体关系图与显式构建任务 | `services/engine_graph.py`；只读GraphML、SQL任务及原worker模型队列 |
+| 引擎/视觉/学伴调用预算 | `services/engine_budget.py`；SQL原子预留、Token回执、未知费用保留 |
+| 显式图片与扫描PDF解析 | `services/vision_parser.py`；pypdfium2渲染、视觉模型识别、SQL来源与机器提取标记 |
 | 阅读进度、客观作答、班级统计 | `services/student_learning.py`、`api/questions.py`、`api/teacher.py` |
 | 页面及权限路由 | `frontend/src/App.tsx`、`frontend/src/pages/` |
 
@@ -44,6 +47,8 @@ SQLAlchemy 模型集中在 `backend/app/models.py`。主要数据包括 `courses
 API 处理读写与任务入队；`backend/app/worker.py` 分别运行 Judge0 评测循环及全文分析/目录/正文任务循环。继续使用现有 SQL 持久化任务，不新增 Agent、消息队列或数据库。教师审核通过的发布快照控制学生可见内容，草稿不会直接成为学生课程。
 
 SQL 为权限、原文及发布版的唯一权威。Neo4j 适配器只保留为可选图投影兼容能力，不是正式检索前置条件。课程知识图来自审核后的 SQL 数据；引擎索引是可重建派生产物，不能反向覆盖课程业务事实。
+
+2026-11-11新增0016迁移：`engine_budgets`、`engine_calls`、`engine_graph_jobs`及资料`parse_method`。实体图与向量索引按范围隔离；有就绪实体图时使用LightRAG mix，否则明确使用naive。问答记录真实检索路径，模型派生实体关系仅为导航，最终引用仍对应SQL原文。视觉路径是“机器识别/图示描述→SQL片段→引擎”，不是完整上游原生多模态管线。
 
 ## 保留兼容的边界
 

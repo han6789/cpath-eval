@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post } from "../../api";
 import { Badge, ErrorBox, Panel } from "../../components";
+import { Link } from "react-router-dom";
+import { teacherHref } from "../../app/navigation";
 
 type IndexState = {
   state: "ready" | "missing" | "stale" | "waiting";
@@ -75,6 +77,7 @@ export default function KnowledgeIndexPanel({ course }: { course: string }) {
         <p className="notice">学生索引等待课程发布：先在“检查与发布”发布课程版本，再回到这里建立索引。</p>
       )}
       <div className="inline-actions">
+        <Link className="secondary" to={teacherHref("graph", { courseId: course }, new URLSearchParams({ map_view: "engine" }))}>查看 / 构建引擎实体关系图</Link>
         <button className="primary" disabled={build.isPending} onClick={() => build.mutate()}>
           {build.isPending ? "正在建立索引…" : ready ? "检查 / 更新索引" : "建立课程检索索引"}
         </button>

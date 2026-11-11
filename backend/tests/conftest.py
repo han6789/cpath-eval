@@ -18,6 +18,7 @@ Settings.model_config["env_file"] = None
 os.environ["DATABASE_URL"] = "sqlite:///" + str(Path(_bootstrap.name) / "bootstrap.db")
 # Test doubles return two-dimensional vectors; production still verifies the configured dim.
 os.environ["EMBEDDING_DIM"] = "2"
+os.environ["KNOWLEDGE_ENGINE_BUDGET_ENABLED"] = "false"  # test_mock providers; budget tests enable explicitly.
 get_settings.cache_clear()
 
 from fastapi.testclient import TestClient  # noqa: E402 -- isolate settings before importing the application

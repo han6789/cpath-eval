@@ -1,104 +1,88 @@
-# 正式知识链路：RAG-Anything 知识引擎
+# 正式知识链路：RAG-Anything / LightRAG
 
-## 1. 定位与单一事实来源
+更新：2026-11-11。用户明确开放实体关系图、图谱问答与视觉解析，并新增10元预算。SQL原文、课程权限、教师审核和发布快照仍为权威；引擎实体关系属于可重建的派生索引。
 
-产品保持三层，不新增多 Agent、不重建 Neo4j、不恢复掌握度预测：
+## 1. 当前链路
 
-1. **教学产品层**：现有教师/学生界面，课程、题目、进度、会话与发布 API。
-2. **业务与安全层**：课程/版本/资料权限、发布快照、教师审核、原文引用核验、任务状态与预算。
-3. **知识引擎层**：RAG-Anything 1.4.4 + LightRAG 1.4.9.9，负责教材索引、实体/关系抽取、混合检索与问答上下文。
+上传文字资料或显式选择视觉解析 → `CourseDocument` / `DocumentChunk` → 资料Embedding与发布绑定 → 教师显式排队构建实体图 → 原SQL worker处理 → 图就绪后问答使用LightRAG `mix` → 片段回查SQL → 学伴模型生成 → 引用、权限与版本复核。
 
-**SQL 是唯一权威**：`CourseDocument` / `DocumentChunk` 保存原文与稳定业务 ID；引擎索引是由资料与
-课程发布版构建、可丢弃并重建的派生产物。每个引擎 chunk 以业务 `chunk_id` 作为 `file_path`，
-检索结果映射回 `DocumentChunk`，沿用既有逐字引用校验（`citation_policy`）与 `sources_current` 复核。
+没有就绪实体图时仍可明确使用现有向量索引 `naive`；界面显示实际检索方式。图不可用不会伪称图检索；没有旧 dense/rag2/rag_lexical 生产回退。引擎不直接修改课程知识关系、成绩或教师发布版。
 
-## 2. 代码边界
+## 2. 实现与接口
 
-| 模块 | 职责 |
+| 模块 | 当前职责 |
 |---|---|
-| `app/adapters/knowledge_engine.py` | 引擎传输：构造 RAG-Anything/LightRAG、真实 LLM/Embedding 适配、`build_index`/`query_index`、就绪标记。无静默假回退，失败抛 `EngineUnavailable`。 |
-| `app/services/engine_retrieval.py` | 单一正式检索：按调用者可见文档集计算 scope key、构建/复用隔离索引、结构化检索并映射回 SQL chunk。 |
-| `app/services/materials.py` | `retrieve()` 默认只走正式引擎；`KNOWLEDGE_ENGINE_ENABLED=false` 明确返回不可用，无旧检索回退。 |
-| `app/services/legacy_rag_evidence.py` | 仅校验/投影已存储的历史 `rag2.v1` SQL 证据，不执行检索或调用外部服务。 |
-| `app/api/materials.py` | `POST /teacher/courses/{id}/knowledge-index`：教师备课时显式构建本课程学生/教师索引。 |
+| `app/adapters/knowledge_engine.py` | RAG-Anything 1.4.4 / LightRAG 1.4.9.9；文本与Embedding适配、实体关系抽取、`mix`/`naive`结构化检索、GraphML只读投影与完整性校验 |
+| `services/engine_retrieval.py` | 权限过滤后计算scope，图与向量分别隔离；图就绪时选择mix；命中片段映射回SQL原文 |
+| `services/engine_graph.py` | 只读图谱、幂等任务排队、现有worker任务执行；新任务不等于已完成 |
+| `services/engine_budget.py` | SQL持久预算池、并发原子预留、Token回执与未知结果保守记账 |
+| `services/vision_parser.py` | 显式VLM解析PNG/JPEG/WebP及PDF，真实页码、机器提取标记，不冒充人工核验 |
+| `services/chat.py` / `citation_policy.py` | 最终回答由本项目生成；引用对应SQL连续原文，失败引用被标记/移除，不自动证明每个结论正确 |
+| `services/legacy_rag_evidence.py` | 历史证据只读兼容，不执行旧检索 |
 
-## 3. 隔离发生在模型调用之前
+- `GET /courses/{id}/engine-graph?scope=student|staff&q=关键词`：只读，默认最多200个实体/800条关系；搜索全图并显示匹配邻域。只暴露有当前SQL片段指针的节点和关系。
+- `POST /teacher/courses/{id}/engine-graph`：显式排队；请求体 `scope`、`acknowledge_retry`。重复请求继续已有排队/运行任务，已就绪图直接复用。失败后需核对费用并明确重试。
+- `GET /teacher/courses/{id}/engine-capabilities`：只读配置、PDF渲染器与预算/最近调用记录，不返回密钥。
+- 原 `GET/POST /teacher/courses/{id}/knowledge-index` 保留向量索引操作，不会暗中生成实体图。
 
-- 索引按 `(course_id, edition_id, 可见文档 id:content_hash 集合, engine_space)` 计算 scope key，
-  工作目录即 `KNOWLEDGE_ENGINE_DIR/<key>`。
-- **学生索引**只由当前发布版中 `visibility=student` 且已发布、已索引的资料构建（`student_documents`）；
-  教师私有资料、隐藏测试、标准答案、个人成绩不进入学生索引。
-- 发布/撤回改变可见文档集 → scope key 改变 → 旧索引不再被查询；`sources_current` 再做防御性复核。
-- 构建采用临时目录 + 原子 `os.replace` + `_ready.json` 标记，失败不产生半成品索引、不污染旧发布版。
-- 索引身份 = 引擎版本 + Embedding 空间（含维数）+ `INDEX_FORMAT_VERSION` + 课程/发布版 + 文档内容哈希 + **逐块内容摘要**；切换文本模型不会失效，换 Embedding、解析内容、分块或索引格式会自然产生新代次。
-- 构建按 scope key 加跨进程文件锁；成功后在备份保护下替换旧代次，失败只清理 staging 并保留旧就绪索引。重启后按就绪标记与文件完整性复用。
-- 就绪不等于“有 `_ready.json`”：检索前还会校验 `vdb_chunks.json` / `kv_store_text_chunks.json` / `kv_store_full_docs.json` 存在、向量维数、有限值、非零范数、片段数与来源映射；损坏索引拒绝查询。
-- 检索结果只用 `file_path` 找回 SQL `DocumentChunk`，并核对引擎返回内容与 SQL 原文一致；不一致的指针不展示。
+教师“知识地图 → 引擎实体关系图”或资料库“查看/构建引擎实体关系图”进入。点击节点/连线查看对应教材片段。学伴回答可展开“本次如何搜集教材证据”，查看真实mix/naive路径与命中实体，并跳转图谱。
 
-## 4. 启用配置（不改 .env 即可验收）
+## 3. 隔离与来源
 
-进程环境变量（部署/验收配置）：
+索引身份包含课程、发布版、可见资料内容哈希、逐块文本/位置摘要、Embedding空间及格式版本。实体图另含图格式、抽取模型/接口身份；换文本模型不影响纯向量索引，但会自然更换实体图代次。SQL分块ID保留在引擎file_path中。
 
-```
+LightRAG存储的内存workspace也按绝对索引目录隔离，防止同一进程的不同课程/权限范围共享KV缓存。实体抽取给重复段落加来源标记，完成后恢复原始SQL检索文本；标记不是教学实体。只有完整处理、向量/映射有效的代次才有就绪标记。
+
+学生只用当前发布版绑定的学生可见资料；教师范围也经真实资料权限过滤。学生不能访问staff图或构建接口。每次读取重新计算scope，不展示旧发布代次。模型抽取描述只是导航，不自动成为教师审核事实。隐藏测试、标准答案和个人成绩不作为索引输入。
+
+构建采用文件锁、检查点和原子替换。失败保留旧就绪索引；实体图的未就绪付费检查点保留供明确重试，不能被查询。中断任务由worker标为需处理，不自动重调未知结果请求。
+
+## 4. 配置、迁移与预算
+
+先在Miniconda `cpatheval` 安装两套锁文件，再在backend执行 `python -m alembic upgrade head`。本次新增迁移0016：`engine_budgets`、`engine_calls`、`engine_graph_jobs`，以及资料 `parse_method`。冻结初始迁移不改写。
+
+```dotenv
 KNOWLEDGE_ENGINE_ENABLED=true
-KNOWLEDGE_ENGINE_DIR=<隔离索引目录>
+KNOWLEDGE_GRAPH_ENABLED=true
+KNOWLEDGE_ENGINE_DIR=./knowledge_engine
 KNOWLEDGE_ENGINE_MAX_ASYNC=4
-KNOWLEDGE_ENGINE_CHUNK_TOP_K=6
 KNOWLEDGE_ENGINE_TIMEOUT_SECONDS=180
-EMBEDDING_DIM=1024            # 与 EMBEDDING_MODEL 一致（bge-m3=1024）
-LLM_BASE_URL / LLM_API_KEY / LLM_MODEL   # 文本模型，OpenAI 兼容
-EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL
+KNOWLEDGE_ENGINE_OUTPUT_TOKENS=4096
+KNOWLEDGE_ENGINE_BUDGET_ENABLED=true
+KNOWLEDGE_ENGINE_BUDGET_ID=knowledge-engine-20261111
+KNOWLEDGE_ENGINE_BUDGET_CNY=10
+ENGINE_INPUT_PER_MILLION_CNY=8
+ENGINE_OUTPUT_PER_MILLION_CNY=32
+ENGINE_EMBEDDING_PER_MILLION_CNY=2
+ENGINE_VISION_INPUT_PER_MILLION_CNY=8
+ENGINE_VISION_OUTPUT_PER_MILLION_CNY=32
+VISION_MODEL=qwen3-vl-plus
+VISION_BASE_URL=
+VISION_API_KEY=
+VISION_MAX_PAGES=20
 ```
 
-代码与 `.env.example` 默认 `KNOWLEDGE_ENGINE_ENABLED=true`。2026-11-10 已退休 dense/rag2/rag_lexical
-生产入口与重排适配器，移除旧 `RAG_*` 检索设置；历史环境中的这些变量不能重新启用旧链路。
-关闭正式引擎会明确返回不可用，索引缺失/损坏不会触发其他检索或生产 mock。
-删除前依赖清单、测试迁移与本轮回归见 [实施状态](IMPLEMENTATION_STATUS.md)。
+文本模型使用原 `LLM_BASE_URL/LLM_API_KEY/LLM_MODEL`，向量使用原 `EMBEDDING_*`，维度须匹配（当前bge-m3为1024）。视觉接口/密钥留空时复用文本平台；视觉模型名必须显式配置。凭据只存本机受控配置，不上传Git。百炼的相关模型使用 `enable_thinking=false`；首次真实片段因默认推理输出截断失败后已修正，没有把失败代次当就绪。
 
-## 5. 已验证格式矩阵（首版）
+10元是本轮SQL预算池的保守估算上限，覆盖引擎抽取/检索、视觉解析、资料Embedding和学伴回答（含修复重试）。目录、正文等既有工作流仍使用原有预算，非本池承诺范围。不得通过随意更换budget_id或删除账本来重置余额。
 
-| 资料类型 | 状态 | 说明 |
-|---|---|---|
-| TXT / MD | 支持 | 既有有界解析，保留行号/章节定位 |
-| DOCX 文字/代码/表格 | 支持 | 主正文顺序，单元格以 ` | ` 分隔，代码换行缩进保留；`page=null`，按段落/表格行定位 |
-| PPTX 文字/表格 | 支持 | 按幻灯片定位 |
-| PDF 文字层 | 支持 | 真实页码；扫描页给出警告 |
-| 扫描 PDF / 教材图示 OCR | **首版范围外** | 用户 2026-11-09 决定不做；不宣称多模态 OCR |
-| 图片理解（视觉模型） | **首版范围外** | 用户决定不做；引擎 `enable_image_processing=false` |
+每次调用前按有界输入/输出预留，收到有效usage后按配置费率结算；未知结果保守占用，进程崩溃的预留不自动退款。余额不足阻止新调用，不能据此宣称提供商账单的精确硬上限。通用默认文本费率8/32，视觉另用8/32。核对本机百炼文本模型高峰价2/8后，本机文本费率配置为3/12，保留50%余量；管理员对已有有效Token回执校准估算时，在原记录的 `estimate_revisions` 中保留原估计与理由，未知usage不退款，不通过更换预算池重置余额。视觉、优惠与真实扣款仍以供应商账单为准。[文本模型官方说明](https://help.aliyun.com/en/model-studio/deepseek-v4-1-flash)
 
-授权样本：`test_materials/i2/C_Programming_Loops_Chapter.docx`（158 块，含代码与比较表）与
-`C_Programming_Syllabus.docx`（78 块）。样本无图示，图示能力不在首版已验证范围。
+## 5. 资料支持与明确边界
 
-## 6. 部署与操作入口
+| 输入 | 当前支持 |
+|---|---|
+| TXT/MD、DOCX正文/表格、PPTX文字/表格、PDF文字层 | 沿用本地有界解析，保存段落/幻灯片/页码 |
+| 扫描PDF及PDF中的图示 | 上传时勾选AI视觉解析；pypdfium2渲染后VLM识别，每份最多20页、10MB，图片缩放到1024范围 |
+| PNG/JPEG/WebP | 显式视觉解析，生成机器识别文字及图示描述 |
+| DOCX/PPTX内嵌图片自动抽取、视频/音频、完整MinerU/Docling原生多模态管线 | 本轮未实现；不能声称全部上游模态已开启 |
 
-部署、启停、安装顺序及师生上手统一见 [交付与使用手册](DEPLOYMENT_36.md)。引擎目录应持久化；
-资料、分块、发布版、Embedding 或索引格式变化会更换 scope key，纯向量索引不因只换文本模型失效。
-教师资料库与发布检查页均展示学生/教师索引状态，资料操作或课程发布后使状态缓存失效，并定期只读刷新。
-缺失或损坏时提示更新，教师显式点击才触发构建；状态查询不调用模型，不自动产生建索引费用。
+视觉结果以 `parse_method=vision`、页码与“待核对”标记进入SQL片段；引用只证明对应识别文本，不能冒充原件逐字OCR正确或已人工审阅。模型看不清时应保留无法辨认标记，不补造内容。同一原件不同解析方式不能覆盖已有引用版本；重复已保存上传先回读，不重复收费解析。长扫描资料请先拆分。
 
-## 7. 备份与恢复
+本轮路径是“视觉预解析 → SQL文本证据 → LightRAG实体/关系”，不是安装并验收了完整上游MinerU多模态栈。`RAGAnythingConfig`的原生图片/表格/公式处理仍关闭，避免对已解析SQL文本重复抽取。
 
-权威 SQL 与派生引擎索引的备份范围、恢复顺序及独立保管项统一见 [手册第 5 节](DEPLOYMENT_36.md#5-备份与恢复步骤)。
-本轮不重跑备份恢复，不把历史 SQLite 记录当作 PostgreSQL 或正式灾难恢复验收。
+## 6. 运维与验收口径
 
-## 8. 阻塞与未决（如实记录）
+升级、启停、备份恢复见[交付手册](DEPLOYMENT_36.md)。预算/任务/原文在SQL中，派生索引与检查点目录需持久化。丢弃索引不会恢复已用预算；重建有费用。真实功能联通结果与本地回归见[实施状态](IMPLEMENTATION_STATUS.md)。
 
-- **索引性能（已优化，2026-11-09 实测）**：根因经基准定位为 LightRAG **逐块 LLM 实体抽取**——
-  推理文本模型每次抽取调用平均 34–58 秒（20 块累计 LLM 648s、整段 496.5s），而 bge-m3 Embedding
-  每次仅 0.5–0.7s，并非瓶颈，也非分块过小。现将**默认索引改为纯向量快速建索引**（直接 upsert
-  `full_docs/text_chunks/chunks_vdb`，跳过逐块 LLM 抽取），检索默认 `naive`（一次 Embedding，无 LLM
-  关键词调用）。实测 20 块建索引 **2.3s**、检索 **0.6s**（较含图谱抽取提速约 200×）。教学图谱本就在 SQL
-  由教师审核，引擎自动实体只是派生候选；`build_index(graph=True)` 保留为可选后台步骤，供 R2 知识候选
-  抽取与 `mix` 图谱检索使用。整本教材索引由此可行；首次建索引仍为显式备课步骤、幂等复用。
-- **MinerU / 图示 OCR：首版范围外（用户 2026-11-09 决定不做）**：首版只交付教材**文字、代码、表格**；
-  扫描 PDF、教材图示 OCR、图片理解均不宣称支持，UI 不得展示相应能力。教材解析继续用既有有界、保位置
-  解析器（DOCX/PPTX/PDF 文字层/TXT/MD）。不再将 MinerU/torch/视觉模型列为待解锁阻塞；如未来需要图示，
-  另行立项并核对许可证与模型权重条款。
-- **旧链路清理（R5，2026-11-10）**：旧生产入口及纯算法实现测试已删除，正式引擎默认启用；
-  保留 SQL 数据、历史 DTO、引用/版本/图谱证据只读复核。本地回归结果见 [实施状态](IMPLEMENTATION_STATUS.md)。
-- **交付边界**：独立教师人工签署、干净环境安装、完整依赖/许可证核对、真实故障全套演练、
-  PostgreSQL 与正式服务器验收均未完成，见 [已知边界](DEPLOYMENT_36.md#8-已知边界与验收口径)。
-- **知识抽取统一（R2，部分完成）**：问答检索、全文分析（`book_analysis`）、目录/正文/题目现在都以
-  SQL `DocumentChunk` 为唯一可定位解析产物；全文分析是持久化、分批、可暂停/重试/恢复的教师任务，并按
-  文档/分块哈希校验复用。同步“局部原文抽取”仍保留为补充入口，尚未删除。引擎 `graph=True` 的通用实体
-  抽取未用于教师知识候选；候选抽取属于 `book_analysis` 的领域合同，不冒称全部由 RAG-Anything 完成。
+独立人工签署、干净安装与完整依赖闭包、第三方许可证逐项核对、完整真实故障演练、PostgreSQL和正式服务器验收仍未完成。本轮不重跑固定30题、Judge0提交或备份恢复，不新增付费评测套件。

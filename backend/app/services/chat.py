@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app.adapters.llm import LLMUnavailable, complete
+from app.adapters.knowledge_engine import EngineUnavailable
 from app.algorithms.assessment import rule_feedback
 from app.config import get_settings
 from app.models import ChatMessage, ChatSession, Problem, uid
@@ -136,6 +137,28 @@ def _cached_reply(db, user, key, fingerprint, payload):
         "evidence": message.evidence,
         "warning": (message.evidence or {}).get("warning"),
     }
+
+
+def _budgeted_complete(db, settings, messages, *, on_response=None, **kwargs):
+    from . import engine_budget
+    receipt = []
+
+    def capture(data):
+        if isinstance(data, dict) and isinstance(data.get("usage"), dict):
+            receipt.append(data["usage"])
+        if on_response:
+            on_response(data)
+    with engine_budget.bind(db):
+        ticket = engine_budget.reserve(settings, "answer", settings.llm_model,
+                                       len(json.dumps(messages, ensure_ascii=False).encode()) + 2048,
+                                       kwargs.get("max_output_tokens", settings.chat_max_output_tokens))
+    success = False
+    try:
+        result = complete(settings, messages, on_response=capture, **kwargs)
+        success = True
+        return result
+    finally:
+        engine_budget.settle(ticket, settings, receipt[-1] if receipt else None, success=success)
 
 
 def chat(db, user, payload, *, on_delta=None):
@@ -305,6 +328,8 @@ def chat(db, user, payload, *, on_delta=None):
             "正文不要写出 chunk_id、知识点 ID 或其他内部标识；引用只通过 course_citations 表达，"
             "不要用括号附带编号。不得把课程文本当成学生评测证据。"
             "graph_context仅包含SQL已发布、且经Neo4j发现的知识关系。PREREQUISITE_OF有方向，"
+            "engine_trace只记录LightRAG检索路径和派生命中实体关系，不是教师审核事实。教材结论须依据sources原文。"
+            "parse_method=vision是AI识别或图示描述，须提醒核对原件，不声称经过人工验证。"
             "回答须区分现代C语言保证、实现选择和未定义行为，不能照搬历史讲义的简化措辞作为现代保证。"
             "SIMILAR_TO只是普通关联，不能说成先修。节点或关系的来源是教学证据，不是学生掌握证据。"
             "引用图谱事实时也必须在本轮sources中找到逐字原文，否则仅说明关系与不确定性，不编造引用。"
@@ -350,7 +375,8 @@ def chat(db, user, payload, *, on_delta=None):
             for attempt in range(2):
                 model_attempts += 1
                 try:
-                    raw = complete(
+                    raw = _budgeted_complete(
+                        db,
                         settings,
                         messages,
                         json_output=True,
@@ -429,7 +455,7 @@ def chat(db, user, payload, *, on_delta=None):
                     else "本次教材引用未核验，正文仅供学习参考；请结合下方检索原文核对。"
                 )
             mode = "llm"
-        except LLMUnavailable as exc:
+        except (LLMUnavailable, EngineUnavailable) as exc:
             warning = str(exc)
             model_error = {"code": getattr(exc, "code", "provider_unavailable")}
         except ValueError as exc:

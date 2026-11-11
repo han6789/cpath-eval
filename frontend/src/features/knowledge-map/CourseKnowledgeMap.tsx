@@ -10,6 +10,7 @@ import { materialHref } from "../../pages/teacher/materialWorkbench";
 import { ancestors, findKnowledge, kindLabel, layoutMap } from "./model";
 import type { KnowledgeMapData, MapNode } from "./model";
 import MapCanvas from "./MapCanvas";
+import EngineGraph from "./EngineGraph";
 import type { MapCanvasHandle } from "./MapCanvas";
 import "./knowledge-map.css";
 
@@ -96,6 +97,8 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
       })}</ul>;
   }
   return <section className="km-page" aria-label="课程知识地图">
+    <nav className="tabs" aria-label="知识图谱视图"><button className={params.get("map_view") !== "engine" ? "active" : ""} onClick={() => update({ map_view: null })}>课程目录地图</button><button className={params.get("map_view") === "engine" ? "active" : ""} onClick={() => update({ map_view: "engine" })}>引擎实体关系图</button></nav>
+    {params.get("map_view") === "engine" ? <EngineGraph key={course} course={course} teacher={teacher} initialScope={params.get("engine_scope") === "staff" ? "staff" : "student"} highlight={params.get("engine_node") || ""} /> : <>
     {!teacher && <header className="km-heading"><div><span className="km-eyebrow">COURSE KNOWLEDGE MAP</span><h1>课程知识地图</h1><p>从课程全貌出发，逐层找到你想理解的知识。</p></div>
       {data?.status === "published" && <span className="km-edition">第 {data.number} 版 · 已发布</span>}</header>}
     <div className="km-toolbar">
@@ -141,6 +144,7 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
       </aside></div>
       {selected && !selectedNode && <p className="notice">所选节点不在当前课程发布版中，请重新选择。</p>}
       <details className="km-outline"><summary>文字目录 · 支持键盘展开与定位</summary>{outline(data.course_id)}</details>
+    </>}
     </>}
   </section>;
 }

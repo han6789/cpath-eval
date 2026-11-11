@@ -8,13 +8,14 @@ from app.services.judging import process_one
 from app.services.book_analysis import process_next as process_book
 from app.services.course_plans import process_next as process_plan
 from app.services.course_bodies import process_next as process_body
+from app.services.engine_graph import process_next as process_graph
 
 
 def book_loop(factory, stop):
     """Independent SQL model lane; one bounded batch and durable checkpoint per tick."""
     while not stop.is_set():
         try:
-            if not process_body(factory) and not process_plan(factory) and not process_book(factory):
+            if not process_body(factory) and not process_plan(factory) and not process_book(factory) and not process_graph(factory):
                 stop.wait(1)
         except Exception as exc:
             logging.getLogger(__name__).error("Book analysis queue error (%s)", type(exc).__name__)

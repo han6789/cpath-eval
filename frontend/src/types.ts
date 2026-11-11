@@ -159,6 +159,7 @@ export type CitationVerification = {
   reasons: string[];
 };
 export type CourseSource = {
+  parse_method?: string;
   chunk_id: string;
   document_id: string;
   document_name: string;
@@ -173,6 +174,7 @@ export type CourseSource = {
   excerpt_start?: number;
 };
 export type CourseRetrieval = {
+  engine_trace?: { version: string; indexes: { course_id: string; key: string; mode: string; scope?: string; entities: string[]; relations: { source: string; target: string }[] }[]; source_chunk_ids: string[] } | null;
   version: "course-retrieval.v1";
   status: "available" | "insufficient" | "unavailable";
   message: string;

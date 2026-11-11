@@ -105,6 +105,7 @@ class CourseDocument(Record, Base):
     embedding_space: Mapped[str] = mapped_column(String(500), default="")
     error: Mapped[str] = mapped_column(Text, default="")
     warnings: Mapped[list] = mapped_column(JSON, default=list)
+    parse_method: Mapped[str] = mapped_column(String(20), default="local", server_default="local")
     __table_args__ = (UniqueConstraint("course_id", "content_hash"),)
 
 
@@ -118,6 +119,35 @@ class DocumentChunk(Record, Base):
     content: Mapped[str] = mapped_column(Text)
     vector: Mapped[list | None] = mapped_column(JSON, nullable=True)
     __table_args__ = (UniqueConstraint("document_id", "position"),)
+
+
+class EngineBudget(Base):
+    __tablename__ = "engine_budgets"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    limit_micro: Mapped[int] = mapped_column(Integer)
+    reserved_micro: Mapped[int] = mapped_column(Integer, default=0)
+    charged_micro: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class EngineCall(Record, Base):
+    __tablename__ = "engine_calls"
+    budget_id: Mapped[str] = mapped_column(ForeignKey("engine_budgets.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(150))
+    status: Mapped[str] = mapped_column(String(20), default="reserved")
+    reserved_micro: Mapped[int] = mapped_column(Integer)
+    charged_micro: Mapped[int] = mapped_column(Integer, default=0)
+    usage: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class EngineGraphJob(Record, Base):
+    __tablename__ = "engine_graph_jobs"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    scope: Mapped[str] = mapped_column(String(20))
+    scope_key: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    error: Mapped[str] = mapped_column(String(300), default="")
 
 
 class BookAnalysis(Record, Base):

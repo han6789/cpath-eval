@@ -39,6 +39,20 @@ class Settings(BaseSettings):
     knowledge_engine_max_async: int = Field(default=4, ge=1, le=16)
     knowledge_engine_chunk_top_k: int = Field(default=6, ge=1, le=20)
     knowledge_engine_timeout_seconds: int = Field(default=180, ge=30, le=600)
+    knowledge_graph_enabled: bool = True
+    knowledge_engine_output_tokens: int = Field(default=4096, ge=1024, le=8192)
+    knowledge_engine_budget_enabled: bool = True
+    knowledge_engine_budget_id: str = "knowledge-engine-20261111"
+    knowledge_engine_budget_cny: float = Field(default=10, gt=0, le=10)
+    engine_input_per_million_cny: float = Field(default=8, gt=0)
+    engine_output_per_million_cny: float = Field(default=32, gt=0)
+    engine_embedding_per_million_cny: float = Field(default=2, gt=0)
+    engine_vision_input_per_million_cny: float = Field(default=8, gt=0)
+    engine_vision_output_per_million_cny: float = Field(default=32, gt=0)
+    vision_model: str = ""
+    vision_base_url: str = ""
+    vision_api_key: str = ""
+    vision_max_pages: int = Field(default=20, ge=1, le=30)
     allow_demo_accounts: bool = False
     demo_password: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

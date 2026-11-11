@@ -21,6 +21,7 @@ function Citation({ source }: { source: CourseSource }) {
         {source.document_name} · {pageLabel(source)}
         {source.chapter && ` · ${source.chapter}`}
       </strong>
+      {source.parse_method === "vision" && <p className="notice">AI视觉识别或图示描述，尚未人工核对，请对照原始资料。</p>}
       {source.quote && <blockquote className="tutor-citation-quote">{source.quote}</blockquote>}
       <button
         type="button"

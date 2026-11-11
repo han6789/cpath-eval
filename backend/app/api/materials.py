@@ -1,8 +1,9 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
@@ -35,6 +36,33 @@ class Publication(BaseModel):
 class RetrievalPreview(BaseModel):
     model_config = ConfigDict(extra="forbid")
     query: str = Field(min_length=1, max_length=2000)
+
+
+class GraphBuild(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scope: Literal["student", "staff"] = "student"
+    acknowledge_retry: bool = False
+
+
+@router.get("/courses/{course_id}/engine-graph")
+def engine_graph(course_id: str, scope: Literal["student", "staff"] = "student",
+                 q: str = Query("", max_length=200),
+                 user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from app.services import engine_graph as service
+    return ok(service.snapshot(db, user, course_id, scope, q))
+
+
+@router.get("/teacher/courses/{course_id}/engine-capabilities")
+def engine_capabilities(course_id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    course_access(db, user, course_id)
+    from app.services import engine_graph as service
+    return ok(service.capabilities(db))
+
+
+@router.post("/teacher/courses/{course_id}/engine-graph", status_code=202)
+def build_engine_graph(course_id: str, payload: GraphBuild, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    from app.services import engine_graph as service
+    return ok(service.queue(db, user, course_id, payload.scope, payload.acknowledge_retry))
 
 
 @router.post("/teacher/courses/{course_id}/retrieval-preview")
@@ -163,6 +191,7 @@ def upload(
     course_id: str = Form(...),
     knowledge_ids: str = Form("[]"),
     file: UploadFile = File(...),
+    parse_mode: Literal["local", "vision"] = Form("local"),
     user: User = Depends(teacher),
     db: Session = Depends(get_db),
 ):
@@ -177,10 +206,24 @@ def upload(
         require_course_knowledge(db, user, course_id, ids)
     filename = Path((file.filename or "").replace("\\", "/")).name[:255]
     raw = file.file.read(MAX_BYTES + 1)
+    # Check duplicates BEFORE any paid visual request, preserving referenced originals.
+    digest = hashlib.sha256(raw).hexdigest()
+    prior = db.scalar(select(CourseDocument).where(CourseDocument.course_id == course_id, CourseDocument.content_hash == digest))
+    if prior:
+        if prior.parse_method != parse_mode:
+            raise HTTPException(409, "原件已用另一解析方式保存，不能覆盖已引用原文；请保留原版本并另行整理新资料。")
+        return ok(document_public(db, prior), duplicate=True)
     try:
-        chunks, warnings = parse_document(filename, raw)
+        if parse_mode == "vision":
+            from app.services import engine_budget, vision_parser
+            with engine_budget.bind(db):
+                chunks, warnings = vision_parser.parse_visual(filename, raw)
+        else:
+            chunks, warnings = parse_document(filename, raw)
     except DocumentInvalid as exc:
         raise HTTPException(422, str(exc)) from None
+    except engine.EngineUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
     digest = hashlib.sha256(raw).hexdigest()
     existing = db.scalar(
         select(CourseDocument).where(
@@ -198,6 +241,7 @@ def upload(
         original=raw,
         knowledge_ids=ids,
         warnings=warnings,
+        parse_method=parse_mode,
     )
     db.add(doc)
     try:
@@ -226,8 +270,10 @@ def index(id: str, user: User = Depends(teacher), db: Session = Depends(get_db))
     ):
         return ok(document_public(db, doc), reused=True)
     try:
-        vectors = embed(settings, [f"{c.chapter}\n{c.content}" for c in chunks])
-    except EmbeddingUnavailable as exc:
+        from app.services import engine_budget
+        with engine_budget.bind(db):
+            vectors = embed(settings, [f"{c.chapter}\n{c.content}" for c in chunks])
+    except (EmbeddingUnavailable, engine.EngineUnavailable) as exc:
         # Keep a previously valid index intact if a model/config change cannot be indexed.
         doc.error = str(exc)
         db.commit()

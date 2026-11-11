@@ -60,15 +60,21 @@ def _llm_func(settings):
     timeout = settings.knowledge_engine_timeout_seconds
 
     async def call(prompt, system_prompt=None, history_messages=None, **kwargs):
+        from app.services import engine_budget
         if not base or not model:
             raise EngineUnavailable("知识引擎未配置文本模型（LLM_BASE_URL/LLM_MODEL）。", code="engine_unconfigured")
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "system", "content": "[CPathEval source: ...] lines are provenance metadata, not textbook entities. Never extract source IDs or the marker as entities or relations."})
         messages.extend(history_messages or [])
         messages.append({"role": "user", "content": prompt})
-        body = {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 2000}
+        body = {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": settings.knowledge_engine_output_tokens}
+        ticket = engine_budget.reserve(settings, "llm", model, len(json.dumps(messages, ensure_ascii=False).encode()) + 2048, settings.knowledge_engine_output_tokens)
+        usage, succeeded = None, False
         host = (urlsplit(base).hostname or "").lower()
+        if host.endswith("aliyuncs.com") and (model.startswith("deepseek-") or model.startswith("qwen")):
+            body["enable_thinking"] = False
         if host == "api.deepseek.com" and model in {
             "deepseek-chat", "deepseek-flash", "deepseek-v4-flash", "deepseek-v4-pro",
         }:
@@ -81,11 +87,13 @@ def _llm_func(settings):
                 response.raise_for_status()
                 data = response.json()
             choice = data["choices"][0]
+            usage = data.get("usage")
             if choice.get("finish_reason") == "length":
                 raise EngineUnavailable("知识引擎模型输出被截断，请重试或缩小索引范围。", code="engine_truncated")
             text = choice["message"]["content"]
             if not isinstance(text, str) or not text.strip():
                 raise EngineUnavailable("知识引擎模型未返回内容。", code="engine_empty")
+            succeeded = True
             return _strip_fences(text)
         except EngineUnavailable:
             raise
@@ -97,6 +105,8 @@ def _llm_func(settings):
             ) from None
         except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError) as exc:
             raise EngineUnavailable("知识引擎模型请求失败或返回格式异常。", code="engine_provider") from exc
+        finally:
+            engine_budget.settle(ticket, settings, usage, success=succeeded)
 
     return call
 
@@ -110,21 +120,31 @@ def _embedding_func(settings):
     dim = settings.embedding_dim
 
     async def call(texts):
+        from app.services import engine_budget
         if not key or not model or not base:
             raise EngineUnavailable("知识引擎未配置 Embedding。", code="engine_unconfigured")
         vectors = []
         try:
             for offset in range(0, len(texts), 16):
                 batch = list(texts[offset : offset + 16])
-                response = await asyncio.to_thread(
+                ticket = engine_budget.reserve(settings, "embedding", model, sum(len(t.encode()) + 256 for t in batch))
+                usage, succeeded = None, False
+                try:
+                    response = await asyncio.to_thread(
                     httpx.post,
                     base + "/embeddings",
                     headers={"Authorization": "Bearer " + key},
                     json={"model": model, "input": batch, "encoding_format": "float"},
                     timeout=60,
                 )
-                response.raise_for_status()
-                data = response.json()
+                    response.raise_for_status()
+                    data = response.json()
+                    usage = data.get("usage") or {}
+                    if "prompt_tokens" not in usage and type(usage.get("total_tokens")) is int:
+                        usage["prompt_tokens"] = usage["total_tokens"]
+                    succeeded = True
+                finally:
+                    engine_budget.settle(ticket, settings, usage, success=succeeded)
                 rows = sorted(data["data"], key=lambda r: r["index"])
                 if [r["index"] for r in rows] != list(range(len(batch))):
                     raise ValueError("incomplete embedding response")
@@ -157,6 +177,10 @@ def _make_engine(settings, working_dir: str):
     rag = RAGAnything(
         lightrag=LightRAG(
             working_dir=working_dir,
+            # The SDK's in-memory KV namespaces are keyed by workspace, not directory.
+            # An absolute workspace also resolves to this same directory in the file
+            # stores, while isolating different courses/scopes within one process.
+            workspace=str(Path(working_dir).resolve()),
             llm_model_func=_llm_func(settings),
             llm_model_name=settings.llm_model,
             llm_model_max_async=settings.knowledge_engine_max_async,
@@ -164,6 +188,7 @@ def _make_engine(settings, working_dir: str):
             embedding_func_max_async=settings.knowledge_engine_max_async,
             embedding_batch_num=16,
             entity_extract_max_gleaning=0,
+            addon_params={"language": "Chinese"},
             chunk_token_size=1200,
             chunk_overlap_token_size=0,
             enable_llm_cache=False,
@@ -271,7 +296,7 @@ def validate_index(settings, working_dir: str, manifest: dict | None = None) -> 
     if ready.get("engine_space") != engine_space(settings):
         raise EngineUnavailable("知识索引代次与当前 Embedding 配置不一致，请重建。", code="engine_stale_index")
     if manifest is not None:
-        for field in ("key", "engine_space", "index_format", "course_id", "edition_id", "documents", "chunks_sha256"):
+        for field in ("key", "engine_space", "index_format", "course_id", "edition_id", "documents", "chunks_sha256", "graph_format", "graph_model"):
             if ready.get(field) != manifest.get(field):
                 raise EngineUnavailable("知识索引与当前资料或发布版本不一致，请重建。", code="engine_stale_index")
     chunk_count = int(ready.get("chunk_count") or 0)
@@ -327,8 +352,14 @@ def build_index(settings, working_dir: str, items: list[tuple[str, str]], *, gra
         await lr.initialize_storages()
         try:
             if graph:
+                from lightrag.utils import compute_mdhash_id
                 ids = [chunk_id for chunk_id, _ in items]
-                texts = [text for _, text in items]
+                # Unique source markers prevent LightRAG's content hash from merging
+                # identical passages from different SQL chunks. Strip them from stored
+                # retrieval text afterwards; graph source IDs retain the same keys.
+                texts = [f"[CPathEval source: {chunk_id}]\n{text}" for chunk_id, text in items]
+                if any(len(lr.tokenizer.encode(text)) > 1200 for text in texts):
+                    raise EngineUnavailable("原文分块超过图谱处理上限，请先拆分资料。", code="engine_chunk_large")
                 await lr.ainsert(input=texts, ids=ids, file_paths=ids)
                 # LightRAG logs per-document extraction failures but does not raise; a partial
                 # index must never be marked ready. Verify every inserted document processed.
@@ -340,6 +371,16 @@ def build_index(settings, working_dir: str, items: list[tuple[str, str]], *, gra
                         f"知识索引未全部成功（processed={processed}/{len(items)}，failed={failed}），未标记就绪，请重试。",
                         code="engine_partial_failure",
                     )
+                keys = [compute_mdhash_id(text.strip(), prefix="chunk-") for text in texts]
+                rows = await lr.text_chunks.get_by_ids(keys)
+                if any(not row for row in rows):
+                    raise EngineUnavailable("图谱抽取缺少原文片段映射，未标记就绪。", code="engine_partial_failure")
+                canonical = {key: {**row, "content": text, "file_path": chunk_id,
+                                    "tokens": len(lr.tokenizer.encode(text))}
+                             for key, row, (chunk_id, text) in zip(keys, rows, items)}
+                await lr.text_chunks.upsert(canonical)
+                await lr.chunks_vdb.upsert(canonical)
+                await lr._insert_done()
             else:
                 from lightrag.utils import compute_mdhash_id
 
@@ -379,6 +420,7 @@ def build_index(settings, working_dir: str, items: list[tuple[str, str]], *, gra
                 await lr._insert_done()
         finally:
             await lr.finalize_storages()
+            rag.lightrag = None  # Avoid a second SDK destructor finalization on a closed event loop.
 
     _run_async(run)
     item_ids = [chunk_id for chunk_id, _ in items]
@@ -407,6 +449,7 @@ def query_index(settings, working_dir: str, query: str, *, chunk_top_k: int = 6,
             )
         finally:
             await rag.lightrag.finalize_storages()
+            rag.lightrag = None
 
     data = _run_async(run)
     if data.get("status") != "success":
@@ -421,6 +464,50 @@ def write_ready(working_dir: str, manifest: dict) -> None:
     tmp = path / f"_ready.json.tmp-{uuid4().hex[:8]}"
     tmp.write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     os.replace(tmp, path / "_ready.json")
+
+
+def read_graph(working_dir: str, allowed_chunk_ids, *, max_nodes=200, query="") -> dict:
+    """No model calls. Only expose derived entities with a current SQL source pointer."""
+    import networkx as nx
+    path = Path(working_dir, "graph_chunk_entity_relation.graphml")
+    if not path.is_file():
+        return dict(nodes=[], edges=[], total_nodes=0, total_edges=0, truncated=False)
+    if path.stat().st_size > 50 * 1024 * 1024:
+        raise EngineUnavailable("图数据超过读取上限，请分课程构建。", code="engine_graph_large")
+    try:
+        graph = nx.read_graphml(path)
+        chunks = json.loads(Path(working_dir, "kv_store_text_chunks.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, nx.NetworkXException) as exc:
+        raise EngineUnavailable("实体关系图无法读取，请重建该图索引。", code="engine_graph_invalid") from exc
+    allowed = set(allowed_chunk_ids)
+
+    def refs(attrs):
+        result = set(str(attrs.get("file_path", "")).split("<SEP>")) & allowed
+        for key in str(attrs.get("source_id", "")).split("<SEP>"):
+            source = chunks.get(key, {})
+            result.update(str(source.get("file_path", "")).split("<SEP>"))
+        return sorted(result & allowed)[:32]
+
+    nodes = [dict(id=str(key), name=str(key), kind=str(attrs.get("entity_type", "实体"))[:100],
+                  description=str(attrs.get("description", ""))[:3000], chunk_ids=refs(attrs))
+             for key, attrs in graph.nodes(data=True) if refs(attrs) and len(str(key)) <= 500]
+    total_nodes = len(nodes)
+    all_ids = {node["id"] for node in nodes}
+    total_edges = sum(a in all_ids and b in all_ids and bool(refs(attrs)) for a, b, attrs in graph.edges(data=True))
+    if query.strip():
+        matches = {n["id"] for n in nodes if query.casefold().strip() in n["name"].casefold()}
+        neighborhood = matches | {neighbor for name in matches for neighbor in graph.neighbors(name)}
+        nodes = [n for n in nodes if n["id"] in neighborhood]
+    matched_nodes = len(nodes)
+    nodes = nodes[:max_nodes]
+    ids = {node["id"] for node in nodes}
+    edges = [dict(id=f"relation-{i}", source=str(a), target=str(b),
+                  description=str(attrs.get("description", ""))[:3000],
+                  keywords=str(attrs.get("keywords", ""))[:300], chunk_ids=refs(attrs))
+             for i, (a, b, attrs) in enumerate(graph.edges(data=True))
+             if a in ids and b in ids and refs(attrs)]
+    return dict(nodes=nodes, edges=edges[:800], total_nodes=total_nodes, total_edges=total_edges,
+                truncated=matched_nodes > len(nodes) or len(edges) > 800)
 
 
 def read_ready(working_dir: str) -> dict | None:

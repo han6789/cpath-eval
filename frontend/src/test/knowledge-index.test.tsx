@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, post } from "../api";
 import KnowledgeIndexPanel from "../pages/teacher/KnowledgeIndexPanel";
+import { MemoryRouter } from "react-router-dom";
 
 // test_mock API; this verifies stale status feedback, not real indexing.
 vi.mock("../api", () => ({ api: vi.fn(), post: vi.fn() }));
@@ -17,7 +18,7 @@ it.each(["student", "staff"])("refreshes the changed %s scope after course chang
     staff: { state: scope === "staff" ? state : "ready", chunks: 2, message: "教师资料" },
   }) as never);
   vi.mocked(post).mockImplementation(async () => { state = "ready"; return {} as never; });
-  render(<QueryClientProvider client={cache}><KnowledgeIndexPanel course="c" /></QueryClientProvider>);
+  render(<MemoryRouter><QueryClientProvider client={cache}><KnowledgeIndexPanel course="c" /></QueryClientProvider></MemoryRouter>);
   await screen.findByRole("button", { name: "检查 / 更新索引" });
   state = "missing";
   await cache.invalidateQueries({ queryKey: ["knowledge-index", "c"] });

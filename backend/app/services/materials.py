@@ -28,6 +28,7 @@ class Source(BaseModel):
     similarity: float
     document_revision: str
     excerpt_start: int = Field(default=0, ge=0)
+    parse_method: str = "local"
 
 
 class Retrieval(BaseModel):
@@ -39,6 +40,7 @@ class Retrieval(BaseModel):
     resource_gaps: list[dict[str, str]] = Field(default_factory=list)
     graph_context: GraphEvidence | None = None
     diagnostics: RagTrace | None = None
+    engine_trace: dict | None = None
 
 
 def valid_vector(vector, dim: int) -> bool:
@@ -58,6 +60,7 @@ def document_public(db, document):
     dim = get_settings().embedding_dim
     vector_count = sum(valid_vector(c.vector, dim) for c in chunks)
     return {
+        "parse_method": document.parse_method,
         **{
             k: getattr(document, k)
             for k in (
@@ -204,6 +207,10 @@ def sources_current(db, user, retrieval, document_scope=None):
         from .legacy_rag_evidence import graph_current
 
         if not graph_current(db, user, retrieval):
+            return False
+    if retrieval.engine_trace:
+        versions = retrieval.engine_trace.get("course_versions", {})
+        if not set(versions) <= courses or curriculum_scope.versions(db, versions) != versions:
             return False
     return True
 

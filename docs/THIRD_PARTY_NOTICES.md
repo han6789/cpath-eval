@@ -13,6 +13,7 @@
 |---|---|---|---|
 | raganything | 1.4.4 | MIT | 版权 Zirui Guo / HKUDS；含 `raganything-1.4.4.dist-info/licenses/LICENSE` |
 | lightrag-hku | 1.4.9.9 | MIT | RAG-Anything 的检索/图谱引擎核心 |
+| pypdfium2 | 5.9.0 | BSD-3-Clause、Apache-2.0 及随附依赖许可证 | 2026-11-11 新增，用于显式视觉解析前渲染 PDF；PDFium 捆绑声明须随发行物保留，未宣称逐项分发审查完成 |
 
 ## 引擎传递依赖（元数据已确认）
 

@@ -80,6 +80,7 @@ export function mapModelError(
     course_evidence_decision_required:
       "学伴这轮回答的教材引用没有通过原文核验，为保证准确没有展示。",
   };
+  if (code === "engine_budget_exhausted") return { message: "本轮知识引擎与学伴预算不足，已停止新调用。请教师核对费用后再继续。", technical };
   const message =
     (code && byCode[code]) ||
     "学伴这轮回答没有通过内容核验，为保证准确没有展示。";
