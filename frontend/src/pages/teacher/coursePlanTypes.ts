@@ -32,6 +32,8 @@ export type CoursePlan = {
   error_code: string;
   confirmation_note: string;
   confirmed_at: string | null;
+  requirements?: string;
+  whole_course?: { state: string; error: string } | null;
   knowledge: BookNode[];
   relations: BookRelation[];
   diagnostics: null | {

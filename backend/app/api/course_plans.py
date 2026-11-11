@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.course_plan_contract import ConfirmPlan, GeneratePlan, SavePlan
+from app.course_plan_contract import ConfirmPlan, ContinueCourseDraft, GeneratePlan, ReviewCourseDraft, SavePlan
 from app.db import get_db
 from app.models import CoursePlan, User
 from app.security import teacher
-from app.services import book_analysis, course_plans, curriculum
+from app.services import book_analysis, course_drafts, course_plans, curriculum
 from .routes import ok
 
 router = APIRouter(prefix="/api/v1/teacher")
@@ -63,6 +63,21 @@ def save(id: str, payload: SavePlan, user: User = Depends(teacher), db: Session 
 @router.post("/course-plans/{id}/confirm")
 def confirm(id: str, payload: ConfirmPlan, user: User = Depends(teacher), db: Session = Depends(get_db)):
     return ok(course_plans.confirm(db, user, id, payload))
+
+
+@router.put("/course-plans/{id}/whole-course-outline")
+def save_whole_outline(id: str, payload: SavePlan, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    return ok(course_drafts.save_outline(db, user, id, payload))
+
+
+@router.post("/course-plans/{id}/draft-body")
+def continue_draft(id: str, payload: ContinueCourseDraft, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    return ok(course_drafts.continue_body(db, user, id, payload))
+
+
+@router.post("/course-plans/{id}/review-course")
+def review_course(id: str, payload: ReviewCourseDraft, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    return ok(course_drafts.review(db, user, id, payload))
 
 
 @router.get("/course-plans/{id}/export")

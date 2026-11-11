@@ -283,20 +283,22 @@ export default function CoursePlanningWorkspace({
   );
 }
 
-function PlanEditor({
+export function PlanEditor({
   row,
   onDirty,
   onUpdated,
+  wholeCourse = false,
 }: {
   row: CoursePlan;
   onDirty: (dirty: boolean) => void;
   onUpdated: (row: CoursePlan) => void;
+  wholeCourse?: boolean;
 }) {
   const [draft, setDraft] = useState(copy(row.outline!));
   const [revision, setRevision] = useState(row.revision);
   const [saved, setSaved] = useState(JSON.stringify(row.outline));
   const draftKey = `cpatheval-course-plan:${row.course_id}:${row.id}`;
-  const [recoverable, setRecoverable] = useState(() => row.status !== "confirmed" ? readAuthoringDraft<{ revision: number; outline: CourseOutline }>(draftKey) : null);
+  const [recoverable, setRecoverable] = useState(() => row.status !== "confirmed" || wholeCourse ? readAuthoringDraft<{ revision: number; outline: CourseOutline }>(draftKey) : null);
   const [storageFailed, setStorageFailed] = useState(false);
   const [selected, setSelected] = useState(
     draft.chapters[0]?.sections[0]?.id || "",
@@ -327,7 +329,7 @@ function PlanEditor({
   const save = useMutation({
     retry: false,
     mutationFn: () =>
-      put<CoursePlan>(`/teacher/course-plans/${row.id}`, {
+      put<CoursePlan>(`/teacher/course-plans/${row.id}${wholeCourse ? "/whole-course-outline" : ""}`, {
         revision,
         outline: clean(draft),
       }),
@@ -368,7 +370,7 @@ function PlanEditor({
     },
   });
   const busy = save.isPending || confirm.isPending;
-  const locked = row.status === "confirmed" || busy;
+  const locked = (row.status === "confirmed" && !wholeCourse) || busy;
   const sections = draft.chapters.flatMap((c) => c.sections);
   const section = sections.find((s) => s.id === selected);
   const chapter = draft.chapters.find((c) =>
@@ -451,7 +453,7 @@ function PlanEditor({
     <>
       {recoverable && <div className="notice" role="status">
         检测到本标签页未保存的目录修改。{recoverable.revision === row.revision ? "恢复后仍需保存到服务器。" : "服务器目录已变化，不能直接覆盖；请先核对服务器版本。"}
-        <button className="secondary" disabled={row.status === "confirmed" || recoverable.revision !== row.revision} onClick={() => {
+        <button className="secondary" disabled={(row.status === "confirmed" && !wholeCourse) || recoverable.revision !== row.revision} onClick={() => {
           if (recoverable.outline?.version === "course-outline.v1" && Array.isArray(recoverable.outline.chapters)) setDraft(copy(recoverable.outline));
           setRecoverable(null);
         }}>恢复本地目录</button>
@@ -942,7 +944,7 @@ function PlanEditor({
             </p>
           ))}
         </details>
-      {row.status === "confirmed" ? (
+      {wholeCourse ? <p className="fine">目录与正文将在整课草稿中一次审核。修改已有正文的目录会保留旧稿，复用未受影响的小节；受影响的小节需重新生成或补写。</p> : row.status === "confirmed" ? (
           <>
             <p>目录已确认并冻结：{row.confirmation_note}</p>
             <button

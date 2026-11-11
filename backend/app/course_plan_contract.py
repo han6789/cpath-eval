@@ -53,6 +53,8 @@ class GeneratePlan(Contract):
     parent_plan_id: StableId | None = None
     parent_revision: int | None = Field(default=None, ge=0)
     acknowledge_uncertain: bool = False
+    requirements: str = Field(default="", max_length=3000)
+    whole_course: bool = False
 
 
 class SavePlan(Contract):
@@ -65,3 +67,14 @@ class ConfirmPlan(Contract):
     reason: str = Field(min_length=1, max_length=1500)
     acknowledge_warnings: bool = False
     acknowledge_unassigned: bool = False
+
+
+class ReviewCourseDraft(ConfirmPlan):
+    body_revision: int = Field(ge=0)
+    acknowledge_duplicates: bool = False
+
+
+class ContinueCourseDraft(Contract):
+    revision: int = Field(ge=0)
+    request_id: StableId
+    acknowledge_uncertain: bool = False

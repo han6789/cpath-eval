@@ -28,7 +28,7 @@ flowchart LR
 | 课程、教学班、学生权限 | `api/course_management.py`、`services/course_scope.py` |
 | 教材上传、解析、分块及发布 | `api/materials.py`、`services/document_parser.py`、`services/materials.py` |
 | 全文分析、知识审核 | `services/book_analysis.py` 的 `create/process_next/review`，局部抽取见 `api/course_extraction.py` |
-| 目录、正文生成与人工确认 | `services/course_plans.py`、`services/course_bodies.py`、`services/lesson_content.py` |
+| 目录、正文生成与人工确认 | `services/course_plans.py`、`services/course_bodies.py`、`services/lesson_content.py`；`services/course_drafts.py` 协调未审核整课草稿、目录副本复用及原子审核 |
 | 草稿、审核、发布与历史快照 | `services/curriculum.py` 的 `create/change/apply_publication/student_structure` |
 | 题库、标准答案、用例与发布验证 | `api/questions.py`、`api/problem_authoring.py`、`services/problem_validation.py` |
 | 正式提交与自测 | `api/routes.py`、`services/judging.py`、`services/execution.py`、`adapters/judge0.py` |
@@ -45,6 +45,8 @@ flowchart LR
 SQLAlchemy 模型集中在 `backend/app/models.py`。主要数据包括 `courses`、`course_editions`、`course_publications`、`course_documents`、`document_chunks`、`problems`、`test_cases`、`submissions`、`test_results`、`chat_sessions`、`chat_messages`、`course_learning_progress`。客观题、教师任务、正文及课程计划模型也位于同一文件；以类的 `__tablename__` 为准。
 
 API 处理读写与任务入队；`backend/app/worker.py` 分别运行 Judge0 评测循环及全文分析/目录/正文任务循环。继续使用现有 SQL 持久化任务，不新增 Agent、消息队列或数据库。教师审核通过的发布快照控制学生可见内容，草稿不会直接成为学生课程。
+
+整课备课在现有 CoursePlan/CourseBody 的 JSON snapshot 保存 `requirements`、明确的整课生成意图、草稿来源身份与预算根，不增加表或改写历史迁移。原规划 worker 幂等衔接正文生成；`course_drafts.review` 复用两个审核服务并在同一事务提交，不另建发布流程。正文来源身份在未审核目录转为已确认时保持稳定，但目录实际内容或资料变化仍会失效。前端 `CourseDraftWorkspace`、`CourseDraftLesson` 统一阅读修改，目录编辑复用 `PlanEditor`。目录另存事务保留旧稿、复用未变化小节；派生正文工作区按共同预算根汇总所有分支真实费用，复用记录不冒充新模型调用。
 
 SQL 为权限、原文及发布版的唯一权威。Neo4j 适配器只保留为可选图投影兼容能力，不是正式检索前置条件。课程知识图来自审核后的 SQL 数据；引擎索引是可重建派生产物，不能反向覆盖课程业务事实。
 

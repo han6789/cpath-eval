@@ -16,6 +16,7 @@ import type { State } from "../types";
 import ProblemAuthoring from "./teacher/ProblemAuthoring";
 import CourseMaterials from "./teacher/CourseMaterials";
 import CoursePlanningWorkspace from "./teacher/CoursePlanningWorkspace";
+import CourseDraftWorkspace from "./teacher/CourseDraftWorkspace";
 import BatchLessonWorkspace from "./teacher/BatchLessonWorkspace";
 import CurriculumManager from "./teacher/CurriculumManager";
 import CourseKnowledgeGraph from "./teacher/CourseKnowledgeGraph";
@@ -84,8 +85,8 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const [studentFilter, setStudentFilter] = useState("");
   // URL 是工具位置的唯一来源；刷新、后退以及原有任务深链保持一致。
   const explicitTool = params.get("tool");
-  const planning = ["edit", "extract", "body"].includes(explicitTool || "") ? explicitTool!
-    : params.has("body_plan") ? "body" : params.has("analysis") || params.has("plan") ? "extract" : "edit";
+  const planning = ["edit", "extract", "body", "draft"].includes(explicitTool || "") ? explicitTool!
+    : params.has("body_plan") ? "body" : params.has("analysis") || params.has("plan") ? "extract" : params.has("edition") || params.has("editor") ? "edit" : "draft";
   const authoringHref = (tool: string, editor?: string) => {
     const next = new URLSearchParams(params);
     next.set("tool", tool);
@@ -153,7 +154,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   if (["projects", "reviews", "legacy-graph"].includes(tab)) return <Navigate to="/teacher/courses" replace />;
   return (
     <>
-      {!(tab === "curriculum" && planning === "edit") && <PageTitle
+      {!(tab === "curriculum" && ["edit", "draft"].includes(planning)) && <PageTitle
         eyebrow="教学管理"
         title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: planning === "body" ? "批量编写正文" : "生成课程目录", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
         description={tab === "home" ? "课程建设、AI 辅助教学与真实学习反馈，都从这里开始。" : tab === "courses" ? "管理课程与学生，继续备课或发布新的教学内容。" : tab === "overview" ? "按课程和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : "从真实资料到课程发布，按步骤完成教学准备。"}
@@ -171,7 +172,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
         }
       />}
       {download.error && <ErrorBox error={download.error} />}
-      {course && ["materials", "curriculum", "problems"].includes(tab) && <CoursePreparation key={`${course}:${params.toString()}`} course={course} editionId={editionId} resume={resume} current={tab === "materials" ? "materials" : tab === "curriculum" ? planning === "body" || params.get("editor") === "lessons" ? "body" : params.get("editor") === "release" ? "release" : "outline" : ""} />}
+      {course && ["materials", "curriculum", "problems"].includes(tab) && !(tab === "curriculum" && planning === "draft" && !resume) && <CoursePreparation key={`${course}:${params.toString()}`} course={course} editionId={editionId} resume={resume} current={tab === "materials" ? "materials" : tab === "curriculum" ? planning === "body" || params.get("editor") === "lessons" ? "body" : params.get("editor") === "release" ? "release" : "outline" : ""} />}
       {tab === "home" ? <TeachingHome /> : tab === "courses" ? <CourseManagement /> : tab === "overview" ? (
         overview.isLoading ? (
           <Loading />
@@ -296,12 +297,14 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
         <ProblemAuthoring key={course} initialCourseId={course} onCourseChange={setCourse} />
       )}
       {tab === "curriculum" && !resume && <div className="authoring-route">
-          <details className="preparation-tools"><summary>其他备课工具</summary><nav className="authoring-tools" aria-label="课程编辑工具">
+          <nav className="authoring-tools" aria-label="主要备课方式"><Link to={authoringHref("draft")} aria-current={planning === "draft" ? "page" : undefined}>AI 整课草稿 · 修改与审核</Link><Link to={authoringHref("edit")} aria-current={planning === "edit" ? "page" : undefined}>编辑课程版本</Link></nav>
+          <details className="preparation-tools"><summary>分阶段工具与历史任务</summary><nav className="authoring-tools" aria-label="课程编辑工具">
             <Link to={authoringHref("edit")} aria-current={planning === "edit" ? "page" : undefined}>编辑课程内容</Link>
             <span>可选 AI 辅助：</span>
             <Link to={authoringHref("extract")} aria-current={planning === "extract" ? "page" : undefined}>生成课程目录</Link>
             <Link to={authoringHref("body")} aria-current={planning === "body" ? "page" : undefined}>批量生成正文</Link>
           </nav></details>
+          {planning === "draft" && <><Panel title="当前备课课程"><label>所属课程<select aria-label="整课备课所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label></Panel>{course && <CourseDraftWorkspace key={course} course={course} onImported={id => navigate(teacherHref("curriculum", { courseId: course, editionId: id }, new URLSearchParams({ tool: "edit", editor: "release" })))} />}</>}
           {planning === "body" && <div><Panel title="正文课程"><label>所属课程<select aria-label="正文所属课程" value={course} onChange={e => setCourse(e.target.value)}><option value="">请选择课程</option>{planningCourses.data?.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label></Panel>{course && <BatchLessonWorkspace key={course} course={course} onImported={(editionId) => {
             const next = new URLSearchParams(params);
             next.delete("body_plan");

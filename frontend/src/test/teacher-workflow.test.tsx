@@ -16,6 +16,7 @@ vi.mock("../pages/teacher/CurriculumManager", () => ({ default: ({ initialEditio
   return <section aria-label="test_mock 内容编辑"><p>版本 {initialEditionId} / {initialWorkspace}</p><button onClick={() => setDirty(true)}>test_mock 未保存编辑</button></section>;
 } }));
 vi.mock("../pages/teacher/CoursePlanningWorkspace", () => ({ default: () => <p>test_mock 目录生成工具</p> }));
+vi.mock("../pages/teacher/CourseDraftWorkspace", () => ({ default: () => <p>test_mock 整课备课工具</p> }));
 vi.mock("../pages/teacher/BatchLessonWorkspace", () => ({ default: () => <p>test_mock 正文生成工具</p> }));
 vi.mock("../pages/teacher/CourseMaterials", () => ({ default: () => <p>test_mock 局部抽取</p> }));
 vi.mock("../pages/teacher/MaterialsWorkspace", () => ({ default: () => <p>test_mock 资料</p> }));
@@ -58,9 +59,15 @@ it("test_mock: opens an existing draft without dropping section/release context"
   expect(screen.getByLabelText("test_mock 内容编辑")).toHaveTextContent("版本 draft / release");
 });
 
+it("test_mock: a course entry without a fixed edition opens the whole-course draft workspace", async () => {
+  mount("/teacher/courses/c/curriculum");
+  expect(await screen.findByText("test_mock 整课备课工具")).toBeVisible();
+  expect(screen.queryByLabelText("test_mock 内容编辑")).not.toBeInTheDocument();
+});
+
 it("test_mock: mounts only the selected tool and back/forward restores it", async () => {
   mount("/teacher/curriculum?course=c&edition=live");
-  await userEvent.click(screen.getByText("其他备课工具"));
+  await userEvent.click(screen.getByText("分阶段工具与历史任务"));
   const tools = within(screen.getByRole("navigation", { name: "课程编辑工具" }));
   expect(screen.queryByText("test_mock 目录生成工具")).not.toBeInTheDocument();
   await userEvent.click(tools.getByRole("link", { name: "生成课程目录" }));
@@ -76,7 +83,7 @@ it("test_mock: a legacy body task link stays open without edition-selection redi
   mount("/teacher/curriculum?course=c&body_plan=plan-id&body_section=s");
   expect(screen.getByText("test_mock 正文生成工具")).toBeVisible();
   expect(screen.queryByLabelText("test_mock 内容编辑")).not.toBeInTheDocument();
-  await userEvent.click(screen.getByText("其他备课工具"));
+  await userEvent.click(screen.getByText("分阶段工具与历史任务"));
   await userEvent.click(screen.getByRole("link", { name: "编辑课程内容" }));
   await waitFor(() => expect(screen.getByLabelText("test_mock URL")).toHaveTextContent("tool=edit"));
   expect(screen.getByLabelText("test_mock 内容编辑")).toBeVisible();
@@ -86,7 +93,7 @@ it("test_mock: cancels leaving unsaved edits even with the same course and editi
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   mount("/teacher/curriculum?course=c&edition=live");
   await userEvent.click(screen.getByRole("button", { name: "test_mock 未保存编辑" }));
-  await userEvent.click(screen.getByText("其他备课工具"));
+  await userEvent.click(screen.getByText("分阶段工具与历史任务"));
   await userEvent.click(screen.getByRole("link", { name: "生成课程目录" }));
   expect(confirm).toHaveBeenCalledOnce();
   expect(screen.getByLabelText("test_mock 内容编辑")).toBeVisible();

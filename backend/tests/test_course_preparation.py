@@ -49,7 +49,7 @@ def test_empty_and_parsed_course_do_not_require_paid_indexing(client, headers, f
 def test_analysis_and_outline_resume_existing_ids_without_calls(client, factory, book, planning):  # noqa: F811
     teacher = planning["teacher"]
     row = progress(client, teacher)
-    assert row["next"]["target"]["params"] == {"tool": "extract", "analysis": planning["source"]}
+    assert row["next"]["target"]["params"] == {"tool": "draft", "analysis": planning["source"]}
     plan = generate(client, planning).json()["data"]
     row = progress(client, teacher)
     assert row["active"] and row["next"]["target"]["params"]["plan"] == plan["id"]

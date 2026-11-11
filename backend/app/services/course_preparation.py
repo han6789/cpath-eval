@@ -38,7 +38,7 @@ def progress(db, user, course_id, edition_id=None):
             CourseDocument.status.in_(["parsed", "indexed"]), CourseDocument.error == ""),
     ).where(CourseDocument.course_id == course_id)).one()
     analyses = select(BookAnalysis.id, BookAnalysis.status, BookAnalysis.created_at).where(BookAnalysis.course_id == course_id)
-    plans = select(CoursePlan.id, CoursePlan.status, CoursePlan.analysis_id, CoursePlan.created_at).where(CoursePlan.course_id == course_id)
+    plans = select(CoursePlan.id, CoursePlan.status, CoursePlan.analysis_id, CoursePlan.created_at, CoursePlan.snapshot).where(CoursePlan.course_id == course_id)
     if published and not edition:
         cutoff = published.published_at or published.updated_at
         analyses = analyses.where(BookAnalysis.created_at > cutoff)
@@ -52,7 +52,7 @@ def progress(db, user, course_id, edition_id=None):
             BookAnalysis.id == plan.analysis_id, BookAnalysis.course_id == course_id,
         )).first()
     elif analysis:
-        plan = db.execute(select(CoursePlan.id, CoursePlan.status).where(
+        plan = db.execute(select(CoursePlan.id, CoursePlan.status, CoursePlan.snapshot).where(
             CoursePlan.analysis_id == analysis.id, CoursePlan.course_id == course_id,
         ).order_by(CoursePlan.created_at.desc(), CoursePlan.id.desc()).limit(1)).first()
     if plan:
@@ -107,6 +107,10 @@ def progress(db, user, course_id, edition_id=None):
         outline_target = target("curriculum", tool="extract", **({"analysis": analysis.id} if analysis else {}),
                                 **({"plan": plan.id} if plan else {}))
         body_target = target("curriculum", tool="body", **({"body_plan": plan.id} if plan else {}))
+        if plan and plan.snapshot.get("whole_course"):
+            outline_target = body_target = target("curriculum", tool="draft", plan=plan.id)
+        elif not plan:
+            outline_target = target("curriculum", tool="draft", **({"analysis": analysis.id} if analysis else {}))
         next_target = steps[0]["target"]
         action = "分析资料并审核知识" if parsed else "上传或核对教学资料"
         if analysis:

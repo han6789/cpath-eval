@@ -29,6 +29,7 @@ class BodyOutput(Contract):
 
 class CreateBody(Contract):
     model: str | None = Field(default=None, min_length=1, max_length=150)
+    allow_unconfirmed: bool = False
 
 
 class ImportBody(Contract):
@@ -58,6 +59,8 @@ class SaveBody(BodyTransition):
     content: LessonContentWrite
     coverage: dict[StableId, list[StableId]]
     example_tests: list[ExampleTest] = Field(default_factory=list, max_length=6)
+    generation_id: StableId | None = None
+    replace_existing: bool = False
 
 
 class ReviewBody(BodyTransition):

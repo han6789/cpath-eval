@@ -61,6 +61,7 @@ export default function CoursePreparation({ course, editionId, resume, current }
       </Link>)}</nav>
     </>}
     <div className="preparation-other">
+      <Link to={teacherHref("curriculum", { courseId: course }, new URLSearchParams({ tool: "draft" }))}>AI 整课草稿 · 修改与审核</Link>
       <Link to={teacherHref("curriculum", { courseId: course, editionId: resume ? undefined : editionId }, new URLSearchParams({ tool: "edit", editor: "structure" }))}>直接编写课程</Link>
       <Link to={teacherHref("problems", { courseId: course })}>配置题目</Link>
     </div>
