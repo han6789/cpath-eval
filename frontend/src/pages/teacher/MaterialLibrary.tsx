@@ -11,6 +11,7 @@ export default function MaterialLibrary({
   onExtract,
   onIndex,
   onPublish,
+  onAnalyze,
 }: {
   documents: CourseDocument[];
   busy: boolean;
@@ -18,6 +19,7 @@ export default function MaterialLibrary({
   onExtract: (doc: CourseDocument) => void;
   onIndex: (doc: CourseDocument) => void;
   onPublish: (doc: CourseDocument) => void;
+  onAnalyze?: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -60,8 +62,9 @@ export default function MaterialLibrary({
             <button className="secondary" onClick={() => onInspect(doc)}>
               查看原文与处理详情
             </button>
+            {onAnalyze && <button className="primary" disabled={busy || !doc.chunk_count} onClick={onAnalyze}>分析课程知识</button>}
             <button
-              className="primary"
+              className={onAnalyze ? "text-link" : "primary"}
               disabled={busy || !doc.chunk_count}
               onClick={() => onExtract(doc)}
             >

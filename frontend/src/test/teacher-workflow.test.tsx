@@ -59,15 +59,16 @@ it("test_mock: opens an existing draft without dropping section/release context"
   expect(screen.getByLabelText("test_mock 内容编辑")).toHaveTextContent("版本 draft / release");
 });
 
-it("test_mock: a course entry without a fixed edition opens the whole-course draft workspace", async () => {
+it("test_mock: a course entry resumes existing progress rather than opening a second authoring tool", async () => {
   mount("/teacher/courses/c/curriculum");
-  expect(await screen.findByText("test_mock 整课备课工具")).toBeVisible();
-  expect(screen.queryByLabelText("test_mock 内容编辑")).not.toBeInTheDocument();
+  expect(await screen.findByLabelText("test_mock 内容编辑")).toBeVisible();
+  expect(screen.queryByText("test_mock 整课备课工具")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("test_mock URL")).toHaveTextContent("edition=live");
 });
 
 it("test_mock: mounts only the selected tool and back/forward restores it", async () => {
   mount("/teacher/curriculum?course=c&edition=live");
-  await userEvent.click(screen.getByText("分阶段工具与历史任务"));
+  await userEvent.click(screen.getByText("更多备课工具"));
   const tools = within(screen.getByRole("navigation", { name: "课程编辑工具" }));
   expect(screen.queryByText("test_mock 目录生成工具")).not.toBeInTheDocument();
   await userEvent.click(tools.getByRole("link", { name: "生成课程目录" }));
@@ -83,8 +84,8 @@ it("test_mock: a legacy body task link stays open without edition-selection redi
   mount("/teacher/curriculum?course=c&body_plan=plan-id&body_section=s");
   expect(screen.getByText("test_mock 正文生成工具")).toBeVisible();
   expect(screen.queryByLabelText("test_mock 内容编辑")).not.toBeInTheDocument();
-  await userEvent.click(screen.getByText("分阶段工具与历史任务"));
-  await userEvent.click(screen.getByRole("link", { name: "编辑课程内容" }));
+  await userEvent.click(screen.getByText("更多备课工具"));
+  await userEvent.click(screen.getByRole("link", { name: "直接编写课程" }));
   await waitFor(() => expect(screen.getByLabelText("test_mock URL")).toHaveTextContent("tool=edit"));
   expect(screen.getByLabelText("test_mock 内容编辑")).toBeVisible();
 });
@@ -93,7 +94,7 @@ it("test_mock: cancels leaving unsaved edits even with the same course and editi
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   mount("/teacher/curriculum?course=c&edition=live");
   await userEvent.click(screen.getByRole("button", { name: "test_mock 未保存编辑" }));
-  await userEvent.click(screen.getByText("分阶段工具与历史任务"));
+  await userEvent.click(screen.getByText("更多备课工具"));
   await userEvent.click(screen.getByRole("link", { name: "生成课程目录" }));
   expect(confirm).toHaveBeenCalledOnce();
   expect(screen.getByLabelText("test_mock 内容编辑")).toBeVisible();
@@ -104,8 +105,8 @@ it("test_mock: the same preparation navigation connects content, questions and r
   mount("/teacher/curriculum?course=c&edition=live");
   const flow = within(await screen.findByRole("navigation", { name: "备课流程" }));
   expect(screen.getByRole("link", { name: "配置题目" })).toHaveAttribute("href", "/teacher/courses/c/problems");
-  expect(flow.getByRole("link", { name: /3 · 教学正文/ }).getAttribute("href")).toContain("editor=lessons");
-  expect(flow.getByRole("link", { name: /4 · 审核发布/ }).getAttribute("href")).toContain("editor=release");
+  expect(flow.getByRole("link", { name: /2 编排与完善/ }).getAttribute("href")).toContain("editor=lessons");
+  expect(flow.getByRole("link", { name: /3 预览发布/ }).getAttribute("href")).toContain("editor=release");
 });
 
 it("test_mock: resume resolves the server target before opening a tool and never creates work", async () => {

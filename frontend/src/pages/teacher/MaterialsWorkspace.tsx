@@ -124,6 +124,7 @@ export default function MaterialsWorkspace({
         >
           <Sparkles size={14} aria-hidden="true" />分析与知识审核
         </Link>
+        <details className="material-extra-tools" open={["extract", "review", "retrieval"].includes(panel)}><summary>更多资料工具</summary>
         <Link
           aria-current={panel === "extract" ? "step" : undefined}
           to={materialHref(course, editionId, "extract")}
@@ -145,6 +146,7 @@ export default function MaterialsWorkspace({
         <Link to={teacherHref("graph", { courseId: course, editionId })}>
           <Layers size={14} aria-hidden="true" />知识地图
         </Link>
+        </details>
       </nav>
       <div className="studio-material-note"><Sparkles size={19} /><h3>AI 提议，你来决定</h3><p>知识与关系先成为候选，经教师审核后才能进入课程。跨阶段流程见上方“备课流程”。</p></div>
       </aside><div className="studio-material-content">
@@ -176,6 +178,8 @@ export default function MaterialsWorkspace({
               onCourseChange={onCourseChange}
               onInspect={(doc) => show("library", doc.id)}
               onExtract={(doc) => show("extract", doc.id)}
+              preparationMode
+              onAnalyze={() => show("fullbook")}
             />
           )}
           {panel === "upload" && (
@@ -186,7 +190,7 @@ export default function MaterialsWorkspace({
           {panel === "retrieval" && (
             <RetrievalCheck key={course} course={course} />
           )}
-          {panel === "library" && course && <KnowledgeIndexPanel key={`index:${course}`} course={course} />}
+          {panel === "library" && course && <details className="material-index-tools"><summary>检索索引与学生资料访问</summary><KnowledgeIndexPanel key={`index:${course}`} course={course} /></details>}
           {panel === "fullbook" && (docs.isLoading ? <Loading /> : docs.error ? <ErrorBox error={docs.error} /> :
             <BookAnalysisWorkspace key={course} course={course} documents={docs.data || []} initialId={params.get("analysis") || ""}
               onSelect={id => { const next = new URLSearchParams(params); next.set("analysis", id); setParams(next); }} />)}

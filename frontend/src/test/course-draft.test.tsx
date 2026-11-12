@@ -89,7 +89,7 @@ it("one explicit teacher review confirms the whole draft without publishing", as
   mount(); await screen.findByText("test_mock 自由讲义");
   fireEvent.click(screen.getByRole("checkbox", { name: /我已核对目录、正文/ }));
   fireEvent.click(screen.getByRole("button", { name: "通过整课审核" }));
-  await screen.findByRole("button", { name: "生成待发布版本并进入发布确认" });
+  await screen.findByRole("button", { name: "进入预览发布" });
   expect(post).toHaveBeenCalledTimes(1);
   expect(post).toHaveBeenCalledWith("/teacher/course-plans/p/review-course", expect.objectContaining({ revision: 2, body_revision: 3, acknowledge_warnings: true }));
 });

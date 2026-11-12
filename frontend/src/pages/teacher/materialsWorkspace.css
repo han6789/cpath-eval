@@ -3,6 +3,11 @@
   gap: 20px;
   min-width: 0;
 }
+.material-extra-tools { width: 100%; font-size: 12px; }
+.material-extra-tools > summary { cursor: pointer; padding: 12px; color: var(--studio-subtle); }
+.material-extra-tools > a { display: flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--studio-subtle); border-radius: 8px; }
+.material-extra-tools > a[aria-current="step"] { background: var(--studio-mint); color: var(--studio-accent); }
+.material-index-tools > summary { cursor: pointer; padding: 12px 0; font-size: 12px; color: var(--studio-subtle); }
 .material-workflow {
   display: flex;
   align-items: stretch;

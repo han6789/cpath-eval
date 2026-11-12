@@ -8,7 +8,7 @@ import CurriculumManager from "../pages/teacher/CurriculumManager";
 import PublicationCheck, { localPublicationFindings } from "../pages/teacher/PublicationCheck";
 import { authoringDraftKey, storeAuthoringDraft } from "../pages/teacher/authoringDrafts";
 import { api, post, put } from "../api";
-import { toWriteContent, type Lesson, type LessonBlock } from "../lessonTypes";
+import { readLessons, toWriteContent, type Lesson, type LessonBlock } from "../lessonTypes";
 import type { CourseEdition } from "../curriculumTypes";
 import { testMockCatalog } from "./catalogFixture";
 
@@ -71,6 +71,48 @@ function server(initial: CourseEdition) {
 }
 const workspace = (initialWorkspace = "lessons") => <CurriculumManager studio initialCourseId="c" initialEditionId="v9" initialWorkspace={initialWorkspace} initialSectionId="one" />;
 
+it("test_mock: one explicit review prepares publication without publishing the course", async () => {
+  const row = edition(); server(row);
+  vi.mocked(post).mockResolvedValue({ ...row, revision: 5, status: "approved" } as never);
+  mount(workspace("release"));
+  const button = await screen.findByRole("button", { name: "确认审核并准备发布" });
+  expect(button).toBeDisabled();
+  expect(post).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("checkbox", { name: /我已核对目录、正文、教材来源/ }));
+  await userEvent.click(button);
+  await screen.findByRole("button", { name: "发布审核通过的版本" });
+  expect(post).toHaveBeenCalledExactlyOnceWith("/teacher/course-editions/v9/prepare-publication", expect.objectContaining({ revision: 3, acknowledge_review: true }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("test_mock: reordering sections saves only their order and keeps lesson contents intact", async () => {
+  const row = edition(); server(row);
+  vi.mocked(put).mockImplementation(async (_path, payload) => ({ ...row, revision: 4, curriculum: (payload as { curriculum: CourseEdition["curriculum"] }).curriculum }) as never);
+  mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "下移第一小节" }));
+  const outline = within(screen.getByRole("navigation", { name: "教师课程目录" }));
+  const sections = outline.getAllByRole("button").filter(b => b.classList.contains("section"));
+  expect(sections.map(b => b.textContent)).toEqual([expect.stringContaining("第二小节"), expect.stringContaining("第一小节")]);
+  await userEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(put).toHaveBeenCalledOnce());
+  const saved = vi.mocked(put).mock.calls[0][1] as { curriculum: CourseEdition["curriculum"] };
+  expect(saved.curriculum).toMatchObject({ lessons: readLessons(row.curriculum) });
+  expect(saved.curriculum.nodes.find(n => n.id === "one")?.position).toBe(1);
+  expect(saved.curriculum.nodes.find(n => n.id === "two")?.position).toBe(0);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("test_mock: release preview uses saved sections without showing private teacher notes", async () => {
+  server(edition()); mount(workspace("release"));
+  await userEvent.click(await screen.findByText("查看学生视角预览"));
+  const preview = within(screen.getByRole("region", { name: "整课学生视角预览" }));
+  expect(preview.getByText("教师讲解")).toBeVisible();
+  expect(preview.queryByText("test_mock 教师私有批注")).not.toBeInTheDocument();
+  await userEvent.selectOptions(preview.getByRole("combobox", { name: "预览课程小节" }), "two");
+  expect(preview.getByRole("heading", { name: "two 正文" })).toBeVisible();
+  expect(post).not.toHaveBeenCalled(); expect(put).not.toHaveBeenCalled();
+});
+
 it("test_mock: V9 stays read-only and V8 is identified as the student version", async () => {
   server(edition("approved")); mount(workspace());
   expect(await screen.findByText(/学生当前看到：第 8 版/)).toHaveTextContent("第 9 版（审核通过）");
@@ -107,6 +149,7 @@ it("test_mock: switching versions clears stale write notices and node property f
   vi.mocked(api).mockImplementation(async (path, options) => path === "/teacher/course-editions/v8" ? eight as never : read(path, options));
   vi.mocked(post).mockResolvedValue({ ...row, revision: 4, status: "published", current: true } as never);
   mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "预览与发布" }));
   await userEvent.click(await screen.findByRole("button", { name: "发布审核通过的版本" }));
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("checkbox"));
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认发布第 9 版" }));

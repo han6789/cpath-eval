@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.course_contract import StableId
+from app.course_contract import StableId, DraftInput
 from app.db import get_db
 from app.models import Classroom, Course, CourseDocument, CourseEdition, Enrollment, Problem, User
 from app.security import teacher
@@ -78,6 +78,14 @@ def list_courses(user: User = Depends(teacher), db: Session = Depends(get_db)):
 def preparation(course_id: str, edition_id: str | None = None,
                 user: User = Depends(teacher), db: Session = Depends(get_db)):
     return ok(course_preparation.progress(db, user, course_id, edition_id))
+
+
+@router.post("/course-management/{course_id}/editing-draft")
+def editing_draft(course_id: str, payload: DraftInput,
+                  user: User = Depends(teacher), db: Session = Depends(get_db)):
+    if payload.curriculum is not None or payload.origin != "teacher":
+        raise HTTPException(422, "此入口仅用于继续草稿或修改当前正式课程")
+    return ok(course_preparation.open_draft(db, user, course_id, payload.expected_edition_id))
 
 
 @router.post("/course-management", status_code=201)

@@ -1,18 +1,39 @@
-"""Read-only navigation over existing course assets, tasks and editions.
+"""Progress navigation and explicit draft reuse over existing course records.
 
-This is a progress summary, never a new workflow or a publication validator.
-Opening it cannot create/recover tasks, reserve budget or rebuild an index.
+Reading progress cannot create/recover tasks, reserve budget or rebuild an index.
+Only the separate, explicit open_draft action writes an editing draft.
 """
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
+from app.course_contract import DraftInput
 from app.models import BookAnalysis, BodyJob, BodySection, CourseBody, CourseDocument, CourseEdition, CoursePlan
 from . import course_scope, curriculum
 
 
 def target(workspace, *, edition=None, **params):
     return dict(workspace=workspace, edition_id=edition, params=params)
+
+
+def open_draft(db, user, course_id, expected_edition_id):
+    """Explicit editing action: reuse a draft before copying the current publication."""
+    curriculum.access(db, user, course_id, manage=True)
+    curriculum.lock(db, course_id)
+    head = course_scope.published(db, course_id)
+    baseline = head.id if head else None
+    if expected_edition_id != baseline:
+        raise HTTPException(409, "正式课程已更新，请刷新后再修改课程")
+    draft = db.scalar(select(CourseEdition).where(
+        CourseEdition.course_id == course_id,
+        CourseEdition.status == "draft",
+        CourseEdition.base_id == baseline,
+    ).order_by(CourseEdition.number.desc()).limit(1))
+    if draft:
+        result = curriculum.public(db, draft)
+        db.commit()
+        return result
+    return curriculum.create(db, user, course_id, DraftInput(expected_edition_id=baseline))
 
 
 def progress(db, user, course_id, edition_id=None):
@@ -149,4 +170,6 @@ def progress(db, user, course_id, edition_id=None):
         next=dict(label=action, target=next_target),
         published_number=published.number if published else None,
         edition_id=edition.id if edition else None,
+        edition_status=edition.status if edition else None,
+        published_id=published.id if published else None,
     )

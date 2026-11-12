@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { teacherHref } from "../../app/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { ErrorBox, Loading } from "../../components";
@@ -89,6 +90,7 @@ export default function CourseDraftWorkspace({ course, onImported }: { course: s
       <label>使用的已审核教材知识<select aria-label="整课教材知识" value={analysisId} onChange={e => setAnalysis(e.target.value)} disabled={busy}>
         {!reviewed.length && <option value="">尚无已审核教材知识</option>}{reviewed.map(s => <option key={s.id} value={s.id}>{s.documents.map(d => d.filename).join("、")}</option>)}</select></label>
       <button disabled={!analysisId || busy} onClick={() => generate.mutate()}>{generate.isPending ? "正在安排生成…" : "AI 生成目录和全部正文"}</button>
+      <Link className="secondary" to={teacherHref("curriculum", { courseId: course }, new URLSearchParams({ tool: "edit" }))}>手动编写课程</Link>
       <p className="fine">会调用 AI，沿用原目录与正文累计预算限制；遇到预算、来源或内容校验问题会停下，不自动重试。代码示例沿用 Judge0 验证。</p>
       {!reviewed.length && !sources.isLoading && <p>请先在“资料与知识”完成教材分析和知识审核；已有资料无需重复上传。</p>}
     </div>}
@@ -114,7 +116,7 @@ export default function CourseDraftWorkspace({ course, onImported }: { course: s
         {!!plan.diagnostics?.errors.length && <div role="alert">目录仍需修改：{plan.diagnostics.errors.map(e => e.message).join("；")}</div>}
         {!editOutline && body && <section className="draft-review" aria-label="整课审核">
           <h2>{body.status === "reviewed" ? "准备发布" : "核对完成后，统一通过整课审核"}</h2>
-          {body.status === "reviewed" ? <><p>目录与全部正文已冻结。下一步创建独立课程版本，再进入原发布确认。</p><div className="inline-actions"><button disabled={busy || !courseInfo.data} onClick={() => importEdition.mutate()}>生成待发布版本并进入发布确认</button><button className="secondary" disabled={busy} onClick={() => reopen.mutate()}>继续修改这份草稿</button></div></>
+          {body.status === "reviewed" ? <><p>课程草稿审核完成，接下来预览课程并核对发布检查。</p><div className="inline-actions"><button disabled={busy || !courseInfo.data} onClick={() => importEdition.mutate()}>进入预览发布</button><button className="secondary" disabled={busy} onClick={() => reopen.mutate()}>继续修改这份草稿</button></div></>
             : <><p>尚未完成或代码检查未通过的小节会阻止审核。你已保存的修改优先保留，其余小节在此操作中明确采纳当前成功草稿。</p>
               <label className="draft-check"><input type="checkbox" checked={acknowledged} disabled={dirty || busy} onChange={e => setAcknowledged(e.target.checked)} />我已核对目录、正文、教材依据及重复/未分配提示，确认采用这份整课草稿</label>
               <label>审核备注（可选）<input aria-label="整课审核备注" value={note} onChange={e => setNote(e.target.value)} disabled={busy} /></label>

@@ -16,7 +16,7 @@ type Structure = {
 };
 
 
-export default function CourseMaterials({ onOpenEdition, mode = "all", initialCourseId = "", onCourseChange, view = "all", onInspect, onExtract }: {
+export default function CourseMaterials({ onOpenEdition, mode = "all", initialCourseId = "", onCourseChange, view = "all", onInspect, onExtract, preparationMode = false, onAnalyze }: {
   onOpenEdition?: (id: string, course: string) => void;
   mode?: "all" | "materials" | "planning";
   initialCourseId?: string;
@@ -24,6 +24,8 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
   view?: "all" | "upload" | "library";
   onInspect?: (doc: CourseDocument) => void;
   onExtract?: (doc: CourseDocument) => void;
+  preparationMode?: boolean;
+  onAnalyze?: () => void;
 }) {
   const cache = useQueryClient();
   const [selected, setSelected] = useState(initialCourseId);
@@ -103,7 +105,7 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
       {mode !== "planning" && <Panel title={view === "library" ? "已上传教学资料" : "上传课程资料"}>
         {courses.error && <ErrorBox error={courses.error} />}
         {structure.error && <ErrorBox error={structure.error} />}
-        {view !== "library" && <><form className="material-upload-form" onSubmit={e => { e.preventDefault(); upload.mutate(true); }}>
+        {view !== "library" && <><form className="material-upload-form" onSubmit={e => { e.preventDefault(); upload.mutate(!preparationMode); }}>
           <label>所属课程<select aria-label="资料所属课程" value={course} disabled={upload.isPending || action.isPending}
             onChange={e => { setSelected(e.target.value); onCourseChange?.(e.target.value); setKnowledgeIds([]); }}>
             {courses.data?.map(c => <option value={c.id} key={c.id}>{c.title}</option>)}
@@ -118,9 +120,9 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
           <div className="upload-actions">
             <label><input type="checkbox" checked={vision} disabled={upload.isPending} onChange={e => setVision(e.target.checked)} />使用AI视觉解析（扫描PDF、PNG/JPEG/WebP；计入知识引擎预算，结果须核对原件）</label>
             <button className="primary" disabled={!file || !course || upload.isPending || action.isPending}>
-              <UploadCloud size={18} />{upload.isPending ? uploadStage === "index" ? "解析已完成，正在建立索引…" : "正在上传并解析…" : "导入并建立索引"}
+              <UploadCloud size={18} />{upload.isPending ? uploadStage === "index" ? "解析已完成，正在建立索引…" : "正在上传并解析…" : preparationMode ? "上传并解析" : "导入并建立索引"}
             </button>
-            <button type="button" className="secondary" disabled={!file || !course || upload.isPending || action.isPending} onClick={() => upload.mutate(false)}>仅导入解析，用于候选构图</button>
+            {!preparationMode && <button type="button" className="secondary" disabled={!file || !course || upload.isPending || action.isPending} onClick={() => upload.mutate(false)}>仅导入解析，用于候选构图</button>}
           </div>
           <p className="fine">导入保存原件和可定位的文本分块；建立索引会调用已配置的 Embedding 服务。AI 知识抽取在下一步单独执行。</p>
           <details><summary>高级：关联已有知识点（可选）</summary>
@@ -131,6 +133,7 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
             {structure.data && structure.data.status !== "published" && <p className="fine">当前课程尚无已发布目录，可先保持关联为空，后续在课程草稿中绑定。</p>}
           </details>
         </form>
+        {preparationMode && upload.isSuccess && savedUpload && <div className="notice" role="status">“{savedUpload.filename}”{savedUpload.chunk_count > 0 && !savedUpload.error ? "已上传并解析，可继续添加资料或开始整理课程知识。" : "已保存，请在资料列表核对解析结果。"}{savedUpload.chunk_count > 0 && !savedUpload.error && <button type="button" className="primary" onClick={onAnalyze}>下一步：分析与知识审核</button>}</div>}
         <details className="material-help">
           <summary className="fine">资料公开步骤（两层发布，均为教师显式操作）</summary>
           <ol className="fine">
@@ -151,7 +154,7 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
             不会自动撤回他人已公开的旧资料；同一原件混有私有内容时请另备可公开版本，不能用访问范围过滤替代原件隔离。中途失败停在最近真实状态，不自动补发请求。
           </p>
         </details>
-        <p className="fine">扫描 PDF 请先 OCR，旧 PPT 请另存 PPTX。DOCX 使用段落/表格位置，不冒充排版页码。</p>
+        <p className="fine">扫描 PDF 可选择视觉解析；旧 PPT 请另存 PPTX。DOCX 使用段落/表格位置。</p>
         </>}
         {upload.error && (uncertain(upload.error) ? (
           <div className="notice" role="status">
@@ -164,7 +167,7 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
           <ErrorBox error={upload.error} />
         ))}
         {upload.error && savedUpload && <p className="notice">文件上传和解析结果已经保存，索引操作尚未确认完成。请到资料列表查看“{savedUpload.filename}”的真实状态后重试。</p>}
-        {upload.isSuccess && (
+        {upload.isSuccess && !preparationMode && (
           <div className="notice">
             {upload.data && materialStages(upload.data).find(step => step.label === "检索索引")?.state === "complete" ? "原件与解析片段已保存，检索索引已建立或复用；资料发布与课程学生访问绑定仍需分别核对。" : "原件与解析片段已保存，当前检索索引尚未确认完成；可返回列表核对，或选择片段生成课程候选。"}
           </div>
@@ -191,6 +194,7 @@ export default function CourseMaterials({ onOpenEdition, mode = "all", initialCo
         ) : view === "library" ? (
           <MaterialLibrary documents={documents.data!} busy={action.isPending || upload.isPending}
             onInspect={doc => onInspect?.(doc)} onExtract={doc => onExtract?.(doc)}
+            onAnalyze={onAnalyze}
             onIndex={doc => action.mutate({ doc, index: true })} onPublish={doc => action.mutate({ doc, index: false })} />
         ) : (
           <div className="table-scroll">

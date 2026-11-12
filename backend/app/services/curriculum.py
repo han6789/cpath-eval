@@ -358,7 +358,7 @@ def create(db, user, course_id, request):
     return public(db, row)
 
 
-def change(db, user, row, request, action):
+def change(db, user, row, request, action, *, commit=True):
     lock(db, row.course_id)
     db.refresh(row)
     if action == "publish" and row.status == "published":
@@ -426,7 +426,32 @@ def change(db, user, row, request, action):
         else:
             db.add(CoursePublication(course_id=row.course_id, edition_id=row.id))
     row.revision += 1
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+    return public(db, row)
+
+
+def prepare_publication(db, user, row, request):
+    """One explicit teacher review; keep submission and review in the same transaction."""
+    from app.course_contract import ReviewInput, Transition
+
+    lock(db, row.course_id)
+    db.refresh(row)
+    if row.revision != request.revision or row.status not in {"draft", "in_review"}:
+        raise HTTPException(409, "课程状态已变化，请刷新后重新核对")
+    if not request.reason.strip():
+        raise HTTPException(422, "请填写审核意见")
+    try:
+        if row.status == "draft":
+            change(db, user, row, Transition(revision=row.revision), "submit", commit=False)
+        change(db, user, row, ReviewInput(revision=row.revision, approved=True, reason=request.reason),
+               "review", commit=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return public(db, row)
 
 

@@ -48,7 +48,7 @@ export default function CourseManagement() {
         <div className="managed-course-body"><h2>{c.title}</h2><p>{c.description || "尚未填写课程介绍。"}</p>
           <div className="course-meta"><span>{c.section_count} 节 · {c.lesson_count} 节正文</span><span>{c.student_count} 位学生</span></div>
           <div className="course-meta"><span>{c.document_count} 份资料 · {c.indexed_count} 份已索引</span><span>{c.problem_count} 道题目</span></div>
-          <div className="course-actions"><Link className="secondary" to={courseWorkspace("materials", c.id)}><FileText size={15} />教学资料</Link><Link className="primary" to={continuePreparationHref(c.id)}>继续备课 →</Link><Link className="text-link" to={courseWorkspace("problems", c.id)}><BookOpen size={14} />题目管理</Link><Link className="text-link" to={courseWorkspace("graph", c.id)}><Network size={14} />知识图谱</Link><Link className="text-link" to={courseWorkspace("overview", c.id)}><BarChart3 size={14} />查看学情</Link></div>
+          <div className="course-actions"><Link className="secondary" to={courseWorkspace("materials", c.id)}><FileText size={15} />教学资料</Link><Link className="primary" to={continuePreparationHref(c.id)}>{c.published_id && !c.draft_count ? "查看与修改" : "继续备课"} →</Link><Link className="text-link" to={courseWorkspace("problems", c.id)}><BookOpen size={14} />题目管理</Link><Link className="text-link" to={courseWorkspace("graph", c.id)}><Network size={14} />知识图谱</Link><Link className="text-link" to={courseWorkspace("overview", c.id)}><BarChart3 size={14} />查看学情</Link></div>
           {c.draft_count > 0 && <small>{c.draft_count} 个版本正在编写或审核</small>}
         </div>
       </article>)}</div>}

@@ -372,6 +372,19 @@ it("test_mock: index failure keeps the uploaded record and does not claim public
   expect(put).not.toHaveBeenCalled();
 });
 
+it("test_mock: preparation upload parses without indexing and continues in the same workspace", async () => {
+  const analyze = vi.fn();
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => path === "/teacher/materials" ? { ...doc, status: "parsed", error: "" } as never : read(path, options));
+  mount(<CourseMaterials mode="materials" view="upload" initialCourseId="c" preparationMode onAnalyze={analyze} />);
+  await userEvent.upload(screen.getByLabelText("课程文件"), new File(["test_mock material"], "lesson.md", { type: "text/markdown" }));
+  expect(screen.getByRole("button", { name: "上传并解析" })).toBeEnabled();
+  fireEvent.submit(screen.getByLabelText("课程文件").closest("form")!);
+  await userEvent.click(await screen.findByRole("button", { name: "下一步：分析与知识审核" }));
+  expect(analyze).toHaveBeenCalledOnce();
+  expect(post).not.toHaveBeenCalled(); expect(put).not.toHaveBeenCalled();
+});
+
 it("test_mock: a deduplicated upload with an obsolete index never reports current indexing success", async () => {
   const read = vi.mocked(api).getMockImplementation()!;
   vi.mocked(api).mockImplementation(async (path, options) => {

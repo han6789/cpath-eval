@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.course_contract import Curriculum, DraftInput, EditDraft, ReviewInput, Transition
+from app.course_contract import Curriculum, DraftInput, EditDraft, PreparePublication, ReviewInput, Transition
 from app.db import get_db
 from app.lesson_contract import (
     CurriculumV2,
@@ -131,6 +131,12 @@ def review(id: str, payload: ReviewInput, user: User = Depends(teacher), db: Ses
 @router.post("/teacher/course-editions/{id}/publish")
 def publish(id: str, payload: Transition, user: User = Depends(teacher), db: Session = Depends(get_db)):
     return ok(curriculum.change(db, user, curriculum.own(db, user, id), payload, "publish"))
+
+
+@router.post("/teacher/course-editions/{id}/prepare-publication")
+def prepare_publication(id: str, payload: PreparePublication,
+                        user: User = Depends(teacher), db: Session = Depends(get_db)):
+    return ok(curriculum.prepare_publication(db, user, curriculum.own(db, user, id), payload))
 
 
 @router.get("/courses/{course_id}/structure")

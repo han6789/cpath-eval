@@ -71,7 +71,7 @@ export default function BookAnalysisWorkspace({
   onSelect: (id: string) => void;
 }) {
   const cache = useQueryClient();
-  const [selectedDocs, selectDocs] = useState<string[]>([]),
+  const [selectedDocs, selectDocs] = useState<string[]>(documents.length === 1 && documents[0].chunk_count > 0 ? [documents[0].id] : []),
     [selectedId, selectId] = useState(initialId);
   const [model, setModel] = useState(""),
     [inputRate, setInputRate] = useState(3),
@@ -253,7 +253,7 @@ export default function BookAnalysisWorkspace({
   return (
     <div className="book-workspace">
       <Panel title="全文分析 · 课程知识工作区">
-        {job?.status === "reviewed" && <a className="secondary" href={teacherHref("curriculum", { courseId: course }, new URLSearchParams({ analysis: id }))}>使用审核知识生成课程目录 →</a>}
+        {job?.status === "reviewed" && <a className="primary" href={teacherHref("curriculum", { courseId: course }, new URLSearchParams({ tool: "draft", analysis: id }))}>下一步：编排课程内容 →</a>}
         <p className="muted">
           选择完整教材，后台逐块分析并汇总为同一个知识体系。先审核知识，再准备课程规划。
         </p>
