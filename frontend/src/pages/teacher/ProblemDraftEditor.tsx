@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Check, Code2, FileText, FlaskConical, Rocket } from "lucide-react";
 import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
 import { ApiError } from "../../api";
 import {
@@ -75,6 +76,31 @@ function toContent(form: FormState, fallback: DraftContent): DraftContent {
   };
 }
 
+// 判分只比对输出，不比对代码写法。行尾空格与末尾换行是最常见的误判来源，
+// 所以这里把不可见字符显形，让教师在发布前自己核对，而不是等学生提交后申诉。
+function revealWhitespace(text: string): string {
+  return text
+    .replace(/ /g, "␣")
+    .replace(/\t/g, "⇥")
+    .replace(/\r/g, "␍")
+    .replace(/\n/g, "⏎\n");
+}
+
+function shapeOf(text: string): string {
+  if (!text) return "空";
+  const lines = text.replace(/\n$/, "").split("\n").length;
+  return `${lines} 行 · ${text.length} 字符 · ${text.endsWith("\n") ? "末尾有换行" : "末尾无换行"}`;
+}
+
+const STEP_IDS = ["statement", "tests", "solution", "release"] as const;
+type StepId = (typeof STEP_IDS)[number];
+const STEP_META: Record<StepId, { label: string; icon: typeof FileText }> = {
+  statement: { label: "题面与知识", icon: FileText },
+  tests: { label: "测试数据", icon: FlaskConical },
+  solution: { label: "标准解与验证", icon: Code2 },
+  release: { label: "发布", icon: Rocket },
+};
+
 export default function ProblemDraftEditor({
   draftId,
   courses,
@@ -112,6 +138,17 @@ export default function ProblemDraftEditor({
     student_visible: boolean;
   } | null>(null);
   const [confirmToggleId, setConfirmToggleId] = useState<string | null>(null);
+  const [showWhitespace, setShowWhitespace] = useState(false);
+  const [activeStep, setActiveStep] = useState<StepId>("statement");
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const revealedRef = useRef(false);
+
+  // 从草稿列表点“编辑”后页面仍停在列表上，教师会以为没打开。首次载入即滚到编辑器。
+  useEffect(() => {
+    if (revealedRef.current || !form) return;
+    revealedRef.current = true;
+    shellRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [form]);
 
   const adopt = (d: ProblemDraft) => {
     setForm(fromContent(d.content));
@@ -179,6 +216,26 @@ export default function ProblemDraftEditor({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [validation?.id, validation?.status]);
+
+  // 步骤导航跟随滚动高亮；没有 IntersectionObserver 的环境退化为只保留点击跳转。
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const nodes = STEP_IDS.map((id) => document.getElementById(`authoring-${id}`)).filter(
+      (n): n is HTMLElement => !!n,
+    );
+    if (!nodes.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (visible) setActiveStep(visible.target.id.replace("authoring-", "") as StepId);
+      },
+      { rootMargin: "-140px 0px -55% 0px", threshold: 0 },
+    );
+    nodes.forEach((n) => observer.observe(n));
+    return () => observer.disconnect();
+  }, [draft?.id, form === null]);
 
   const resultsById = useMemo(() => {
     const map = new Map<string, ValidationCaseResult>();
@@ -372,11 +429,46 @@ export default function ProblemDraftEditor({
   const canValidate =
     !locked && !dirty && draft.status !== "validating" && draft.status !== "published";
 
+  const publicTests = form.tests.filter((t) => !t.hidden);
+  const hiddenTests = form.tests.filter((t) => t.hidden);
+
+  // 与后端 ProblemInput 的硬性校验一一对应，教师不必靠 422 猜缺什么。
+  const requirements = [
+    { id: "title", step: "statement" as StepId, label: "标题", ok: !!form.title.trim() },
+    { id: "description", step: "statement" as StepId, label: "题面", ok: !!form.description.trim() },
+    { id: "input", step: "statement" as StepId, label: "输入说明", ok: !!form.input_description.trim() },
+    { id: "output", step: "statement" as StepId, label: "输出说明", ok: !!form.output_description.trim() },
+    { id: "knowledge", step: "statement" as StepId, label: "至少 1 个知识标签", ok: form.knowledge_ids.length > 0 },
+    { id: "count", step: "tests" as StepId, label: "用例 3–30 条", ok: form.tests.length >= 3 && form.tests.length <= 30 },
+    { id: "public", step: "tests" as StepId, label: "至少 1 条公开样例", ok: publicTests.length > 0 },
+    { id: "hidden", step: "tests" as StepId, label: "至少 1 条隐藏用例", ok: hiddenTests.length > 0 },
+    { id: "reference", step: "solution" as StepId, label: "标准答案代码", ok: !!form.reference_code.trim() },
+  ];
+  const missing = requirements.filter((r) => !r.ok);
+  const stepState = (id: StepId): "done" | "todo" | "ready" => {
+    if (id === "release")
+      return draft.status === "published" ? "done" : draft.status === "validated" ? "ready" : "todo";
+    return requirements.some((r) => r.step === id && !r.ok) ? "todo" : "done";
+  };
+  const stepDetail = (id: StepId): string => {
+    if (id === "statement")
+      return form.title.trim() ? `${form.knowledge_ids.length} 个知识标签` : "标题与题面待填";
+    if (id === "tests")
+      return `${form.tests.length} 条 · 公开 ${publicTests.length} · 隐藏 ${hiddenTests.length}`;
+    if (id === "solution")
+      return validation ? `验证报告：${VALIDATION_STATUS_LABELS[validation.status]}` : form.reference_code.trim() ? "标准解已填，待验证" : "标准解待填";
+    return draft.status === "published" ? "已发布为正式题" : draft.status === "validated" ? "验证通过，可发布" : `${missing.length} 项待补齐`;
+  };
+  const jump = (id: StepId) => {
+    setActiveStep(id);
+    document.getElementById(`authoring-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
   const renderTestRow = (t: TestForm) => {
     const globalIndex = form.tests.findIndex((x) => x.id === t.id);
     const result = resultsById.get(t.id);
     return (
-      <li key={t.id} className="authoring-test">
+      <li key={t.id} className="authoring-test" data-visibility={t.hidden ? "hidden" : "public"}>
         <div className="authoring-test-head">
           <strong>#{globalIndex + 1}</strong>
           <small className="muted">{t.id}</small>
@@ -467,6 +559,8 @@ export default function ProblemDraftEditor({
               value={t.stdin}
               onChange={(e) => updateTest(t.id, { stdin: e.target.value })}
             />
+            <small className="authoring-shape">{shapeOf(t.stdin)}</small>
+            {showWhitespace && <pre className="authoring-whitespace mono">{revealWhitespace(t.stdin) || "（空）"}</pre>}
           </label>
           <label>
             期望输出
@@ -479,6 +573,8 @@ export default function ProblemDraftEditor({
               value={t.expected_output}
               onChange={(e) => updateTest(t.id, { expected_output: e.target.value })}
             />
+            <small className="authoring-shape">{shapeOf(t.expected_output)}</small>
+            {showWhitespace && <pre className="authoring-whitespace mono">{revealWhitespace(t.expected_output) || "（空）"}</pre>}
           </label>
           <label>
             权重（0 &lt; w ≤ 100）
@@ -533,9 +629,6 @@ export default function ProblemDraftEditor({
     );
   };
 
-  const publicTests = form.tests.filter((t) => !t.hidden);
-  const hiddenTests = form.tests.filter((t) => t.hidden);
-
   return (
     <Panel
       title={`题目草稿：${draft.title || "（未命名）"}`}
@@ -545,336 +638,457 @@ export default function ProblemDraftEditor({
         </button>
       }
     >
-      <div className="authoring-statusbar">
-        <Badge
-          tone={
-            draft.status === "validated"
-              ? "mint"
-              : draft.status === "draft"
-                ? undefined
-                : "amber"
-          }
-        >
-          {DRAFT_STATUS_LABELS[draft.status]}
-        </Badge>
-        <small className="muted">
-          {`课程 ${courseTitle ?? draft.course_id} · 修订 r${draft.revision}${
-            draft.base_problem_id ? ` · 复制自正式题 ${draft.base_problem_id}` : ""
-          }${draft.published_problem_id ? ` · 正式题 ${draft.published_problem_id}` : ""}`}
-        </small>
-        {dirty && <Badge tone="amber">有未保存修改</Badge>}
-      </div>
-      {actionError && <ErrorBox error={actionError} />}
-      {pending && (
-        <div className="notice" role="status">
-          结果待确认：服务器处理结果未知，请先核对服务器状态再继续操作。
-          <button type="button" className="secondary" onClick={reconcile}>
-            核对服务器状态
-          </button>
-        </div>
-      )}
-      {conflict && (
-        <div className="notice" role="status">
-          操作冲突：请核对草稿版本、状态和运行配置，再决定是否重新验证。
-          <button type="button" className="secondary" onClick={reread}>
-            重新读取服务器版本
-          </button>
-        </div>
-      )}
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
-      {draft.status === "validating" && (
-        <p className="notice">验证进行中，暂不能保存或重新发起验证；等待验证报告。</p>
-      )}
-      {draft.status === "published" && (
-        <p className="notice">草稿已发布为正式题，内容只读；如需修改请复制新草稿。</p>
-      )}
-
-      <h3>题面与约束</h3>
-      <div className="authoring-form">
-        <label>
-          标题
-          <input
-            aria-label="题目标题"
-            maxLength={200}
-            disabled={locked}
-            value={form.title}
-            onChange={(e) => patch((f) => ({ ...f, title: e.target.value }))}
-          />
-        </label>
-        <label>
-          难度
-          <select
-            aria-label="难度"
-            disabled={locked}
-            value={form.difficulty}
-            onChange={(e) => patch((f) => ({ ...f, difficulty: Number(e.target.value) }))}
+      <div className="authoring-shell" ref={shellRef}>
+        <div className="authoring-statusbar">
+          <Badge
+            tone={
+              draft.status === "validated"
+                ? "mint"
+                : draft.status === "draft"
+                  ? undefined
+                  : "amber"
+            }
           >
-            {[1, 2, 3, 4, 5].map((d) => (
-              <option key={d} value={d}>
-                难度 {d}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          时间限制（秒，0 &lt; x ≤ 10）
-          <input
-            type="number"
-            step="0.5"
-            min={0}
-            aria-label="时间限制（秒）"
-            disabled={locked}
-            value={form.time_limit}
-            onChange={(e) => patch((f) => ({ ...f, time_limit: e.target.value }))}
-          />
-        </label>
-        <label>
-          内存限制（KB，16000..256000）
-          <input
-            type="number"
-            step="1000"
-            aria-label="内存限制（KB）"
-            disabled={locked}
-            value={form.memory_limit}
-            onChange={(e) => patch((f) => ({ ...f, memory_limit: e.target.value }))}
-          />
-        </label>
-        <label className="span2">
-          题面
-          <textarea
-            aria-label="题面"
-            maxLength={10000}
-            rows={6}
-            disabled={locked}
-            value={form.description}
-            onChange={(e) => patch((f) => ({ ...f, description: e.target.value }))}
-          />
-        </label>
-        <label>
-          输入说明
-          <textarea
-            aria-label="输入说明"
-            maxLength={2000}
-            rows={2}
-            disabled={locked}
-            value={form.input_description}
-            onChange={(e) => patch((f) => ({ ...f, input_description: e.target.value }))}
-          />
-        </label>
-        <label>
-          输出说明
-          <textarea
-            aria-label="输出说明"
-            maxLength={2000}
-            rows={2}
-            disabled={locked}
-            value={form.output_description}
-            onChange={(e) => patch((f) => ({ ...f, output_description: e.target.value }))}
-          />
-        </label>
-        <label className="span2">
-          数据约束（发布时并入公开题面）
-          <textarea
-            aria-label="数据约束"
-            maxLength={2000}
-            rows={2}
-            disabled={locked}
-            value={form.constraints_text}
-            onChange={(e) => patch((f) => ({ ...f, constraints_text: e.target.value }))}
-          />
-        </label>
-        <label className="span2">
-          公开初始代码（学生可见）
-          <textarea
-            aria-label="公开初始代码"
-            maxLength={30000}
-            rows={6}
-            className="mono"
-            disabled={locked}
-            value={form.starter_code}
-            onChange={(e) => patch((f) => ({ ...f, starter_code: e.target.value }))}
-          />
-        </label>
-        <label className="span2">
-          标准答案代码（教师私有，仅用于验证与发布，不进入学生端）
-          <textarea
-            aria-label="标准答案代码"
-            maxLength={30000}
-            rows={8}
-            className="mono"
-            disabled={locked}
-            value={form.reference_code}
-            onChange={(e) => patch((f) => ({ ...f, reference_code: e.target.value }))}
-          />
-        </label>
-        <fieldset className="authoring-weights">
-          <legend>评分权重（非负且合计为 1）</legend>
-          {WEIGHT_KEYS.map((k) => (
-            <label key={k}>
-              {WEIGHT_LABELS[k]}
+            {DRAFT_STATUS_LABELS[draft.status]}
+          </Badge>
+          <small className="muted">
+            {`课程 ${courseTitle ?? draft.course_id} · 修订 r${draft.revision}${
+              draft.base_problem_id ? ` · 复制自正式题 ${draft.base_problem_id}` : ""
+            }${draft.published_problem_id ? ` · 正式题 ${draft.published_problem_id}` : ""}`}
+          </small>
+          {dirty && <Badge tone="amber">有未保存修改</Badge>}
+        </div>
+        {actionError && <ErrorBox error={actionError} />}
+        {pending && (
+          <div className="notice" role="status">
+            结果待确认：服务器处理结果未知，请先核对服务器状态再继续操作。
+            <button type="button" className="secondary" onClick={reconcile}>
+              核对服务器状态
+            </button>
+          </div>
+        )}
+        {conflict && (
+          <div className="notice" role="status">
+            操作冲突：请核对草稿版本、状态和运行配置，再决定是否重新验证。
+            <button type="button" className="secondary" onClick={reread}>
+              重新读取服务器版本
+            </button>
+          </div>
+        )}
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+        {draft.status === "validating" && (
+          <p className="notice">验证进行中，暂不能保存或重新发起验证；等待验证报告。</p>
+        )}
+        {draft.status === "published" && (
+          <p className="notice">草稿已发布为正式题，内容只读；如需修改请复制新草稿。</p>
+        )}
+
+        {form.tests.length === 0 && draft.status !== "published" && (
+          <div className="authoring-alert" role="status">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <div>
+              <strong>这份草稿还没有测试数据，无法验证也无法发布。</strong>
+              <p className="fine">学生提交后按用例输出判分，所以必须先填输入与期望输出。</p>
+            </div>
+            <button type="button" className="primary" disabled={locked} onClick={() => jump("tests")}>
+              去填测试数据
+            </button>
+          </div>
+        )}
+
+        <nav className="authoring-rail" aria-label="草稿编写步骤">
+          {STEP_IDS.map((id, index) => {
+            const Icon = STEP_META[id].icon;
+            const state = stepState(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                className="authoring-step"
+                data-step={id}
+                data-state={state}
+                aria-current={activeStep === id ? "step" : undefined}
+                onClick={() => jump(id)}
+              >
+                <span className="authoring-step-mark" aria-hidden="true">
+                  {state === "done" ? <Check size={13} /> : state === "todo" ? <AlertTriangle size={13} /> : <Icon size={13} />}
+                </span>
+                <span className="authoring-step-text">
+                  <strong>{index + 1} · {STEP_META[id].label}</strong>
+                  <small>{stepDetail(id)}</small>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <section className="authoring-block" id="authoring-statement" data-step="statement">
+          <header className="authoring-block-head">
+            <h3><FileText size={16} aria-hidden="true" />题面与约束</h3>
+            <p className="fine">学生看到的内容。输出说明要写清格式，判分只比对输出文本。</p>
+          </header>
+          <div className="authoring-form">
+            <label>
+              标题
               <input
-                type="number"
-                step="0.05"
-                min={0}
-                max={1}
-                aria-label={`权重 ${WEIGHT_LABELS[k]}`}
+                aria-label="题目标题"
+                maxLength={200}
                 disabled={locked}
-                value={form.weights[k] ?? "0"}
-                onChange={(e) =>
-                  patch((f) => ({ ...f, weights: { ...f.weights, [k]: e.target.value } }))
-                }
+                value={form.title}
+                onChange={(e) => patch((f) => ({ ...f, title: e.target.value }))}
               />
             </label>
-          ))}
-        </fieldset>
-      </div>
+            <label>
+              难度
+              <select
+                aria-label="难度"
+                disabled={locked}
+                value={form.difficulty}
+                onChange={(e) => patch((f) => ({ ...f, difficulty: Number(e.target.value) }))}
+              >
+                {[1, 2, 3, 4, 5].map((d) => (
+                  <option key={d} value={d}>
+                    难度 {d}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              时间限制（秒，0 &lt; x ≤ 10）
+              <input
+                type="number"
+                step="0.5"
+                min={0}
+                aria-label="时间限制（秒）"
+                disabled={locked}
+                value={form.time_limit}
+                onChange={(e) => patch((f) => ({ ...f, time_limit: e.target.value }))}
+              />
+            </label>
+            <label>
+              内存限制（KB，16000..256000）
+              <input
+                type="number"
+                step="1000"
+                aria-label="内存限制（KB）"
+                disabled={locked}
+                value={form.memory_limit}
+                onChange={(e) => patch((f) => ({ ...f, memory_limit: e.target.value }))}
+              />
+            </label>
+            <label className="span2">
+              题面
+              <textarea
+                aria-label="题面"
+                maxLength={10000}
+                rows={6}
+                disabled={locked}
+                value={form.description}
+                onChange={(e) => patch((f) => ({ ...f, description: e.target.value }))}
+              />
+            </label>
+            <label>
+              输入说明
+              <textarea
+                aria-label="输入说明"
+                maxLength={2000}
+                rows={2}
+                disabled={locked}
+                value={form.input_description}
+                onChange={(e) => patch((f) => ({ ...f, input_description: e.target.value }))}
+              />
+            </label>
+            <label>
+              输出说明
+              <textarea
+                aria-label="输出说明"
+                maxLength={2000}
+                rows={2}
+                disabled={locked}
+                value={form.output_description}
+                onChange={(e) => patch((f) => ({ ...f, output_description: e.target.value }))}
+              />
+            </label>
+            <label className="span2">
+              数据约束（发布时并入公开题面）
+              <textarea
+                aria-label="数据约束"
+                maxLength={2000}
+                rows={2}
+                disabled={locked}
+                value={form.constraints_text}
+                onChange={(e) => patch((f) => ({ ...f, constraints_text: e.target.value }))}
+              />
+            </label>
+            <label className="span2">
+              公开初始代码（学生可见）
+              <textarea
+                aria-label="公开初始代码"
+                maxLength={30000}
+                rows={6}
+                className="mono"
+                disabled={locked}
+                value={form.starter_code}
+                onChange={(e) => patch((f) => ({ ...f, starter_code: e.target.value }))}
+              />
+            </label>
+          </div>
+          <h4>知识标签（须为本课程已发布的知识点）</h4>
+          <KnowledgePicker
+            compact
+            role="teacher"
+            requirePersisted
+            maxSelection={30}
+            courses={[{ id: draft.course_id, title: courseTitle ?? draft.course_id }]}
+            initialCourseId={draft.course_id}
+            allowCourseChange={false}
+            disabled={locked}
+            selection={form.knowledge_ids.map((id) => ({ id }))}
+            onChange={(next) =>
+              patch((f) => ({ ...f, knowledge_ids: next.map((s) => s.id) }))
+            }
+            searchLabel="搜索本课程知识点"
+          />
+        </section>
 
-      <h3>知识标签（须为本课程已发布的知识点）</h3>
-      <KnowledgePicker
-        compact
-        role="teacher"
-        requirePersisted
-        maxSelection={30}
-        courses={[{ id: draft.course_id, title: courseTitle ?? draft.course_id }]}
-        initialCourseId={draft.course_id}
-        allowCourseChange={false}
-        disabled={locked}
-        selection={form.knowledge_ids.map((id) => ({ id }))}
-        onChange={(next) =>
-          patch((f) => ({ ...f, knowledge_ids: next.map((s) => s.id) }))
-        }
-        searchLabel="搜索本课程知识点"
-      />
+        <section className="authoring-block" id="authoring-tests" data-step="tests">
+          <header className="authoring-block-head">
+            <h3><FlaskConical size={16} aria-hidden="true" />测试数据</h3>
+            <p className="fine">
+              学生提交后，这里每一条用例都会真实运行并比对输出。公开样例学生可见，隐藏用例只用于判分。
+            </p>
+          </header>
+          <div className="authoring-req" role="status">
+            {[
+              { label: `用例 ${form.tests.length} / 3–30`, ok: form.tests.length >= 3 && form.tests.length <= 30 },
+              { label: `公开样例 ${publicTests.length} / ≥1`, ok: publicTests.length > 0 },
+              { label: `隐藏用例 ${hiddenTests.length} / ≥1`, ok: hiddenTests.length > 0 },
+            ].map((r) => (
+              <span key={r.label} className="authoring-req-chip" data-ok={r.ok ? "yes" : "no"}>
+                {r.ok ? <Check size={12} aria-hidden="true" /> : <AlertTriangle size={12} aria-hidden="true" />}
+                {r.label}
+              </span>
+            ))}
+            <label className="authoring-req-toggle">
+              <input
+                type="checkbox"
+                aria-label="显示空白字符"
+                checked={showWhitespace}
+                onChange={(e) => setShowWhitespace(e.target.checked)}
+              />
+              显示空白字符
+            </label>
+          </div>
+          <div className="authoring-testhead">
+            <p className="fine muted">
+              判分不比对代码写法：只要全部用例输出一致就算通过。行尾空格与末尾换行不一致会被判为答案错误。
+            </p>
+            <div className="tags">
+              <button type="button" className="primary" disabled={locked || form.tests.length >= 30} onClick={() => addTest(false)}>
+                添加公开样例
+              </button>
+              <button type="button" className="secondary" disabled={locked || form.tests.length >= 30} onClick={() => addTest(true)}>
+                添加隐藏用例
+              </button>
+            </div>
+          </div>
+          {form.tests.length === 0 && (
+            <div className="authoring-empty-tests">
+              <FlaskConical size={22} aria-hidden="true" />
+              <div>
+                <strong>还没有测试数据</strong>
+                <p className="fine">
+                  没有用例就无法验证和发布。先点“添加公开样例”，填入输入 stdin 与期望输出；
+                  再添加至少一条隐藏用例用于正式判分。
+                </p>
+              </div>
+            </div>
+          )}
+          <h4>公开样例（学生可见）</h4>
+          {publicTests.length === 0 ? (
+            <p className="fine muted">暂无公开样例。</p>
+          ) : (
+            <ul className="authoring-tests" aria-label="公开样例">
+              {publicTests.map(renderTestRow)}
+            </ul>
+          )}
+          <h4>隐藏测试（仅评测使用，不进入学生端）</h4>
+          {hiddenTests.length === 0 ? (
+            <p className="fine muted">暂无隐藏测试。</p>
+          ) : (
+            <ul className="authoring-tests" aria-label="隐藏测试">
+              {hiddenTests.map(renderTestRow)}
+            </ul>
+          )}
+          <TestCaseImport draft={draft} disabled={locked || dirty} onSaved={row => { adopt(row); setNotice("测试用例已追加并保存，请重新执行标准解验证。"); }} />
+        </section>
 
-      <TestCaseImport draft={draft} disabled={locked || dirty} onSaved={row => { adopt(row); setNotice("测试用例已追加并保存，请重新执行标准解验证。"); }} />
-      <div className="authoring-testhead">
-        <h3>
-          测试用例（{form.tests.length}；验证/发布要求 3..30 且至少 1 公开 + 1 隐藏）
-        </h3>
-        <div className="tags">
-          <button type="button" className="secondary" disabled={locked || form.tests.length >= 30} onClick={() => addTest(false)}>
-            添加公开样例
-          </button>
-          <button type="button" className="secondary" disabled={locked || form.tests.length >= 30} onClick={() => addTest(true)}>
-            添加隐藏用例
-          </button>
-        </div>
-      </div>
-      {form.tests.length === 0 && (
-        <Empty>还没有测试用例。草稿可先保存，验证与发布前需补齐。</Empty>
-      )}
-      <h4>公开样例（学生可见）</h4>
-      {publicTests.length === 0 ? (
-        <p className="fine muted">暂无公开样例。</p>
-      ) : (
-        <ul className="authoring-tests" aria-label="公开样例">
-          {publicTests.map(renderTestRow)}
-        </ul>
-      )}
-      <h4>隐藏测试（仅评测使用，不进入学生端）</h4>
-      {hiddenTests.length === 0 ? (
-        <p className="fine muted">暂无隐藏测试。</p>
-      ) : (
-        <ul className="authoring-tests" aria-label="隐藏测试">
-          {hiddenTests.map(renderTestRow)}
-        </ul>
-      )}
-
-      <h3>标准解验证（真实 Judge0）</h3>
-      {validation ? (
-        <div className="authoring-validation">
-          <p>
-            <Badge
-              tone={
-                validation.status === "passed"
-                  ? "mint"
-                  : ["queued", "running"].includes(validation.status)
-                    ? undefined
-                    : "amber"
-              }
-            >
-              {VALIDATION_STATUS_LABELS[validation.status]}
-            </Badge>{" "}
-            <small className="muted">
-              {`报告 ${validation.id} · 评测通道 ${
-                validation.judge_mode === "test_mock"
-                  ? "test_mock（测试标记，非真实评测）"
-                  : validation.judge_mode
-              }`}
-            </small>
-          </p>
-          {["queued", "running"].includes(validation.status) && (
-            <p className="picker-state" role="status">
-              {`验证中… 已完成 ${validation.progress.completed} / ${validation.progress.total} 个用例`}
+        <section className="authoring-block" id="authoring-solution" data-step="solution">
+          <header className="authoring-block-head">
+            <h3><Code2 size={16} aria-hidden="true" />标准解与验证</h3>
+            <p className="fine">
+              标准答案只用于发布前自检：用它逐条运行上面的测试数据，全部通过才能发布。它不进入学生端，也不参与学生判分。
+            </p>
+          </header>
+          <label className="authoring-solution-code">
+            标准答案代码（教师私有，仅用于验证与发布，不进入学生端）
+            <textarea
+              aria-label="标准答案代码"
+              maxLength={30000}
+              rows={8}
+              className="mono"
+              disabled={locked}
+              value={form.reference_code}
+              onChange={(e) => patch((f) => ({ ...f, reference_code: e.target.value }))}
+            />
+          </label>
+          <fieldset className="authoring-weights">
+            <legend>评分权重（非负且合计为 1）</legend>
+            {WEIGHT_KEYS.map((k) => (
+              <label key={k}>
+                {WEIGHT_LABELS[k]}
+                <input
+                  type="number"
+                  step="0.05"
+                  min={0}
+                  max={1}
+                  aria-label={`权重 ${WEIGHT_LABELS[k]}`}
+                  disabled={locked}
+                  value={form.weights[k] ?? "0"}
+                  onChange={(e) =>
+                    patch((f) => ({ ...f, weights: { ...f.weights, [k]: e.target.value } }))
+                  }
+                />
+              </label>
+            ))}
+          </fieldset>
+          <h4>标准解验证（真实 Judge0）</h4>
+          {validation ? (
+            <div className="authoring-validation">
+              <p>
+                <Badge
+                  tone={
+                    validation.status === "passed"
+                      ? "mint"
+                      : ["queued", "running"].includes(validation.status)
+                        ? undefined
+                        : "amber"
+                  }
+                >
+                  {VALIDATION_STATUS_LABELS[validation.status]}
+                </Badge>{" "}
+                <small className="muted">
+                  {`报告 ${validation.id} · 评测通道 ${
+                    validation.judge_mode === "test_mock"
+                      ? "test_mock（测试标记，非真实评测）"
+                      : validation.judge_mode
+                  }`}
+                </small>
+              </p>
+              {["queued", "running"].includes(validation.status) && (
+                <p className="picker-state" role="status">
+                  {`验证中… 已完成 ${validation.progress.completed} / ${validation.progress.total} 个用例`}
+                </p>
+              )}
+              {validation.status === "stale" && (
+                <p className="notice">该报告对应的内容已修改，结果仅作历史参考，请重新验证。</p>
+              )}
+              {validation.error_code && (
+                <p className="fine">{`错误码：${validation.error_code}`}</p>
+              )}
+              {["service_error", "stale"].includes(validation.status) && (
+                <p className="notice">本次验证已终止。未完成用例的执行结果未确认，不表示仍在排队；不会自动重发验证。</p>
+              )}
+            </div>
+          ) : (
+            <p className="fine muted">
+              尚未发起验证。验证会用标准答案逐例运行全部测试（真实 Judge0），全部通过才能发布。
             </p>
           )}
-          {validation.status === "stale" && (
-            <p className="notice">该报告对应的内容已修改，结果仅作历史参考，请重新验证。</p>
-          )}
-          {validation.error_code && (
-            <p className="fine">{`错误码：${validation.error_code}`}</p>
-          )}
-          {["service_error", "stale"].includes(validation.status) && (
-            <p className="notice">本次验证已终止。未完成用例的执行结果未确认，不表示仍在排队；不会自动重发验证。</p>
-          )}
-        </div>
-      ) : (
-        <p className="fine muted">
-          尚未发起验证。验证会用标准答案逐例运行全部测试（真实 Judge0），全部通过才能发布。
-        </p>
-      )}
+        </section>
 
-      {draft.status === "validated" && (
-        <div className="notice authoring-publish">
-          <span>后端已确认本草稿验证通过（validated），可以发布为正式题。</span>
-          <button
-            type="button"
-            className="primary"
-            disabled={locked || dirty}
-            title={dirty ? "存在未保存修改；保存会使当前验证失效，需重新验证后再发布" : undefined}
-            onClick={publish}
-          >
-            {publishing ? "发布中…" : "发布为正式题"}
-          </button>
-        </div>
-      )}
-      {publishResult && (
-        <div className="notice" role="status">
-          {`已发布为正式题 ${publishResult.problem_id}。${
-            publishResult.student_visible
-              ? "当前规则下学生可见。"
-              : "尚未进入当前课程版学生绑定，学生暂不可见；请在课程编排中关联并发布课程。"
-          }`}
-        </div>
-      )}
+        <section className="authoring-block" id="authoring-release" data-step="release">
+          <header className="authoring-block-head">
+            <h3><Rocket size={16} aria-hidden="true" />发布</h3>
+            <p className="fine">下面是后端在验证与发布时会校验的项。全部满足并通过验证后，才能发布为正式题。</p>
+          </header>
+          <ul className="authoring-checklist" aria-label="发布就绪清单">
+            {requirements.map((r) => (
+              <li key={r.id} data-ok={r.ok ? "yes" : "no"}>
+                {r.ok ? <Check size={13} aria-hidden="true" /> : <AlertTriangle size={13} aria-hidden="true" />}
+                <span>{r.label}</span>
+                {!r.ok && (
+                  <button type="button" className="text-link" onClick={() => jump(r.step)}>
+                    去补齐
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {draft.status === "validated" && (
+            <div className="notice authoring-publish">
+              <span>后端已确认本草稿验证通过（validated），可以发布为正式题。</span>
+            </div>
+          )}
+          {publishResult && (
+            <div className="notice" role="status">
+              {`已发布为正式题 ${publishResult.problem_id}。${
+                publishResult.student_visible
+                  ? "当前规则下学生可见。"
+                  : "尚未进入当前课程版学生绑定，学生暂不可见；请在课程编排中关联并发布课程。"
+              }`}
+            </div>
+          )}
+        </section>
 
-      <div className="authoring-actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={saving || locked}
-          onClick={save}
-        >
-          {saving ? "保存中…" : "保存草稿"}
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={!canValidate || validating}
-          title={dirty ? "请先保存修改，再发起验证" : undefined}
-          onClick={startValidation}
-        >
-          {validating ? "发起中…" : validationId ? "重新验证" : "发起验证"}
-        </button>
-        {dirty && (
-          <small className="muted">
-            有未保存修改；验证与发布针对已保存的修订 r{baseRevision.current ?? draft.revision}。
-          </small>
-        )}
+        <div className="authoring-actionbar">
+          <p className="authoring-actionbar-state" role="status">
+            {missing.length
+              ? `还差 ${missing.length} 项：${missing.slice(0, 3).map((r) => r.label).join("、")}${missing.length > 3 ? " 等" : ""}`
+              : draft.status === "validated"
+                ? "校验项已齐备且验证通过，可以发布。"
+                : "校验项已齐备，可以发起标准解验证。"}
+          </p>
+          <div className="authoring-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={saving || locked}
+              onClick={save}
+            >
+              {saving ? "保存中…" : "保存草稿"}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!canValidate || validating}
+              title={dirty ? "请先保存修改，再发起验证" : missing.length ? `后端将校验：${missing.map((r) => r.label).join("、")}` : undefined}
+              onClick={startValidation}
+            >
+              {validating ? "发起中…" : validationId ? "重新验证" : "发起验证"}
+            </button>
+            {draft.status === "validated" && (
+              <button
+                type="button"
+                className="primary"
+                disabled={locked || dirty}
+                title={dirty ? "存在未保存修改；保存会使当前验证失效，需重新验证后再发布" : undefined}
+                onClick={publish}
+              >
+                {publishing ? "发布中…" : "发布为正式题"}
+              </button>
+            )}
+            {dirty && (
+              <small className="muted">
+                有未保存修改；验证与发布针对已保存的修订 r{baseRevision.current ?? draft.revision}。
+              </small>
+            )}
+          </div>
+        </div>
       </div>
     </Panel>
   );

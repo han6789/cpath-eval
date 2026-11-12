@@ -43,6 +43,59 @@
   gap: 12px;
   align-items: center;
 }
+/* 资料概况压缩成一行指标，替代原来整块“备课工作台”标题区。 */
+.material-facts {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.material-facts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #7d8a84;
+  white-space: nowrap;
+}
+.material-facts svg {
+  flex: none;
+  color: #9aaa9f;
+}
+.material-facts strong {
+  font-size: 17px;
+  font-weight: 650;
+  color: #2c5546;
+  font-variant-numeric: tabular-nums;
+}
+.studio-material-rail .material-workflow > a > svg {
+  flex: none;
+  color: #9aaa9f;
+}
+.studio-material-rail .material-workflow > a[aria-current="step"] > svg {
+  color: var(--teal);
+}
+.materials-workspace ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+.materials-workspace ::-webkit-scrollbar-track {
+  background: #eceff0;
+  border-radius: 999px;
+}
+.materials-workspace ::-webkit-scrollbar-thumb {
+  background: #b9c8c1;
+  border-radius: 999px;
+  border: 2px solid #eceff0;
+}
+.materials-workspace ::-webkit-scrollbar-thumb:hover {
+  background: var(--teal);
+}
+.materials-workspace {
+  scrollbar-width: thin;
+  scrollbar-color: #b9c8c1 #eceff0;
+}
 .material-workspace-toolbar .tabs {
   margin: 0;
 }

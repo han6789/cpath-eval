@@ -15,7 +15,6 @@ import KnowledgeIndexPanel from "./KnowledgeIndexPanel";
 import { materialHref, type MaterialPanel } from "./materialWorkbench";
 import "./materialsWorkspace.css";
 import { FileText, Sparkles, Layers, Database } from "lucide-react";
-import { StudioHeading } from "../../components/Studio";
 
 type EditionSummary = Pick<
   CourseEdition,
@@ -107,60 +106,53 @@ export default function MaterialsWorkspace({
     : 0;
   return (
     <div className="materials-workspace">
-      <section className="studio-material-intro">
-        <StudioHeading label="备课工作台" title="从教学资料，到课程知识">先核对原文，再抽取与审核。每一步都由你掌握。</StudioHeading>
-        <div className="studio-material-facts">
-          <span><FileText size={17} /><strong>{docs.error || !docs.data ? "—" : docs.data.length}</strong>份资料</span>
-          <span><Layers size={17} /><strong>{docs.error || !docs.data ? "—" : docs.data.reduce((n, d) => n + d.chunk_count, 0)}</strong>个文本块</span>
-          <span><Database size={17} /><strong>{docs.error || !docs.data ? "—" : docs.data.filter(d => d.processing ? d.processing.index === "complete" : d.status === "indexed").length}</strong>份索引就绪</span>
-        </div>
-      </section>
+      {!course ? (
+        <Empty>请先从“我的课程”选择课程，再上传教学资料。</Empty>
+      ) : (
       <div className="studio-material-layout">
-      <aside className="studio-material-rail"><p className="studio-overline">课程知识构建</p>
-      <div className="material-workflow" aria-label="知识构建步骤">
-        {[
-          ["library", "1", "整理教学资料"],
-          ["fullbook", "2", "分析与知识审核"],
-        ].map(([id, number, label]) => (
-          <Link
-            key={id}
-            aria-current={
-              panel === id || (id === "library" && panel === "upload")
-                ? "step"
-                : undefined
-            }
-            to={materialHref(course, editionId, id as MaterialPanel)}
-          >
-            <span>{number}</span>
-            {label}
-          </Link>
-        ))}
-        <Link to={teacherHref("curriculum", { courseId: course, editionId })}>
-          <span>3</span>编排课程并发布
+      <aside className="studio-material-rail"><p className="studio-overline">资料与知识</p>
+      <nav className="material-workflow" aria-label="资料与知识工具">
+        <Link
+          aria-current={["library", "upload"].includes(panel) ? "step" : undefined}
+          to={materialHref(course, editionId, "library")}
+        >
+          <FileText size={14} aria-hidden="true" />教学资料
         </Link>
-      </div>
-      <p className="studio-overline" style={{ marginTop: 18 }}>其他</p>
-      <div className="material-workflow" aria-label="其他工具">
+        <Link
+          aria-current={panel === "fullbook" ? "step" : undefined}
+          to={materialHref(course, editionId, "fullbook")}
+        >
+          <Sparkles size={14} aria-hidden="true" />分析与知识审核
+        </Link>
+        <Link
+          aria-current={panel === "extract" ? "step" : undefined}
+          to={materialHref(course, editionId, "extract")}
+        >
+          <Layers size={14} aria-hidden="true" />局部原文抽取
+        </Link>
+        <Link
+          aria-current={panel === "review" ? "step" : undefined}
+          to={materialHref(course, editionId, "review")}
+        >
+          <Database size={14} aria-hidden="true" />候选审核记录
+        </Link>
+        <Link
+          aria-current={panel === "retrieval" ? "step" : undefined}
+          to={materialHref(course, editionId, "retrieval")}
+        >
+          <Database size={14} aria-hidden="true" />检索自检
+        </Link>
         <Link to={teacherHref("graph", { courseId: course, editionId })}>
-          <span>·</span>查看知识地图
+          <Layers size={14} aria-hidden="true" />知识地图
         </Link>
-        <Link to={materialHref(course, editionId, "extract")}>
-          <span>·</span>局部原文抽取
-        </Link>
-        <Link to={materialHref(course, editionId, "review")}>
-          <span>·</span>候选审核记录
-        </Link>
-      </div>
-      <div className="studio-material-note"><Sparkles size={19} /><h3>AI 提议，你来决定</h3><p>知识与关系先成为候选，经教师审核后才能进入课程。</p></div>
+      </nav>
+      <div className="studio-material-note"><Sparkles size={19} /><h3>AI 提议，你来决定</h3><p>知识与关系先成为候选，经教师审核后才能进入课程。跨阶段流程见上方“备课流程”。</p></div>
       </aside><div className="studio-material-content">
       <div className="material-workspace-toolbar">
-        <div className="tabs">
-          <Link
-            className={["library", "upload"].includes(panel) ? "active" : ""}
-            to={materialHref(course, editionId)}
-          >
-            教学资料
-          </Link>
+        <div className="material-facts" aria-label="课程资料概况">
+          <span><FileText size={15} aria-hidden="true" /><strong>{docs.error || !docs.data ? "—" : docs.data.length}</strong>份资料</span>
+          <span><Layers size={15} aria-hidden="true" /><strong>{docs.error || !docs.data ? "—" : docs.data.reduce((n, d) => n + d.chunk_count, 0)}</strong>个文本块</span>
+          <span><Database size={15} aria-hidden="true" /><strong>{docs.error || !docs.data ? "—" : docs.data.filter(d => d.processing ? d.processing.index === "complete" : d.status === "indexed").length}</strong>份索引就绪</span>
         </div>
         {panel === "library" ? (
           <Link
@@ -175,10 +167,6 @@ export default function MaterialsWorkspace({
           </Link>
         )}
       </div>
-      {!course ? (
-        <Empty>请先从“我的课程”选择课程。</Empty>
-      ) : (
-        <>
           {["library", "upload"].includes(panel) && (
             <CourseMaterials
               key={`${course}:${panel}`}
@@ -346,8 +334,8 @@ export default function MaterialsWorkspace({
               onExtract={() => show("extract", inspected.id)}
             />
           )}
-        </>
+    </div></div>
       )}
-    </div></div></div>
+    </div>
   );
 }

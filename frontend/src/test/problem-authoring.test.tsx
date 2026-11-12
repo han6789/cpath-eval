@@ -600,6 +600,109 @@ describe("发布流程", () => {
   });
 });
 
+describe("测试数据可发现性", () => {
+  it("步骤导航常驻，直接显示测试数据条数与公开/隐藏分布", async () => {
+    await openEditor();
+    const rail = screen.getByRole("navigation", { name: "草稿编写步骤" });
+    expect(within(rail).getByRole("button", { name: /2 · 测试数据/ })).toHaveTextContent(
+      "4 条 · 公开 1 · 隐藏 3",
+    );
+    expect(within(rail).getByRole("button", { name: /1 · 题面与知识/ })).toBeInTheDocument();
+    expect(within(rail).getByRole("button", { name: /3 · 标准解与验证/ })).toBeInTheDocument();
+    expect(within(rail).getByRole("button", { name: /4 · 发布/ })).toBeInTheDocument();
+  });
+
+  it("点击步骤导航跳转到对应分区，而不是让教师自己滚长表单", async () => {
+    const user = await openEditor();
+    const calls: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      calls.push(this.id);
+    };
+    try {
+      await user.click(screen.getByRole("button", { name: /2 · 测试数据/ }));
+      await user.click(screen.getByRole("button", { name: /3 · 标准解与验证/ }));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+    expect(calls).toEqual(["authoring-tests", "authoring-solution"]);
+  });
+
+  it("空用例草稿给出明确空态与实时未满足的要求", async () => {
+    draftState = makeDraft({ content: { ...structuredClone(draftContent), tests: [] } });
+    await openEditor();
+    expect(screen.getByText("还没有测试数据")).toBeInTheDocument();
+    expect(screen.getByText("用例 0 / 3–30")).toBeInTheDocument();
+    expect(screen.getByText("公开样例 0 / ≥1")).toBeInTheDocument();
+    expect(screen.getByText("隐藏用例 0 / ≥1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "添加公开样例" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "添加隐藏用例" })).toBeEnabled();
+  });
+
+  it("添加公开样例后要求条转为满足", async () => {
+    draftState = makeDraft({ content: { ...structuredClone(draftContent), tests: [] } });
+    const user = await openEditor();
+    expect(screen.getByText("公开样例 0 / ≥1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "添加公开样例" }));
+    expect(screen.getByText("公开样例 1 / ≥1")).toBeInTheDocument();
+    expect(screen.getByText("用例 1 / 3–30")).toBeInTheDocument();
+    expect(screen.queryByText("还没有测试数据")).not.toBeInTheDocument();
+  });
+
+  it("显示空白字符把行尾空格与末尾换行显形，避免格式误判", async () => {
+    draftState = makeDraft({
+      content: {
+        ...structuredClone(draftContent),
+        tests: [
+          { id: "t-pub-1", stdin: "5\n", expected_output: "15 \n", hidden: false, weight: 50, knowledge_ids: [], explanation: "" },
+          { id: "t-hide-1", stdin: "6", expected_output: "21", hidden: true, weight: 50, knowledge_ids: [], explanation: "" },
+        ],
+      },
+    });
+    const user = await openEditor();
+    expect(screen.getByText("1 行 · 4 字符 · 末尾有换行")).toBeInTheDocument();
+    expect(screen.queryByText("␣")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("显示空白字符"));
+    const publicList = screen.getByLabelText("公开样例");
+    expect(within(publicList).getByText("15␣⏎")).toBeInTheDocument();
+    const hiddenList = screen.getByLabelText("隐藏测试");
+    expect(within(hiddenList).getByText("21", { selector: ".authoring-whitespace" })).toBeInTheDocument();
+    expect(screen.getAllByText(/末尾无换行/).length).toBeGreaterThan(0);
+  });
+
+  it("发布就绪清单逐项反映后端硬性要求，缺项可一键跳到对应分区", async () => {
+    draftState = makeDraft({
+      content: { ...structuredClone(draftContent), reference_code: "", output_description: "" },
+    });
+    const user = await openEditor();
+    const checklist = screen.getByLabelText("发布就绪清单");
+    expect(within(checklist).getByText("标题").closest("li")).toHaveAttribute("data-ok", "yes");
+    expect(within(checklist).getByText("输出说明").closest("li")).toHaveAttribute("data-ok", "no");
+    expect(within(checklist).getByText("标准答案代码").closest("li")).toHaveAttribute("data-ok", "no");
+    expect(screen.getByText(/还差 2 项：输出说明、标准答案代码/)).toBeInTheDocument();
+    const calls: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      calls.push(this.id);
+    };
+    try {
+      await user.click(within(checklist).getAllByRole("button", { name: "去补齐" })[0]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+    expect(calls).toEqual(["authoring-statement"]);
+  });
+
+  it("保存与验证操作只有一份且常驻操作条，不随分区滚动消失", async () => {
+    await openEditor();
+    expect(screen.getAllByRole("button", { name: "保存草稿" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /发起验证|重新验证/ })).toHaveLength(1);
+    const bar = screen.getByRole("button", { name: "保存草稿" }).closest(".authoring-actionbar");
+    expect(bar).not.toBeNull();
+    expect(bar!.querySelector(".authoring-actionbar-state")).not.toBeNull();
+  });
+});
+
 describe("正式题库页签", () => {
   it("test_mock: switching the outer course resets the picker scope and selected problem", async () => {
     const original = vi.mocked(api).getMockImplementation()!;

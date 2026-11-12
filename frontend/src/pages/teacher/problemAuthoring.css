@@ -5,6 +5,28 @@
   flex: 1;
   min-width: 200px;
 }
+
+/* 出题工作台的配色取自本学科：题面用教材墨绿，测试数据用评测琥珀，
+   标准解用电蓝，发布用通过绿；红色只用于真正的缺项与失败。 */
+.authoring-shell {
+  --author-ink: #0e3b31;
+  --author-statement: #176d5c;
+  --author-statement-soft: #e7f2ec;
+  --author-tests: #a85c22;
+  --author-tests-soft: #faefe3;
+  --author-solution: #2f4fa8;
+  --author-solution-soft: #e9eefa;
+  --author-release: #1c7a4f;
+  --author-release-soft: #e4f4ea;
+  --author-danger: #b3261e;
+  --author-danger-soft: #fbeaea;
+  --author-warn: #8a6a12;
+  --author-warm: #faf8f5;
+  --author-track: #eceff0;
+  position: relative;
+  scroll-margin-top: 16px;
+}
+
 .authoring-statusbar {
   display: flex;
   align-items: center;
@@ -12,6 +34,163 @@
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
+
+/* 缺测试数据时在第一屏就直说，并给出直达动作，而不是让教师自己发现。 */
+.authoring-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 15px;
+  margin: 10px 0 4px;
+  border: 1px solid #edc9c5;
+  border-left: 3px solid var(--author-danger);
+  border-radius: 10px;
+  background: var(--author-danger-soft);
+  color: #7d2019;
+}
+.authoring-alert > svg {
+  flex: none;
+  color: var(--author-danger);
+}
+.authoring-alert > div {
+  flex: 1;
+  min-width: 200px;
+}
+.authoring-alert strong {
+  display: block;
+  font-size: 12.5px;
+  margin-bottom: 2px;
+}
+.authoring-alert p {
+  margin: 0;
+  color: #8c4a43;
+}
+
+/* 步骤导航常驻视口顶部：教师任何时候都能一眼看到测试数据还差多少，并一键跳过去。 */
+.authoring-rail {
+  position: sticky;
+  top: 8px;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 9px;
+  margin: 12px 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(115deg, #f3f8f5, #fbf5ee 48%, #eef2fb);
+  box-shadow: 0 4px 16px #12332a14;
+}
+.authoring-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #ffffffb8;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+.authoring-step:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px #12332a1a;
+}
+.authoring-step:focus-visible {
+  outline: 2px solid var(--author-statement);
+  outline-offset: 2px;
+}
+.authoring-step[aria-current="step"] {
+  background: #fff;
+  border-color: currentColor;
+  box-shadow: 0 3px 12px #12332a1f;
+}
+.authoring-step[data-step="statement"] { color: var(--author-statement); }
+.authoring-step[data-step="tests"] { color: var(--author-tests); }
+.authoring-step[data-step="solution"] { color: var(--author-solution); }
+.authoring-step[data-step="release"] { color: var(--author-release); }
+.authoring-step-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: currentColor;
+  color: #fff;
+}
+.authoring-step[data-state="todo"] .authoring-step-mark {
+  background: var(--author-danger);
+}
+.authoring-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.45;
+}
+.authoring-step-text strong {
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.authoring-step-text small {
+  font-size: 10px;
+  color: #6d7a74;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.authoring-block {
+  scroll-margin-top: 96px;
+  padding: 18px 0 22px;
+  border-top: 1px solid var(--line);
+}
+.authoring-block:first-of-type {
+  border-top: 0;
+  padding-top: 4px;
+}
+.authoring-block-head {
+  margin-bottom: 12px;
+  padding-left: 12px;
+  border-left: 3px solid var(--author-statement);
+}
+.authoring-block[data-step="tests"] .authoring-block-head { border-left-color: var(--author-tests); }
+.authoring-block[data-step="solution"] .authoring-block-head { border-left-color: var(--author-solution); }
+.authoring-block[data-step="release"] .authoring-block-head { border-left-color: var(--author-release); }
+.authoring-block-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--author-ink);
+  margin: 0 0 4px;
+}
+.authoring-block[data-step="statement"] .authoring-block-head h3 svg { color: var(--author-statement); }
+.authoring-block[data-step="tests"] .authoring-block-head h3 svg { color: var(--author-tests); }
+.authoring-block[data-step="solution"] .authoring-block-head h3 svg { color: var(--author-solution); }
+.authoring-block[data-step="release"] .authoring-block-head h3 svg { color: var(--author-release); }
+.authoring-block-head p {
+  margin: 0;
+  max-width: 76ch;
+}
+.authoring-block h4 {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #4a5a53;
+  margin: 18px 0 8px;
+}
+
 .authoring-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -29,26 +208,117 @@
 .authoring-form .span2 {
   grid-column: 1 / -1;
 }
+.authoring-solution-code {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .authoring-weights {
-  grid-column: 1 / -1;
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px;
+  margin-top: 12px;
 }
 .authoring-weights label {
   flex: 1;
   min-width: 100px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 测试数据：三条硬性要求实时可见，空态直接给出下一步动作。 */
+.authoring-req {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  margin-bottom: 12px;
+  border: 1px solid #e6dccd;
+  border-radius: 10px;
+  background: var(--author-tests-soft);
+}
+.authoring-req-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: #fff;
+  color: var(--author-tests);
+}
+.authoring-req-chip[data-ok="yes"] {
+  border-color: var(--author-release);
+  color: var(--author-release);
+}
+.authoring-req-chip[data-ok="no"] {
+  border-color: var(--author-danger);
+  color: var(--author-danger);
+  background: var(--author-danger-soft);
+}
+.authoring-req-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-size: 11px;
+  color: #6b5a44;
+  cursor: pointer;
 }
 .authoring-testhead {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.authoring-testhead p {
+  margin: 0;
+  max-width: 62ch;
+}
+.authoring-testhead .tags {
+  display: flex;
+  gap: 8px;
   flex-wrap: wrap;
 }
+.authoring-empty-tests {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px dashed var(--author-tests);
+  border-radius: 12px;
+  background: var(--author-tests-soft);
+  color: #6b4a24;
+}
+.authoring-empty-tests svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--author-tests);
+}
+.authoring-empty-tests strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+  color: #5a3d1c;
+}
+.authoring-empty-tests p {
+  margin: 0;
+  max-width: 70ch;
+}
+
 .authoring-tests {
   list-style: none;
   margin: 0 0 12px;
@@ -59,9 +329,14 @@
 }
 .authoring-test {
   border: 1px solid var(--line);
+  border-left: 3px solid var(--author-tests);
   border-radius: 10px;
-  padding: 10px;
+  padding: 11px 13px;
   background: #fff;
+}
+.authoring-test[data-visibility="hidden"] {
+  border-left-color: var(--author-solution);
+  background: #fcfdff;
 }
 .authoring-test-head {
   display: flex;
@@ -69,15 +344,40 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+.authoring-test-head .tags {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
 .authoring-test-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
   margin-top: 8px;
 }
 .authoring-test textarea,
 .authoring-test input {
   width: 100%;
+}
+.authoring-shape {
+  font-size: 10px;
+  color: #7d8781;
+  font-variant-numeric: tabular-nums;
+}
+.authoring-whitespace {
+  margin: 3px 0 0;
+  padding: 7px 9px;
+  border: 1px solid #e3e8e5;
+  border-radius: 7px;
+  background: var(--author-warm);
+  color: var(--author-tests);
+  font-size: 11.5px;
+  line-height: 1.7;
+  max-height: 132px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .authoring-test pre {
   max-height: 160px;
@@ -108,23 +408,116 @@
   gap: 4px;
   font-size: 12px;
 }
+
+.authoring-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 7px;
+}
+.authoring-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  font-size: 11.5px;
+}
+.authoring-checklist li[data-ok="yes"] {
+  border-color: #cfe6d8;
+  background: var(--author-release-soft);
+  color: #14603c;
+}
+.authoring-checklist li[data-ok="no"] {
+  border-color: #edc9c5;
+  background: var(--author-danger-soft);
+  color: var(--author-danger);
+}
+.authoring-checklist li svg { flex: none; }
+.authoring-checklist li span { flex: 1; min-width: 0; }
+
+/* 操作条常驻底部：保存/验证/发布不再需要滚到长表单末尾去找。 */
+.authoring-actionbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(115deg, #f4f9f6, #fbf6ef 55%, #eef2fb);
+  box-shadow: 0 -3px 16px #12332a14;
+}
+.authoring-actionbar-state {
+  margin: 0;
+  font-size: 11.5px;
+  color: #4d5b55;
+  max-width: 52ch;
+}
 .authoring-actions {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  margin-top: 12px;
 }
 .authoring-publish {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+/* 滚动条沿用工作台配色，而不是浏览器默认灰。 */
+.authoring-shell ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+.authoring-shell ::-webkit-scrollbar-track {
+  background: var(--author-track);
+  border-radius: 999px;
+}
+.authoring-shell ::-webkit-scrollbar-thumb {
+  background: #b9c8c1;
+  border-radius: 999px;
+  border: 2px solid var(--author-track);
+}
+.authoring-shell ::-webkit-scrollbar-thumb:hover {
+  background: var(--author-statement);
+}
+.authoring-shell {
+  scrollbar-width: thin;
+  scrollbar-color: #b9c8c1 var(--author-track);
+}
+
+@media (max-width: 900px) {
+  .authoring-rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .authoring-req-toggle {
+    margin-left: 0;
+  }
 }
 @media (max-width: 640px) {
   .authoring-form,
   .authoring-test-grid {
     grid-template-columns: 1fr;
+  }
+  .authoring-rail {
+    grid-template-columns: 1fr;
+  }
+  .authoring-actionbar {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

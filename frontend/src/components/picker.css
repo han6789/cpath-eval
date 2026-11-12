@@ -131,6 +131,29 @@
 .picker-compact .picker-result {
   padding: 6px 8px;
 }
+/* 内嵌在长表单里的选择器不能让结果列表无限撑高，否则后面的必填分区被推到几屏之外。 */
+.picker-compact .picker-results {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #b9c8c1 #eceff0;
+}
+.picker-compact .picker-results::-webkit-scrollbar {
+  width: 9px;
+}
+.picker-compact .picker-results::-webkit-scrollbar-track {
+  background: #eceff0;
+  border-radius: 999px;
+}
+.picker-compact .picker-results::-webkit-scrollbar-thumb {
+  background: #b9c8c1;
+  border-radius: 999px;
+  border: 2px solid #eceff0;
+}
+.picker-compact .picker-results::-webkit-scrollbar-thumb:hover {
+  background: var(--teal);
+}
 @media (max-width: 640px) {
   .picker-toolbar {
     flex-direction: column;
