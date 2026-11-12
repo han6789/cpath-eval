@@ -1,4 +1,4 @@
-import { Sparkles, BookOpen } from "lucide-react";
+import { Sparkles, BookOpen, Code2, ListChecks } from "lucide-react";
 import { LearningOutline } from "../../components/Studio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -18,6 +18,9 @@ import type { State, Submission, User } from "../../types";
 import LessonBlocks from "./LessonBlocks";
 import LessonGraph, { type KnowledgeStatusInfo } from "./LessonGraph";
 import LessonTutor from "./LessonTutor";
+import { ObjectiveCard, ProblemCard, SectionTaskBar } from "./TaskPointCards";
+import { objectivePracticeHref, objectiveProgress, type ReadingState } from "./taskPoints";
+import { useCourseTasks } from "./useCourseTasks";
 import { usePositionSync } from "./usePositionSync";
 import "./studentLearning.css";
 
@@ -106,6 +109,14 @@ export default function SectionPage() {
   const index = sections.findIndex((s) => s.id === sectionId);
   const prev = index > 0 ? sections[index - 1] : null;
   const next = index >= 0 && index < sections.length - 1 ? sections[index + 1] : null;
+
+  const sectionIds = useMemo(() => sections.map((s) => s.id), [sections]);
+  const tasks = useCourseTasks({
+    courseId,
+    editionId: structure?.status === "published" ? activeEdition : null,
+    sectionIds,
+    summary: position.summary,
+  });
 
   const statesById = useMemo(() => {
     const map = new Map<string, KnowledgeStatusInfo>();
@@ -345,6 +356,26 @@ export default function SectionPage() {
         : null
     : null;
 
+  const readBlockIds = new Set(position.view.readBlockIds);
+  const readingDone = lesson.blocks.filter((b) => readBlockIds.has(b.id)).length;
+  const readingUnknown = position.view.progressRevision === null;
+  const readingState: ReadingState =
+    readingDone >= lesson.blocks.length ? "read" : readingDone > 0 ? "in_progress" : "not_started";
+  const objectiveTasks = tasks.board.bySection.get(sectionId)?.objective ?? [];
+  const objective = objectiveProgress(objectiveTasks);
+  const programmingAccepted = practiceResources.filter(
+    (r) => practiceFacts.get(r.id)?.has_accepted,
+  ).length;
+  const catalogUnknown = !!tasks.catalogError || tasks.loading;
+  const jumpToPractice = () =>
+    document.getElementById("section-practice")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  const jumpToReading = () => {
+    const unread = lesson.blocks.find((b) => !readBlockIds.has(b.id));
+    const el = unread ? document.getElementById(`block-${unread.id}`) : null;
+    if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    else jumpToPractice();
+  };
+
   return (
     <div className="studio-reading-page">
       <nav className="lesson-breadcrumb" aria-label="课程位置">
@@ -370,6 +401,15 @@ export default function SectionPage() {
         <LearningOutline structure={structure} courseId={courseId!} sectionId={sectionId!} readSectionIds={position.summary?.sections.filter(s => s.reading_state === "read").map(s => s.section_id)} />
         <div className="lesson-main">
           <p className="studio-reading-label"><BookOpen size={15} />课程正文 <span>阅读、思考，再动手练习</span></p>
+          <SectionTaskBar
+            reading={{ done: readingDone, total: lesson.blocks.length, state: readingState }}
+            readingUnknown={readingUnknown}
+            objective={objective}
+            programming={{ total: practiceResources.length, accepted: programmingAccepted }}
+            catalogUnknown={catalogUnknown}
+            onJumpReading={jumpToReading}
+            onJumpPractice={jumpToPractice}
+          />
           <div className="lesson-meta">
             <Badge>正文已保存</Badge>
             {position.view.status === "saving" && <Badge tone="amber">位置保存中…</Badge>}
@@ -439,6 +479,72 @@ export default function SectionPage() {
               void downloadCitation(documentId, documentName)
             }
           />
+          <section className="section-practice" id="section-practice">
+            <div className="section-practice-head">
+              <h2><Code2 size={17} aria-hidden="true" />本节练习</h2>
+              <Link className="text-link" to={scopedHref(`/practice?type=single_choice&section=${encodeURIComponent(sectionId!)}`, { courseId, editionId: lessonRead.edition_id })}>本节客观题练习 →</Link>
+            </div>
+            <p className="section-practice-note">
+              阅读任务点与练习分开记录：读完不等于练过，评测通过也不代表本节正文已全部阅读。
+              {tasks.attemptsError
+                ? "客观题作答记录暂不可用，这里只列出题目。"
+                : objective.total > 0
+                  ? "客观题状态取本人最近 100 条作答记录，更早的作答可能不在其中。"
+                  : ""}
+            </p>
+            {tasks.catalogError && (
+              <p className="task-board-warning" role="status">
+                课程题目读取失败，客观题列表可能不完整。
+                <button type="button" className="text-link" onClick={tasks.retry}>重新读取</button>
+              </p>
+            )}
+            {practiceResources.length > 0 && (
+              <ul className="task-cards">
+                {practiceResources.map((r) => {
+                  const facts = practiceFacts.get(r.id);
+                  const blocked = !!facts && !facts.admission.ready;
+                  const meta = tasks.problemsById.get(r.id);
+                  const status = facts?.has_accepted
+                    ? { tone: "mint", label: "已通过（历史正式评测）" }
+                    : facts?.latest
+                      ? { tone: "amber", label: `最近评测：${statusLabel[facts.latest.status] ?? facts.latest.status}` }
+                      : { tone: "neutral", label: "暂无评测记录" };
+                  return (
+                    <ProblemCard
+                      key={r.id}
+                      title={r.title}
+                      href={r.available && !blocked ? practicesHref(r.id) : null}
+                      difficulty={meta?.difficulty ?? null}
+                      excerpt={meta?.description_excerpt}
+                      tags={meta?.knowledge_tags ?? []}
+                      status={status}
+                      blocked={r.available && blocked}
+                      blockedReason={facts?.admission.message}
+                      unavailable={!r.available}
+                      demo={r.is_demo}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+            {objectiveTasks.length > 0 && (
+              <ul className="task-cards">
+                {objectiveTasks.map((task) => (
+                  <ObjectiveCard
+                    key={task.question.id}
+                    task={task}
+                    href={objectivePracticeHref(courseId!, lessonRead.edition_id, task.question)}
+                  />
+                ))}
+              </ul>
+            )}
+            {practiceResources.length === 0 && objectiveTasks.length === 0 && (
+              <Empty>
+                <ListChecks size={16} aria-hidden="true" /> 本节还没有关联的练习题。
+                {catalogUnknown ? "题目列表仍在读取或暂不可用。" : "可以先完成阅读任务点，或到课程题库继续练习。"}
+              </Empty>
+            )}
+          </section>
           <div className="lesson-nav">
             {prev ? (
               <Link
@@ -467,41 +573,10 @@ export default function SectionPage() {
             context={{ course_id: courseId!, edition_id: lessonRead.edition_id, section_id: sectionId!, content_revision: lessonRead.content_revision }}
             blocks={lesson.blocks} pendingPrompt={tutorPrompt} onConsumed={() => setTutorPrompt(null)} />
 
-          <Panel title="练习与资源（本节关联）">
-            <p><Link className="text-link" to={`/practice?course=${encodeURIComponent(courseId!)}&edition=${encodeURIComponent(lessonRead.edition_id)}&section=${encodeURIComponent(sectionId!)}&type=single_choice`}>本节客观题练习 →</Link></p>
+          <Panel title="本节资料">
+            <p><Link className="text-link" to="#section-practice" onClick={(e) => { e.preventDefault(); jumpToPractice(); }}>本节练习与任务点 →</Link></p>
             {downloadError && <ErrorBox error={downloadError} />}
             <ul className="lesson-resources">
-              {practiceResources.map((r) => {
-                const facts = practiceFacts.get(r.id);
-                const admissionBlocked = !!facts && !facts.admission.ready;
-                return (
-                  <li key={r.id}>
-                    {r.available && !admissionBlocked ? (
-                      <Link className="resource-link" to={practicesHref(r.id)}>
-                        {r.title} →
-                      </Link>
-                    ) : r.available && admissionBlocked ? (
-                      <button type="button" className="secondary" disabled title={facts!.admission.message}>
-                        {r.title}（暂不可进入）
-                      </button>
-                    ) : (
-                      <span>{r.title} · 资源已不可用</span>
-                    )}
-                    {r.is_demo && <Badge>演示</Badge>}
-                    {/* 已阅、掌握度与评测通过是不同事实，分别呈现（契约 §4.1） */}
-                    {facts?.has_accepted && <Badge tone="mint">已通过（历史正式评测）</Badge>}
-                    {!facts?.has_accepted && facts?.latest && (
-                      <Badge tone="amber">
-                        {`最近评测：${statusLabel[facts.latest.status] ?? facts.latest.status}`}
-                      </Badge>
-                    )}
-                    {!facts && <Badge>暂无评测记录</Badge>}
-                    {admissionBlocked && (
-                      <p className="fine">{facts!.admission.message}</p>
-                    )}
-                  </li>
-                );
-              })}
               {otherResources.map((r) => {
                 const content = cardContent(structure, r);
                 return (
@@ -529,7 +604,7 @@ export default function SectionPage() {
                   </li>
                 );
               })}
-              {lesson.resources.length === 0 && <li>本节尚未关联可用资源。</li>}
+              {otherResources.length === 0 && <li>本节尚未关联可下载的资料。</li>}
             </ul>
           </Panel>
           <Panel title="先修与本节知识">

@@ -24,6 +24,16 @@ export type ObjectiveResult = {
   blank_feedback: { index: number; correct: boolean }[];
 };
 export const questionRequestId = () => crypto.randomUUID();
+export function listCourseQuestions(
+  courseId: string,
+  params: { expectedEditionId?: string | null; sectionId?: string; pageSize?: number } = {},
+  options: { signal?: AbortSignal } = {},
+): Promise<QuestionPage> {
+  const query = new URLSearchParams({ page: "1", page_size: String(params.pageSize ?? 100) });
+  if (params.expectedEditionId) query.set("expected_edition_id", params.expectedEditionId);
+  if (params.sectionId) query.set("section_id", params.sectionId);
+  return api<QuestionPage>(`/courses/${encodeURIComponent(courseId)}/questions?${query}`, { signal: options.signal });
+}
 export const readPrivateQuestion = (id: string, signal?: AbortSignal) => api<PrivateQuestion>(`/teacher/questions/${encodeURIComponent(id)}`, { signal });
 export const saveObjectiveQuestion = (course: string, content: ObjectiveContent, requestId: string, previous: PrivateQuestion | null) => previous ? put<PrivateQuestion>(`/teacher/questions/${previous.id}`, { revision: previous.revision, content }) : post<PrivateQuestion>(`/teacher/courses/${encodeURIComponent(course)}/questions`, { request_id: requestId, content });
 export const publishObjectiveQuestion = (row: PrivateQuestion) => post<PrivateQuestion>(`/teacher/questions/${row.id}/publish`, { revision: row.revision });

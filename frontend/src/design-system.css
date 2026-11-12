@@ -244,6 +244,12 @@
   .studio-material-rail > .studio-overline, .studio-material-note { display: none; }
   .studio-material-rail { padding: 0; }
 }
+@media (max-width: 860px) {
+  .studio-course-hero { grid-template-columns: 1fr; }
+  .studio-course-hero .studio-course-cover { order: -1; min-height: 128px; padding: 22px; }
+  .studio-course-hero-content { padding: 24px; }
+  .studio-course-hero-content h1 { font-size: 23px; }
+}
 @media (max-width: 780px) {
   .studio-reading-layout.lesson-layout { grid-template-columns: 1fr; }
   .studio-learning-outline nav { grid-template-columns: repeat(2,minmax(0,1fr)); }

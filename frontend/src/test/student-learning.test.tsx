@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -152,6 +152,31 @@ let summaryOk = false;
 let summaryState: ReturnType<typeof summaryFactory>;
 let lessonAvailability: "available" | "unavailable" = "available";
 let structureEdition = "ed-1";
+
+// 任务点来源：课程客观题、课程题库、本人最近作答记录。
+let catalogOk = true;
+let attemptsOk = true;
+const objectiveQuestion = {
+  id: "q-1", course_id: "c1", revision: 1, kind: "single_choice", title: "while 循环执行次数",
+  prompt: "…", options: [{ id: "A", text: "0" }], blank_count: 0, blank_case_sensitive: [],
+  points: 100, difficulty: 2, section_id: "s2", knowledge_points: [{ id: "k1", name: "while 循环" }],
+  source_type: "teacher",
+};
+const catalogProblems = [
+  {
+    id: "p-1", course_id: "c1", title: "累加到N", difficulty: 3, is_demo: false,
+    description_excerpt: "读入 n，输出 1 到 n 的和。", knowledge_ids: ["k1"],
+    knowledge_tags: [{ id: "k1", name: "while 循环" }], publication_scope: "published",
+    authoring_verification: "passed_at_publish", latest_status: "wrong_answer", has_accepted: false,
+  },
+  {
+    id: "p-2", course_id: "c1", title: "统计字符出现次数", difficulty: 1, is_demo: false,
+    description_excerpt: "尚未挂到任何小节的课程题。", knowledge_ids: [], knowledge_tags: [],
+    publication_scope: "published", authoring_verification: "passed_at_publish",
+  },
+];
+let objectiveAttempts = [{ question_id: "q-1", correct: true, created_at: "2026-11-03T00:00:00Z" }];
+
 type PutBehavior = { mode: "ok" } | { mode: "conflict" } | { mode: "unknown" } | { mode: "error" } | { mode: "deferred" };
 let putBehavior: PutBehavior = { mode: "ok" };
 let deferredPut: { resolve: (v: unknown) => void; promise: Promise<unknown> } | null = null;
@@ -209,6 +234,24 @@ function installMock() {
       if (!summaryOk) throw new ApiError("Not Found", 404);
       return structuredClone(summaryState) as never;
     }
+    if (url.startsWith("/courses/c1/questions")) {
+      if (!catalogOk) throw new ApiError("题库暂不可用", 503);
+      return { items: [objectiveQuestion], total: 1, page: 1, page_size: 100 } as never;
+    }
+    if (url.startsWith("/problems?")) {
+      if (!catalogOk) throw new ApiError("题库暂不可用", 503);
+      return {
+        items: catalogProblems,
+        total: catalogProblems.length,
+        page: 1,
+        page_size: 100,
+        scope: { course_id: "c1", edition_id: "ed-1", edition_revision: 1 },
+      } as never;
+    }
+    if (url === "/learning/report") {
+      if (!attemptsOk) throw new ApiError("作答记录暂不可用", 503);
+      return { objective_attempts: objectiveAttempts } as never;
+    }
     if (url === "/learning/states")
       return [
         { knowledge_id: "k1", name: "while 循环", chapter: "第4章", mastery: 0.8, observations: 3, confidence_interval: [0.6, 0.9], evidence_weight: 1, data_source: "submission" },
@@ -249,6 +292,9 @@ beforeEach(() => {
   summaryState = summaryFactory();
   lessonAvailability = "available";
   structureEdition = "ed-1";
+  catalogOk = true;
+  attemptsOk = true;
+  objectiveAttempts = [{ question_id: "q-1", correct: true, created_at: "2026-11-03T00:00:00Z" }];
   putBehavior = { mode: "ok" };
   deferredPut = null;
   putBodies.length = 0;
@@ -767,5 +813,111 @@ describe("来源参数与路由工具", () => {
       new URLSearchParams("from_course=c1&from_section=s2&from_edition=ed-1&from_content_revision=2&from_block=b3"),
     )!;
     expect(courseSourceSectionHref(source)).toBe("/courses/c1/sections/s2?edition=ed-1#block-b3");
+  });
+});
+
+describe("任务点视图", () => {
+  function readTwoBlocks() {
+    summaryOk = true;
+    summaryState = summaryFactory({
+      sections: summaryFactory().sections.map((s) =>
+        s.section_id === "s2" ? { ...s, read_block_ids: ["b1", "b2"], reading_state: "in_progress" } : s,
+      ),
+    });
+  }
+
+  it("test_mock: 章节目录按小节呈现三类任务点，章节进度分母不随筛选变化", async () => {
+    const user = userEvent.setup();
+    readTwoBlocks();
+    renderAt("/courses/c1/chapters");
+    expect(await screen.findByText("客观题 1")).toBeInTheDocument();
+    expect(screen.getByText("阅读 2/5")).toBeInTheDocument();
+    expect(screen.getByText("编程题 1")).toBeInTheDocument();
+    // 第4章两个小节都未读完；第5章正文待补，进度仍然按全部小节计。
+    expect(screen.getAllByText("已读完 0/2")).toHaveLength(2);
+    await user.selectOptions(screen.getByLabelText("按阅读状态筛选"), "read");
+    expect(screen.getByText("没有匹配的小节，请调整搜索或章节筛选。")).toBeInTheDocument();
+    expect(screen.getByText("课程任务点")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("按阅读状态筛选"), "unread");
+    expect(screen.getByText("4.1 for 循环")).toBeInTheDocument();
+    expect(screen.getByText("4.2 while 循环")).toBeInTheDocument();
+    expect(screen.queryByText("5.1 数组")).not.toBeInTheDocument();
+  });
+
+  it("test_mock: 课程题库中未挂小节的题单独列出，不猜测归属", async () => {
+    readTwoBlocks();
+    renderAt("/courses/c1/chapters");
+    expect(await screen.findByText("课程题库（未挂到小节）")).toBeInTheDocument();
+    const loose = screen.getByRole("link", { name: "统计字符出现次数 →" });
+    expect(loose).toHaveAttribute("href", "/practice/p-2");
+    expect(screen.queryByRole("link", { name: "累加到N →" })).not.toBeInTheDocument();
+  });
+
+  it("test_mock: 题库读取失败时任务点显示未知而不是零题", async () => {
+    readTwoBlocks();
+    catalogOk = false;
+    renderAt("/courses/c1/chapters");
+    expect(await screen.findByText(/课程题目读取失败，题量可能不完整/)).toBeInTheDocument();
+    expect(screen.getAllByText("客观题 —")).toHaveLength(4);
+    expect(screen.getAllByText("编程题 —")).toHaveLength(4);
+    expect(screen.queryByText("课程题库（未挂到小节）")).not.toBeInTheDocument();
+  });
+
+  it("test_mock: 课程首页展示任务点看板与精确续学位置", async () => {
+    summaryOk = true;
+    summaryState = summaryFactory({
+      totals: { sections: 4, available_sections: 2, read_sections: 1 },
+      position: { section_id: "s2", content_revision: 2, block_id: "b3", offset_ratio: 0.4, updated_at: "2026-10-27T00:00:00Z" },
+      resume: { status: "current", source_edition_id: "ed-1", section_id: "s2", block_id: "b3", offset_ratio: 0.4, href: "/courses/c1/sections/s2?edition=ed-1#block-b3" },
+    });
+    renderAt("/courses/c1");
+    expect(await screen.findByText(/1 题有作答记录（取最近 100 条）/)).toBeInTheDocument();
+    expect(screen.getByText("课程任务点")).toBeInTheDocument();
+    expect(screen.getByText("阅读任务点")).toBeInTheDocument();
+    expect(screen.getByText("客观题答对")).toBeInTheDocument();
+    expect(screen.getByText("编程题通过")).toBeInTheDocument();
+    expect(screen.getByText(/上次读到《4.2 while 循环》/)).toBeInTheDocument();
+    expect(screen.getByText("任务点只记录读过、做过、通过过；不合成成绩，也不代表知识点掌握度。")).toBeInTheDocument();
+  });
+
+  it("test_mock: 小节页把本节练习渲染成题目卡片，客观题状态来自真实作答记录", async () => {
+    readTwoBlocks();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    expect(await screen.findByLabelText("本节任务点")).toBeInTheDocument();
+    expect(screen.getByText("阅读 2/5")).toBeInTheDocument();
+    const objective = screen.getByRole("link", { name: "while 循环执行次数 →" });
+    expect(objective).toHaveAttribute("href", "/practice?type=single_choice&course=c1&question=q-1&edition=ed-1");
+    expect(screen.getByText("已答对")).toBeInTheDocument();
+    expect(screen.getByText("单选题")).toBeInTheDocument();
+    expect(screen.getAllByText("基础")).toHaveLength(1);
+    expect(screen.getAllByText("中等")).toHaveLength(1);
+    expect(screen.getByText("读入 n，输出 1 到 n 的和。")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "累加到N →" })).toHaveAttribute(
+      "href",
+      "/practice/p-1?from_course=c1&from_section=s2&from_edition=ed-1&from_content_revision=2",
+    );
+  });
+
+  it("test_mock: 作答记录不可用时只列题目，不声称未作答", async () => {
+    readTwoBlocks();
+    attemptsOk = false;
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    expect(await screen.findByText("暂无记录")).toBeInTheDocument();
+    expect(screen.getByText(/客观题作答记录暂不可用，这里只列出题目/)).toBeInTheDocument();
+    expect(screen.queryByText("已答对")).not.toBeInTheDocument();
+  });
+
+  it("test_mock: 任务点阅读条跳转到第一个未读块，全部读完后跳转本节练习", async () => {
+    readTwoBlocks();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const user = userEvent.setup();
+    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    const bar = await screen.findByLabelText("本节任务点");
+    await user.click(within(bar).getByRole("button", { name: /阅读 2\/5/ }));
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(document.getElementById("block-b3")).toBeTruthy();
+    await user.click(within(bar).getByRole("button", { name: /客观题 1/ }));
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 });

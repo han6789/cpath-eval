@@ -48,6 +48,25 @@ export async function getLearningSummary(
   );
 }
 
+// 客观题没有"按课程汇总本人作答"的接口；学习报告只返回本人最近 100 条作答记录。
+// 因此这里的事实只能表述为"最近记录"，不能据此断言某题从未作答。
+export const OBJECTIVE_RECORD_WINDOW = 100;
+
+export type ObjectiveAttemptFact = {
+  question_id: string;
+  correct: boolean;
+  created_at: string;
+};
+
+export async function getRecentObjectiveAttempts(
+  options: { signal?: AbortSignal } = {},
+): Promise<ObjectiveAttemptFact[]> {
+  const report = await api<{ objective_attempts?: ObjectiveAttemptFact[] }>("/learning/report", {
+    signal: options.signal,
+  });
+  return report.objective_attempts ?? [];
+}
+
 export async function putLearningPosition(
   courseId: string,
   payload: LearningPositionWrite,
