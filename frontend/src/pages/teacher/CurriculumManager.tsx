@@ -11,7 +11,7 @@ import LessonContentEditor from "./LessonContentEditor";
 import AuthoringOutline from "./AuthoringOutline";
 import PublicationCheck, { PublishConfirmation } from "./PublicationCheck";
 import KnowledgeIndexPanel from "./KnowledgeIndexPanel";
-import { authoringDraftKey, clearAuthoringDraft, clearAuthoringEditionDrafts, readAuthoringDraft, storeAuthoringDraft, useAuthoringLeaveProtection } from "./authoringDrafts";
+import { authoringDraftKey, clearAuthoringDraft, readAuthoringDraft, storeAuthoringDraft, useAuthoringLeaveProtection } from "./authoringDrafts";
 import { CheckCircle2, FileText, Layers, Link2, ShieldCheck } from "lucide-react";
 import "./authoringWorkspace.css";
 import type {
@@ -21,7 +21,7 @@ import type {
   CurriculumRelation,
   CurriculumResource,
 } from "../../curriculumTypes";
-import type { LessonCatalogItem } from "../../lessonTypes";
+import { readLessons, type LessonCatalogItem } from "../../lessonTypes";
 
 type CatalogItem = {
   kind: CurriculumResource["kind"];
@@ -31,7 +31,7 @@ type CatalogItem = {
 };
 type Recovery = {
   scope: string; course: string; id?: string; stage: string; revision?: number;
-  baseline?: string | null; beforeIds?: string[]; conflict?: boolean;
+  baseline?: string | null; beforeIds?: string[]; conflict?: boolean; section?: string;
 };
 const labels: Record<string, string> = {
   draft: "草稿",
@@ -80,7 +80,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     "student",
   );
   const [lessonSectionId, setLessonSectionId] = useState(initialSectionId || "");
-  const [lessonReloadKey, setLessonReloadKey] = useState(0);
+  const [lessonReloadKeys, setLessonReloadKeys] = useState<Record<string, number>>({});
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [lessonDirty, setLessonDirty] = useState<Record<string, boolean>>({});
   const [visitedSections, setVisitedSections] = useState<string[]>(initialSectionId ? [initialSectionId] : []);
@@ -256,12 +256,14 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     mutationFn: async ({
       stage,
       run,
+      section,
     }: {
       stage: string;
       run: () => Promise<CourseEdition>;
+      section?: string;
     }) =>
       write(
-        { scope, course, id: edition?.id, stage, revision: edition?.revision },
+        { scope, course, id: edition?.id, stage, revision: edition?.revision, section },
         run,
       ),
     onSuccess: written,
@@ -416,15 +418,34 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
             <p className="fine">只读取服务器当前状态，不代表上次请求一定成功；不会自动覆盖本地输入。
               {!verify.data.length && " 未找到可核对版本不代表未保存，请稍后再查。"}
               {verify.data.length > 1 && " 存在多个可能版本，无法唯一确认，请逐一人工核对。"}</p>
-            {verify.data.map(row => <div key={row.id}>
-              <p>服务器第 {row.number} 版 · {labels[row.status]} · 修订号 {row.revision} · {row.current ? "当前有效" : "非当前指针"}</p>
-              <details><summary>查看服务器课程内容</summary><pre>{JSON.stringify(row.curriculum, null, 2)}</pre></details>
-              <button className="secondary" disabled={verify.data.length !== 1} onClick={() => {
-                clearAuthoringEditionDrafts(row.course_id, row.id);
-                remember(row); setRecovery(null); verify.reset(); action.reset(); create.reset(); lessonWrite.reset();
-                setLessonReloadKey(k => k + 1);
-              }}>采用服务器版本（替换本地草稿）</button>
-            </div>)}
+            {verify.data.map(row => {
+              const conflictSection = currentRecovery.section
+                ? row.curriculum.nodes.find(n => n.id === currentRecovery.section)
+                : undefined;
+              const conflictLesson = currentRecovery.section
+                ? readLessons(row.curriculum).find(l => l.section_id === currentRecovery.section)
+                : undefined;
+              const chapters = row.curriculum.nodes.filter(n => n.kind === "Chapter").length;
+              const sections = row.curriculum.nodes.filter(n => n.kind === "Section").length;
+              const writtenSections = readLessons(row.curriculum).filter(l => l.content_revision > 0).length;
+              const scopeLabel = conflictSection ? `《${conflictSection.name}》这一节的本地草稿` : "本地课程结构草稿";
+              return <div key={row.id}>
+                <p>服务器第 {row.number} 版 · {labels[row.status]} · 修订号 {row.revision} · {row.current ? "当前有效" : "非当前指针"}</p>
+                <p className="fine">
+                  服务器内容：{chapters} 章 · {sections} 节 · {writtenSections} 节已有正文。
+                  {conflictSection && ` 本次冲突的小节《${conflictSection.name}》在服务器上是第 ${conflictLesson?.content_revision ?? 0} 次内容修订${conflictLesson ? `，共 ${conflictLesson.blocks.length} 个内容块` : "，尚无正文"}。`}
+                </p>
+                <p className="fine">下一步只会替换{scopeLabel}，其它小节的未保存修改保留。</p>
+                <button className="secondary" disabled={verify.data.length !== 1} onClick={() => {
+                  clearAuthoringDraft(authoringDraftKey(row.course_id, row.id, currentRecovery.section ?? "structure"));
+                  remember(row); setRecovery(null); verify.reset(); action.reset(); create.reset(); lessonWrite.reset();
+                  if (currentRecovery.section) {
+                    const id = currentRecovery.section;
+                    setLessonReloadKeys(previous => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }));
+                  }
+                }}>采用服务器版本（替换本地草稿）</button>
+              </div>;
+            })}
           </>}
           <button className="secondary" disabled={verify.isPending} onClick={() => {
             setRecovery(null); verify.reset(); action.reset(); create.reset();
@@ -968,8 +989,8 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                   </select>
                 </label>
                 {studio && structureDirty && <p className="notice">课程结构或资源存在本地修改。请先“保存草稿”，再编辑正文，避免两类写入互相覆盖。</p>}
-                {(studio ? lessonSections.filter(s => visitedSections.includes(s.id) || s.id === lessonSection?.id) : lessonSection ? [lessonSection] : []).map(section => <div key={`${edition!.id}:${section.id}:${lessonReloadKey}`} hidden={section.id !== lessonSection?.id}><LessonContentEditor
-                    key={`${edition!.id}:${section.id}:${lessonReloadKey}`}
+                {(studio ? lessonSections.filter(s => visitedSections.includes(s.id) || s.id === lessonSection?.id) : lessonSection ? [lessonSection] : []).map(section => <div key={`${edition!.id}:${section.id}:${lessonReloadKeys[section.id] ?? 0}`} hidden={section.id !== lessonSection?.id}><LessonContentEditor
+                    key={`${edition!.id}:${section.id}:${lessonReloadKeys[section.id] ?? 0}`}
                     edition={edition!}
                     curriculum={content}
                     section={section}
@@ -980,8 +1001,8 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                     busy={busy || (studio && (structureDirty || nodeFormDirty))}
                     onEdition={row => { if (row.id === activeEdition.current) remember(row); }}
                     onRecovered={() => { setRecovery(null); verify.reset(); lessonWrite.reset(); }}
-                    onWrite={async (stage, run) =>
-                      (await lessonWrite.mutateAsync({ stage, run })).row
+                    onWrite={async (stage, run, sectionId) =>
+                      (await lessonWrite.mutateAsync({ stage, run, section: sectionId })).row
                     }
                   /></div>)}
               </>

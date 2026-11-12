@@ -150,6 +150,60 @@ it("test_mock: restored old drafts keep their captured revision and a 409 retain
   expect(put).toHaveBeenCalledTimes(1);
 });
 
+it("test_mock: 先保存上一节不会让已打开的下一节保存误报冲突", async () => {
+  const state = server(edition()); mount(workspace());
+  // 两节同时处于编辑态时会有同名字段，只取当前可见那一节的输入。
+  const visible = (label: string) => screen.getAllByLabelText(label).find(el => !el.closest("[hidden]"))!;
+  // 先打开第二节，让它的编辑器在旧修订号上挂载并保留在后台。
+  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  const outline = screen.getByRole("navigation", { name: "教师课程目录" });
+  await userEvent.click(within(outline).getByRole("button", { name: /第二小节/ }));
+  await userEvent.click(screen.getByRole("button", { name: "编辑小节正文" }));
+  await userEvent.clear(visible("学习目标文本"));
+  await userEvent.type(visible("学习目标文本"), "第二节的新目标");
+  await userEvent.type(visible("正文保存理由"), "修订第二节");
+  // 回到第一节先保存，整版 revision 由 3 推进到 4。
+  await userEvent.click(within(outline).getByRole("button", { name: /第一小节/ }));
+  await userEvent.clear(visible("学习目标文本"));
+  await userEvent.type(visible("学习目标文本"), "第一节的新目标");
+  await userEvent.type(visible("正文保存理由"), "修订第一节");
+  await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+  await waitFor(() => expect(state.current().revision).toBe(4));
+  // 第二节仍保留本地输入，且保存应使用最新整版修订号，而不是弹冲突恢复。
+  await userEvent.click(within(outline).getByRole("button", { name: /第二小节/ }));
+  expect(visible("学习目标文本")).toHaveValue("第二节的新目标");
+  await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(put).mock.calls[1][0]).toContain("/sections/two/lesson");
+  expect(vi.mocked(put).mock.calls[1][1]).toMatchObject({ revision: 4, content_revision: 3 });
+  expect(screen.queryByText(/请求未得到可确认结果/)).not.toBeInTheDocument();
+  expect(state.current().revision).toBe(5);
+});
+
+it("test_mock: 冲突恢复只替换当前小节草稿，其它小节未保存修改保留", async () => {
+  const row = edition(); server(row);
+  const keep = toWriteContent(lesson("one")); keep.title = "第一节未保存的正文";
+  storeAuthoringDraft(authoringDraftKey("c", "v9", "one"), { draft: keep, draftVersion: { edition: 3, content: 3 }, reason: "第一节仍在改" });
+  const stale = toWriteContent(lesson("two")); stale.title = "第二节旧输入";
+  storeAuthoringDraft(authoringDraftKey("c", "v9", "two"), { draft: stale, draftVersion: { edition: 1, content: 3 }, reason: "恢复旧输入" });
+  mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  const outline = screen.getByRole("navigation", { name: "教师课程目录" });
+  await userEvent.click(within(outline).getByRole("button", { name: /第二小节/ }));
+  await userEvent.click(screen.getByRole("button", { name: "恢复本地正文" }));
+  await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
+  await screen.findByText(/请求未得到可确认结果；课程、版本/);
+  await userEvent.click(screen.getByRole("button", { name: "核对服务器版本" }));
+  // 恢复面板给人类可读摘要，不再甩原始 JSON。
+  expect(await screen.findByText(/服务器内容：1 章 · 2 节 · 2 节已有正文/)).toBeInTheDocument();
+  expect(screen.getByText(/本次冲突的小节《第二小节》/)).toBeInTheDocument();
+  expect(screen.getByText(/只会替换《第二小节》这一节的本地草稿/)).toBeInTheDocument();
+  expect(screen.queryByText(/"course-ontology.v2"/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "采用服务器版本（替换本地草稿）" }));
+  expect(sessionStorage.getItem(authoringDraftKey("c", "v9", "two"))).toBeNull();
+  expect(sessionStorage.getItem(authoringDraftKey("c", "v9", "one"))).not.toBeNull();
+});
+
 it("test_mock: pending AI proposal cannot silently replace adopted teacher content", async () => {
   const row = edition();
   if (row.curriculum.version !== "course-ontology.v2") throw new Error("fixture");

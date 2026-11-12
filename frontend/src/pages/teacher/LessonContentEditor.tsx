@@ -268,6 +268,7 @@ export default function LessonContentEditor({
   onWrite: (
     stage: string,
     run: () => Promise<CourseEdition>,
+    section?: string,
   ) => Promise<CourseEdition>;
   onRecovered?: () => void;
   studio?: boolean;
@@ -411,6 +412,7 @@ export default function LessonContentEditor({
             ...(focus.trim() ? { teaching_focus: focus.trim() } : {}),
           },
         ),
+        section.id,
       );
     },
     onSuccess: row => {
@@ -438,6 +440,7 @@ export default function LessonContentEditor({
             `/teacher/course-editions/${edition.id}/sections/${section.id}/lesson-generations/${pending.id}/resolve`,
             { revision: edition.revision, action, reason },
           ),
+        section.id,
       );
     },
     onSuccess: row => {
@@ -465,6 +468,7 @@ export default function LessonContentEditor({
             content: draft,
           },
         ),
+        section.id,
       );
     },
     onSuccess: row => {
@@ -484,6 +488,20 @@ export default function LessonContentEditor({
     retry: false,
     mutationFn: () => api<CourseEdition>(`/teacher/course-editions/${edition.id}`),
   });
+
+  // 保存任意一节都会推进整版 revision。只跟进本次编辑期间亲眼看到的整版推进
+  // （例如刚保存了上一节），否则"先保存上一节"会让本节保存误报 409 并诱发丢稿。
+  // 两种情况不跟进：本节 content_revision 变了（真冲突）；会话恢复的旧草稿一开始就落后
+  // （没见证过推进，不能静默套用新修订号）。
+  const seenEditionRevision = useRef<number | null>(null);
+  useEffect(() => {
+    const previous = seenEditionRevision.current;
+    seenEditionRevision.current = edition.revision;
+    if (!draftVersion || previous === null || previous !== draftVersion.edition) return;
+    if ((lesson?.content_revision ?? 0) !== draftVersion.content) return;
+    if (edition.revision !== draftVersion.edition)
+      setDraftVersion({ edition: edition.revision, content: draftVersion.content });
+  }, [edition.revision, lesson?.content_revision, draftVersion]);
 
   const writing =
     busy || generate.isPending || resolve.isPending || save.isPending || !!attempt?.uncertain;

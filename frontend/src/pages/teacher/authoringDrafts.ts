@@ -10,10 +10,6 @@ export function storeAuthoringDraft(key: string, value: unknown): boolean {
 export function clearAuthoringDraft(key: string) {
   try { sessionStorage.removeItem(key); } catch { /* In-memory input is still available. */ }
 }
-export function clearAuthoringEditionDrafts(course: string, edition: string) {
-  const prefix = `cpatheval-authoring:${course}:${edition}:`;
-  try { Object.keys(sessionStorage).filter(key => key.startsWith(prefix)).forEach(clearAuthoringDraft); } catch { /* No storage access. */ }
-}
 
 /** Native leave warning; session drafts also retain input across browser back/refresh. */
 export function useAuthoringLeaveProtection(active: boolean) {
