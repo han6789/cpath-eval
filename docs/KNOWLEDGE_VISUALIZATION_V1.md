@@ -38,4 +38,4 @@
 
 本版不含任意代码执行轨迹、指针地址数值、复杂控制流、递归/堆内存、AI 自动生成、视频导出或 Manim。真实程序运行继续只使用 Judge0。
 
-自动验证与外部验收结果见 [实施状态](IMPLEMENTATION_STATUS.md)。浏览器页面检查使用明确标记的 `test_mock` 离线真实组件；不是连接真实 API、数据库或 Judge0 的端到端验收。按用户本轮要求不做窄屏验收。
+自动验证与外部验收结果见 [实施状态](IMPLEMENTATION_STATUS.md)。初版使用 `test_mock` 离线组件检查；2026-11-16 已补做本机真实 API、既有 SQLite、师生浏览器流程及一个真实 Judge0 C 组合样例，详见 [真实联通记录](VISUALIZATION_LIVE_ACCEPTANCE_20261116.md)。正式判题队列/worker、PostgreSQL 与正式部署仍未验收。按用户要求不做窄屏验收。
