@@ -6,6 +6,7 @@ import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
 import { newStableId } from "../../lessonTypes";
 import type { AttributedText, LessonWriteBlock } from "../../lessonTypes";
 import LessonContentPreview from "./LessonContentPreview";
+import KnowledgeVisualization from "../../components/KnowledgeVisualization";
 import {
   bodyStatus,
   type BodyWorkspace,
@@ -46,6 +47,8 @@ const labels: Record<string, string> = {
   correction: "更正说明",
   counterexample: "反例说明",
   prompt: "检查问题",
+  caption: "演示说明",
+  visualization: "知识可视化",
 };
 
 export default function BatchLessonWorkspace({
@@ -949,6 +952,7 @@ function BodyEditor({
                 <summary>
                   {index + 1}. {labels[block.type]}
                 </summary>
+                {block.type === "visualization" && <KnowledgeVisualization title={block.title} spec={block.spec} />}
                 {!readonly && <button type="button" className="text-link"
                   disabled={shown.content.blocks.length <= 1 || Object.values(shown.coverage).some(ids => ids.includes(block.id))}
                   title="知识覆盖所引用的段落须保留；其他段落可按教学需要移除"

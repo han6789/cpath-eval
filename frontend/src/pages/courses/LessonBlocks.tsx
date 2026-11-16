@@ -1,4 +1,5 @@
 import AnswerMarkdown from "../../components/tutor/AnswerMarkdown";
+import KnowledgeVisualization from "../../components/KnowledgeVisualization";
 import { useState } from "react";
 import { Badge, Empty } from "../../components";
 import {
@@ -107,6 +108,7 @@ export default function LessonBlocks({
             {block.type === "objective" && (
               <AttributedView text={block.body} citationsById={citationsById} onDownloadCitation={onDownloadCitation} />
             )}
+            {block.type === "visualization" && <><KnowledgeVisualization title={block.title} spec={block.spec} /><AttributedView label="演示说明" text={block.caption} citationsById={citationsById} onDownloadCitation={onDownloadCitation} /></>}
             {block.type === "explanation" && (
               <AttributedView text={block.body} citationsById={citationsById} onDownloadCitation={onDownloadCitation} />
             )}

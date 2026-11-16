@@ -1,0 +1,305 @@
+.knowledge-visualization {
+  border: 1px solid #cddfd9;
+  border-radius: 14px;
+  background: #fff;
+  color: #193b35;
+  overflow: hidden;
+  margin: 12px 0;
+  min-width: 0;
+}
+.kv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 4px;
+}
+.kv-header > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kv-header h4 {
+  margin: 0;
+  font-size: 17px;
+}
+.kv-badge {
+  background: #e6f2ed;
+  color: #256b58;
+  font-size: 12px;
+  border-radius: 5px;
+  padding: 4px 7px;
+  white-space: nowrap;
+}
+.kv-disclaimer {
+  margin: 8px 20px 18px;
+  font-size: 12px;
+  color: #657a75;
+  line-height: 1.7;
+}
+.kv-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 18px;
+  padding: 0 20px;
+}
+.kv-stage h5 {
+  font-size: 12px;
+  color: #648077;
+  margin: 0 0 12px;
+  letter-spacing: 0.04em;
+}
+.kv-code {
+  background: #f4f7f6;
+  border: 1px solid #e0e8e4;
+  border-radius: 10px;
+  padding: 16px 0;
+  min-width: 0;
+  overflow: auto;
+}
+.kv-code h5 {
+  padding: 0 16px;
+}
+.kv-code ol {
+  list-style: decimal;
+  margin: 0;
+  padding-left: 44px;
+  font-size: 13px;
+  line-height: 2.1;
+  min-width: max-content;
+}
+.kv-code li {
+  padding: 0 14px 0 8px;
+  color: #50655e;
+}
+.kv-code li::marker {
+  color: #8b9d94;
+}
+.kv-code code {
+  white-space: pre;
+  font-family: Consolas, monospace;
+}
+.kv-code .kv-current {
+  background: #d9eee4;
+  color: #123e31;
+  box-shadow: inset 3px 0 #298365;
+}
+.kv-scene {
+  padding: 16px 0;
+  min-width: 0;
+}
+.kv-array {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.kv-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 68px;
+  padding: 10px 7px;
+  border: 1px solid #d7e0dc;
+  border-radius: 8px;
+  background: #f9fbfa;
+  font-size: 11px;
+}
+.kv-cell strong {
+  font:
+    600 21px Consolas,
+    monospace;
+  color: #1e4437;
+}
+.kv-cell small {
+  font-size: 10px;
+  white-space: nowrap;
+}
+.kv-selected {
+  border: 2px solid #298365;
+  padding: 9px 6px;
+  background: #eaf5ee;
+}
+.kv-changed {
+  border-color: #a6761d;
+  background: #fff4d8;
+}
+.kv-pointer {
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+.kv-variables {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 16px;
+}
+.kv-variables caption {
+  text-align: left;
+  color: #657a75;
+  font-size: 12px;
+  padding-bottom: 6px;
+}
+.kv-variables th,
+.kv-variables td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #e2eae5;
+  text-align: left;
+}
+.kv-narration {
+  padding: 13px 16px;
+  background: #edf5f0;
+  border-radius: 8px;
+  margin: 16px 20px;
+  line-height: 1.7;
+  min-height: 50px;
+  font-size: 14px;
+}
+.kv-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0 20px 18px;
+}
+.kv-controls button {
+  margin: 0;
+}
+.knowledge-visualization .kv-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin: 0 0 0 auto;
+}
+.kv-controls select {
+  width: auto;
+  min-width: 80px;
+}
+.kv-experiment {
+  border-top: 1px solid #e2eae5;
+  padding: 14px 20px;
+}
+.kv-experiment summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.kv-parameters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.kv-parameters label {
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.kv-parameters input,
+.kv-parameters select {
+  width: 100%;
+  min-width: 0;
+}
+.kv-wide {
+  grid-column: 1/-1;
+}
+.kv-flow {
+  padding: 12px;
+  background: #f2f7f4;
+  border-radius: 8px;
+  line-height: 2;
+  font-size: 13px;
+}
+.kv-flow-current {
+  font-weight: 700;
+  color: #167456;
+}
+.kv-flow small {
+  display: block;
+  font-size: 11px;
+  color: #657a75;
+}
+.kv-dialog {
+  margin: auto;
+  inset: 0;
+  width: min(1160px, 94vw);
+  max-height: 92vh;
+  border: 1px solid #cadbd3;
+  border-radius: 16px;
+  padding: 24px;
+  background: #f9fbfa;
+  color: #193b35;
+  overflow: auto;
+}
+.kv-dialog::backdrop {
+  background: #102e2966;
+}
+.kv-dialog-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: start;
+}
+.kv-dialog-head h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+.kv-dialog-head button {
+  white-space: nowrap;
+}
+.kv-dialog-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.65fr) minmax(0, 1.5fr);
+  gap: 24px;
+  margin-top: 20px;
+}
+.kv-dialog-grid > div {
+  min-width: 0;
+}
+.kv-dialog-grid > div > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.kv-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.kv-dialog-foot p {
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .kv-stage,
+  .kv-dialog-grid {
+    grid-template-columns: 1fr;
+  }
+  .kv-header {
+    align-items: start;
+  }
+  .kv-header > div {
+    flex-wrap: wrap;
+  }
+  .kv-header > .fine {
+    display: none;
+  }
+  .kv-dialog {
+    padding: 16px;
+  }
+  .kv-controls label {
+    margin-left: 0;
+  }
+  .kv-parameters {
+    grid-template-columns: 1fr;
+  }
+  .kv-stage {
+    gap: 0;
+  }
+}

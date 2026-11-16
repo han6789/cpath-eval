@@ -9,9 +9,10 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from .course_contract import Contract, Curriculum, SourceRef, StableId
+from .visualization_contract import VisualizationSpec
 
 Origin = Literal["textbook_quote", "textbook_based", "ai_supplement", "inference", "teacher"]
-BlockType = Literal["objective", "explanation", "code", "pitfall", "check"]
+BlockType = Literal["objective", "explanation", "code", "pitfall", "check", "visualization"]
 RELATION_KINDS = {"PREREQUISITE_OF", "SIMILAR_TO", "INDICATES_GAP_IN"}
 RESOURCE_KINDS = {"problem", "project", "card", "document"}
 
@@ -121,12 +122,27 @@ class CheckBlock(Contract):
         return self
 
 
+class VisualizationBlock(Contract):
+    id: StableId
+    type: Literal["visualization"] = "visualization"
+    title: str = Field(min_length=1, max_length=120)
+    caption: AttributedText
+    spec: VisualizationSpec
+
+    @model_validator(mode="after")
+    def limits(self):
+        if not self.title.strip():
+            raise ValueError("可视化标题不能为空")
+        _regular_text(self.caption, "演示说明")
+        return self
+
+
 ReadBlock = Annotated[
-    ObjectiveBlock | ExplanationBlock | CodeBlock | PitfallBlock | CheckBlock,
+    ObjectiveBlock | ExplanationBlock | CodeBlock | PitfallBlock | CheckBlock | VisualizationBlock,
     Field(discriminator="type"),
 ]
 WriteBlock = Annotated[
-    ObjectiveBlock | ExplanationBlock | CodeBlockWrite | PitfallBlock | CheckBlock,
+    ObjectiveBlock | ExplanationBlock | CodeBlockWrite | PitfallBlock | CheckBlock | VisualizationBlock,
     Field(discriminator="type"),
 ]
 
@@ -134,7 +150,9 @@ WriteBlock = Annotated[
 def block_texts(blocks):
     for block in blocks:
         label = getattr(block, "id", None) or getattr(block, "key", "block")
-        for name in ("body", "code", "explanation", "mistake", "correction", "counterexample", "prompt"):
+        for name in (
+            "body", "code", "explanation", "mistake", "correction", "counterexample", "prompt", "caption"
+        ):
             value = getattr(block, name, None)
             if isinstance(value, AttributedText):
                 yield f"{label}.{name}", value

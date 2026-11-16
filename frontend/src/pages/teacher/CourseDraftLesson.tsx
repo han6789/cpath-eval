@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { ErrorBox, Loading } from "../../components";
 import AnswerMarkdown from "../../components/tutor/AnswerMarkdown";
+import KnowledgeVisualization from "../../components/KnowledgeVisualization";
 import { CODE_MAX, EXPLANATION_MAX, TEXT_MAX, newStableId } from "../../lessonTypes";
 import type { AttributedText, LessonWriteBlock } from "../../lessonTypes";
 import type { BodyBundle, BodyDetail, BodyWorkspace } from "./bodyTypes";
@@ -12,7 +13,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const fields = (block: LessonWriteBlock) => Object.entries(block)
   .filter(([, value]) => value && typeof value === "object" && "origin" in value)
   .map(([key, value]) => [key, value as AttributedText] as const);
-const fieldName: Record<string, string> = { body: "讲义", code: "代码", explanation: "代码说明", mistake: "常见错误", correction: "更正", counterexample: "反例", prompt: "课堂问题" };
+const fieldName: Record<string, string> = { body: "讲义", code: "代码", explanation: "代码说明", mistake: "常见错误", correction: "更正", counterexample: "反例", prompt: "课堂问题", caption: "演示说明" };
 function bundle(item: BodyDetail): { value: BodyBundle | null; generation: string | null } {
   if (item.content) return { value: { content: item.content, coverage: item.coverage,
     example_tests: item.example_tests, code_checks: item.code_checks, warnings: [] }, generation: null };
@@ -75,6 +76,7 @@ function LessonDraft({ item, body, path, onDirty, onSaved }: {
     {(save.error || code.error) && <ErrorBox error={save.error || code.error} />}
     {shown.warnings.length > 0 && <details><summary>本节待核对提醒 · {shown.warnings.length}</summary>{shown.warnings.map((warning, i) => <p key={i}>{warning}</p>)}</details>}
     {shown.content.blocks.map((block, index) => <section key={block.id} className="draft-paragraph">
+      {block.type === "visualization" && <KnowledgeVisualization title={block.title} spec={block.spec} />}
       {fields(block).map(([key, text]) => draft ? <label key={key}>{fieldName[key] || key}
         <textarea aria-label={`编辑${index + 1}-${fieldName[key] || key}`} value={text.text}
           maxLength={key === "code" ? CODE_MAX : block.type === "explanation" ? EXPLANATION_MAX : TEXT_MAX}

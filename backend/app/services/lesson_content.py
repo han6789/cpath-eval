@@ -293,7 +293,9 @@ def _check_text_sources(text, citations):
 
 def _texts(blocks):
     for block in blocks:
-        for name in ("body", "code", "explanation", "mistake", "correction", "counterexample", "prompt"):
+        for name in (
+            "body", "code", "explanation", "mistake", "correction", "counterexample", "prompt", "caption"
+        ):
             value = getattr(block, name, None)
             if isinstance(value, AttributedText):
                 yield value
@@ -975,6 +977,13 @@ def save(db, user, edition_id, section_id, request: SaveLessonRequest):
 
 def _student_block(block):
     common = {"id": block.id, "type": block.type}
+    if block.type == "visualization":
+        return {
+            **common,
+            "title": block.title,
+            "caption": block.caption.model_dump(),
+            "spec": block.spec.model_dump(),
+        }
     if block.type == "objective":
         return {**common, "body": block.body.model_dump()}
     if block.type == "explanation":

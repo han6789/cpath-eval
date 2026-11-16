@@ -74,6 +74,48 @@ function server(initial: CourseEdition) {
 }
 const workspace = (initialWorkspace = "lessons") => <CurriculumManager studio initialCourseId="c" initialEditionId="v9" initialWorkspace={initialWorkspace} initialSectionId="one" />;
 
+it("test_mock: compose, cancel, insert after code, save and edit a visualization without executing code", async () => {
+  const state = server(edition()); mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("button", { name: "添加可视化示意" }));
+  let dialog = screen.getByRole("dialog", { name: "添加知识可视化" });
+  expect(within(dialog).getByText(/不解析或执行原代码/)).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("可视化模板"), { target: { value: "pointer" } });
+  fireEvent.change(within(dialog).getByLabelText("随后改指向下标"), { target: { value: "3" } });
+  expect(within(dialog).getByRole("button", { name: "插入正文" })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  expect(readLessons(state.current().curriculum)[0].blocks).toHaveLength(5);
+  expect(put).not.toHaveBeenCalled(); expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "+ 知识可视化" }));
+  dialog = screen.getByRole("dialog", { name: "添加知识可视化" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  fireEvent.click(screen.getByRole("button", { name: "添加可视化示意" }));
+  dialog = screen.getByRole("dialog", { name: "添加知识可视化" });
+  fireEvent.change(within(dialog).getByLabelText("可视化模板"), { target: { value: "pointer" } });
+  fireEvent.change(within(dialog).getByLabelText("通过 *p 写入的值"), { target: { value: "42" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "插入正文" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("代码文本")).toHaveValue("int a = 1;");
+  fireEvent.click(screen.getByRole("button", { name: "保存本节正文" }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+  const saved = readLessons(state.current().curriculum)[0].blocks;
+  expect(saved.map(b => b.type)).toEqual(["objective", "explanation", "code", "visualization", "pitfall", "check"]);
+  expect(saved[3]).toMatchObject({ spec: { template: "pointer", write_value: 42 } });
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "编辑小节正文" }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑演示参数" }));
+  dialog = screen.getByRole("dialog", { name: "编辑知识可视化" });
+  fireEvent.change(within(dialog).getByLabelText("通过 *p 写入的值"), { target: { value: "-7" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认修改" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存本节正文" }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+  expect(readLessons(state.current().curriculum)[0].blocks[3]).toMatchObject({ id: saved[3].id, spec: { write_value: -7 } });
+  fireEvent.click(screen.getByRole("button", { name: "学生视角预览" }));
+  expect(within(screen.getByLabelText("小节学生视图预览")).queryByText("test_mock 教师私有批注")).not.toBeInTheDocument();
+  expect(screen.getAllByText("指针与数组").length).toBeGreaterThan(0);
+});
+
 it("test_mock: entering editing sends nothing; paused input autosaves a draft and keeps editing", async () => {
   const state = server(edition()); mount(workspace());
   await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));

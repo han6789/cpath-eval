@@ -12,6 +12,9 @@ import { authoringDraftKey, clearAuthoringDraft, readAuthoringDraft, storeAuthor
 import { BookOpen, Eye, FileText, Link2, Network, Sparkles } from "lucide-react";
 import LessonContentPreview, { AttributedView } from "./LessonContentPreview";
 import useDraftAutosave from "./useDraftAutosave";
+import KnowledgeVisualization from "../../components/KnowledgeVisualization";
+import VisualizationComposer from "./VisualizationComposer";
+import type { VisualizationSpec } from "../../visualizationTypes";
 import type { CourseDocument } from "../../types";
 import type {
   CourseEdition,
@@ -85,6 +88,8 @@ function mapBlockTexts(
   fn: (text: AttributedText) => AttributedText,
 ): LessonWriteBlock {
   switch (block.type) {
+    case "visualization":
+      return { ...block, caption: fn(block.caption) };
     case "objective":
       return { ...block, body: fn(block.body) };
     case "explanation":
@@ -204,6 +209,7 @@ function TeacherBlockView({
       {block.type === "objective" && (
         <AttributedView field="" text={block.body} citations={citations} />
       )}
+      {block.type === "visualization" && <><KnowledgeVisualization title={block.title} spec={block.spec} /><AttributedView field="演示说明" text={block.caption} citations={citations} /></>}
       {block.type === "explanation" && (
         <AttributedView field="" text={block.body} citations={citations} />
       )}
@@ -295,6 +301,7 @@ export default function LessonContentEditor({
   const [editArea, setEditArea] = useState("blocks");
   const [activeBlock, setActiveBlock] = useState(0);
   const [continuous, setContinuous] = useState(true);
+  const [visualComposer, setVisualComposer] = useState<{ editId?: string; afterId?: string; initial?: { title: string; spec: VisualizationSpec } } | null>(null);
   const localKey = authoringDraftKey(edition.course_id, edition.id, section.id);
   type LocalDraft = { draft: LessonWriteContent; draftVersion: { edition: number; content: number }; reason: string };
   const [restorable, setRestorable] = useState(() => studio ? readAuthoringDraft<LocalDraft>(localKey) : null);
@@ -576,6 +583,7 @@ export default function LessonContentEditor({
 
   // —— 正文草稿操作 ——
   const addBlock = (type: LessonBlock["type"]) => {
+    if (type === "visualization") { setVisualComposer({}); return; }
     const id = newStableId();
     const block =
       type === "objective"
@@ -689,6 +697,19 @@ export default function LessonContentEditor({
 
   return (
     <div className={`lesson-editor${studio ? " author-lesson-editor" : ""}`}>
+      {visualComposer && <VisualizationComposer initial={visualComposer.initial} fromCode={!!visualComposer.afterId} onCancel={() => setVisualComposer(null)} onConfirm={value => {
+        if (!visualComposer.editId && draft) setActiveBlock(visualComposer.afterId ? Math.max(0, draft.blocks.findIndex(b => b.id === visualComposer.afterId) + 1) : draft.blocks.length);
+        setDraft(d => {
+          if (!d) return d;
+          if (visualComposer.editId) return { ...d, blocks: d.blocks.map(b => b.id === visualComposer.editId && b.type === "visualization" ? { ...b, ...value } : b) };
+          if (d.blocks.length >= 18) return d;
+          const block: LessonWriteBlock = { id: newStableId(), type: "visualization", ...value, caption: { ...emptyText(), text: "观察配套代码与变量的逐步变化，尝试解释每一步发生了什么。" } };
+          const after = visualComposer.afterId ? d.blocks.findIndex(b => b.id === visualComposer.afterId) : d.blocks.length - 1;
+          const index = after < 0 ? d.blocks.length : after + 1;
+          return { ...d, blocks: [...d.blocks.slice(0, index), block, ...d.blocks.slice(index)] };
+        });
+        setVisualComposer(null);
+      }} />}
       {studio && <header className="author-lesson-toolbar"><div><span className="studio-overline">小节内容</span><h2>{section.name}</h2><p className="fine">第 {edition.number} 版 · {lesson ? `正文第 ${lesson.content_revision} 次修订` : "尚未编写"} · {mode === "edit" ? saveStatus : edition.status === "published" ? "正式版本，只读" : "当前版本已保存内容"}</p></div><div className="author-lesson-actions">{mode === "edit" && <><label className="author-toolbar-reason">修改说明（可选）<input aria-label="正文保存理由" value={saveReason} maxLength={1000} disabled={writing} onChange={e => setSaveReason(e.target.value)} placeholder="留空时记录为教师编辑草稿" /></label><button className="primary" disabled={!!draftIssues.length || (!studio && !saveReason.trim()) || writing} onClick={() => save.mutate(false)}>{save.isPending ? "正在保存正文…" : "保存本节正文"}</button></>}<button className="secondary" disabled={!hasContent && !draft} onClick={() => { setArea("body"); setShowPreview(v => !v); }}><Eye size={15} />{showPreview ? "返回正文" : "学生视角预览"}</button>{mode === "view" && <button className="primary" disabled={!canEdit} onClick={() => { setArea("body"); startEdit(); }}>编辑小节正文</button>}</div><nav className="tabs"><button className={area === "body" ? "active" : ""} onClick={() => setArea("body")}><BookOpen size={15} />正文内容</button><button className={area === "ai" ? "active" : ""} onClick={() => setArea("ai")}><Sparkles size={15} />AI 提案与历史{pending ? " · 待处置" : ""}</button></nav></header>}
       {studio && restorable?.draft?.blocks && <div className="notice"><p>发现本标签页未保存的正文。基线：课程 r{restorable.draftVersion?.edition} / 正文 r{restorable.draftVersion?.content}。恢复不会自动套用新修订号。</p><button className="secondary" disabled={!editable || writing} onClick={() => { setSavedSnapshot(null); setDraft(restorable.draft); setDraftVersion(restorable.draftVersion); setSaveReason(restorable.reason || ""); setMode("edit"); setRestorable(null); setArea("body"); }}>恢复本地正文</button><button className="secondary" onClick={() => { clearAuthoringDraft(localKey); setRestorable(null); }}>舍弃正文恢复副本</button></div>}
       {studio && storageFailed && <p className="notice" role="alert">本地恢复副本保存失败，请先保存正文再离开。</p>}
@@ -1170,6 +1191,11 @@ export default function LessonContentEditor({
                   活动 ID（服务器保留）：{block.activity_id} · 模式 open_response
                 </p>
               )}
+              {block.type === "visualization" && <>
+                <button type="button" className="secondary" onClick={() => setVisualComposer({ editId: block.id, initial: { title: block.title, spec: block.spec } })}>编辑演示参数</button>
+                <KnowledgeVisualization title={block.title} spec={block.spec} allowExperiment={false} />
+                <TextEditor label="演示说明" value={block.caption} limit={TEXT_MAX} citations={draft.citations} onChange={caption => updateBlock(block.id, b => ({ ...b, caption }))} />
+              </>}
               {block.type === "objective" && (
                 <TextEditor
                   label="学习目标"
@@ -1193,6 +1219,7 @@ export default function LessonContentEditor({
                   <p className="fine">
                     语言 C（示例保存后由服务器补 execution_status=not_run）
                   </p>
+                  <button type="button" className="secondary" disabled={draft.blocks.length >= 18} onClick={() => setVisualComposer({ afterId: block.id })}>添加可视化示意</button>
                   <TextEditor
                     label="代码"
                     value={block.code}

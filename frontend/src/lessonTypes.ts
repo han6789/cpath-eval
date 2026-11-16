@@ -1,6 +1,7 @@
 // I3 小节教学内容合同（docs/ARCHITECTURE.md §2–§3）的前端镜像类型。
 // 课程 payload 升级为 course-ontology.v2 后新增 lessons；v1 历史版本没有该字段。
 import type { Curriculum, CurriculumV1, CurriculumSource } from "./curriculumTypes";
+import { visualSpecIssues, type VisualizationSpec } from "./visualizationTypes";
 
 export type AttributedOrigin =
   | "textbook_quote"
@@ -19,6 +20,7 @@ export type AttributedText = {
 export type LessonCitation = { id: string; source: CurriculumSource };
 
 type ObjectiveBlock = { type: "objective"; body: AttributedText };
+export type VisualizationBlock = { type: "visualization"; title: string; caption: AttributedText; spec: VisualizationSpec };
 type ExplanationBlock = { type: "explanation"; body: AttributedText };
 type CodeWriteBlock = {
   type: "code";
@@ -47,6 +49,7 @@ export type LessonBlock = { id: string } & (
   | CodeBlock
   | PitfallBlock
   | CheckBlock
+  | VisualizationBlock
 );
 
 // 写 DTO：教师保存正文时省略 execution_status，由服务器补为 not_run（契约 §6.2）。
@@ -56,6 +59,7 @@ export type LessonWriteBlock = { id: string } & (
   | CodeWriteBlock
   | PitfallBlock
   | CheckBlock
+  | VisualizationBlock
 );
 
 // 资源目录投影（GET /teacher/courses/{id}/resource-catalog）条目。
@@ -182,6 +186,7 @@ export const BLOCK_LABELS: Record<LessonBlock["type"], string> = {
   code: "代码示例",
   pitfall: "易错点",
   check: "理解检查",
+  visualization: "知识可视化",
 };
 
 export const GAP_KIND_LABELS: Record<LessonGap["kind"], string> = {
@@ -290,6 +295,12 @@ function blockIssues(
 ): string[] {
   const label = BLOCK_LABELS[block.type];
   switch (block.type) {
+    case "visualization":
+      return [
+        ...(!block.title.trim() || block.title.length > 120 ? ["演示标题须为 1～120 字符。"] : []),
+        ...visualSpecIssues(block.spec),
+        ...attributedIssues(`${label}·说明`, block.caption, citations, TEXT_MAX),
+      ];
     case "objective":
       return attributedIssues(`${label}`, block.body, citations, TEXT_MAX);
     case "explanation":
@@ -323,6 +334,8 @@ function blockIssues(
 // 收集一个块的全部公开文本，用于推测检查等结构化判断。
 export function blockTexts(block: LessonWriteBlock): AttributedText[] {
   switch (block.type) {
+    case "visualization":
+      return [block.caption];
     case "objective":
     case "explanation":
       return [block.body];

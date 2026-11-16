@@ -1,6 +1,7 @@
 // 学生视图安全投影预览（契约 §3.2/§6.3）：纯文本与代码渲染，剥离教师专用字段。
 // 本地预览不代表服务器投影；服务器预览也不代表发布，正式可见性以发布版 API 为准。
 import AnswerMarkdown from "../../components/tutor/AnswerMarkdown";
+import KnowledgeVisualization from "../../components/KnowledgeVisualization";
 import { Badge } from "../../components";
 import {
   BLOCK_LABELS,
@@ -111,6 +112,7 @@ export default function LessonContentPreview({
           {block.type === "objective" && (
             <AttributedView field="" text={block.body} citations={citations} />
           )}
+          {block.type === "visualization" && <><KnowledgeVisualization title={block.title} spec={block.spec} /><AttributedView field="演示说明" text={block.caption} citations={citations} /></>}
           {block.type === "explanation" && (
             <AttributedView field="" text={block.body} citations={citations} />
           )}
@@ -208,6 +210,8 @@ export default function LessonContentPreview({
 
 function blockCitationIds(block: LessonBlock): string[] {
   switch (block.type) {
+    case "visualization":
+      return block.caption.citation_ids;
     case "objective":
     case "explanation":
       return block.body.citation_ids;
