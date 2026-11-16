@@ -8,10 +8,12 @@ import ProblemPicker from "../../components/ProblemPicker";
 import { outlineFromNodes } from "../../catalogSearch";
 import CandidateReview from "./CandidateReview";
 import LessonContentEditor from "./LessonContentEditor";
-import AuthoringOutline from "./AuthoringOutline";
+import AuthoringOutline, { canRemoveOutlineNode } from "./AuthoringOutline";
 import PublicationCheck, { PublishConfirmation } from "./PublicationCheck";
 import KnowledgeIndexPanel from "./KnowledgeIndexPanel";
 import CoursePreview from "./CoursePreview";
+import useDraftAutosave from "./useDraftAutosave";
+import { readAuthoringPosition, useAuthoringPosition } from "./authoringPosition";
 import { authoringDraftKey, clearAuthoringDraft, readAuthoringDraft, storeAuthoringDraft, useAuthoringLeaveProtection } from "./authoringDrafts";
 import { CheckCircle2, FileText, Layers, Link2, ShieldCheck } from "lucide-react";
 import "./authoringWorkspace.css";
@@ -57,6 +59,7 @@ const kinds = {
 export default function CurriculumManager({ initialEditionId, initialCourseId, onScopeChange, initialWorkspace, initialSectionId, studio = false, onPositionChange }: { initialEditionId?: string; initialCourseId?: string; onScopeChange?: (courseId: string, editionId?: string) => void; initialWorkspace?: string; initialSectionId?: string; studio?: boolean; onPositionChange?: (workspace: string, sectionId?: string) => void }) {
   const client = useQueryClient();
   const mounted = useRef(true);
+  const autosaveLock = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [selectedCourse, setSelectedCourse] = useState(initialCourseId || "");
   const [edition, setEdition] = useState<CourseEdition | null>(null);
@@ -191,7 +194,11 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
       editNode(undefined, true); setFrom(""); setTo(""); setRelationReason(""); setResourceKey(""); setVisibility("student");
       action.reset(); lessonWrite.reset(); create.reset(); setReviewReason(""); setConfirmPublish(false);
       setRecovery(null); verify.reset();
-      setLessonDirty({}); setVisitedSections(initialSectionId ? [initialSectionId] : []);
+      setLessonDirty({});
+      const position = studio ? readAuthoringPosition(result.row.course_id, result.row.id) : null;
+      const section = initialSectionId || position?.section || "";
+      setLessonSectionId(section); setVisitedSections(section ? [section] : []);
+      if (!initialWorkspace && position) setWorkspace(position.workspace);
       const local = studio ? readAuthoringDraft<StructureDraft>(authoringDraftKey(result.row.course_id, result.row.id)) : null;
       setRestoreStructure(local?.content?.nodes && Number.isInteger(local.revision) && result.row.status === "draft" ? local : null);
     },
@@ -279,6 +286,12 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     lessonWrite.isPending ||
     !!currentRecovery;
   const editable = edition?.status === "draft" && !busy;
+  const structureAutosave = useDraftAutosave({
+    scope: `${course}:${edition?.id}`, dirty: structureDirty, fingerprint: JSON.stringify(content),
+    enabled: studio && editable && !nodeFormDirty && !restoreStructure && !Object.values(lessonDirty).some(Boolean),
+    blocked: busy || !!action.error, lock: autosaveLock,
+    save: () => action.mutateAsync("save"),
+  });
   const provenance = () => ({ kind: "manual" as const, locator: note.trim() });
   const editNode = (n?: CurriculumNode, force = false) => {
     if (!force && nodeFormDirty && !window.confirm("节点属性尚未应用到草稿。确认放弃这些属性输入并选择其他节点吗？")) return;
@@ -324,6 +337,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     content?.nodes.filter((n) => n.kind === "Section") ?? [];
   const lessonSection =
     lessonSections.find((s) => s.id === lessonSectionId) ?? (studio ? lessonSections[0] : null) ?? null;
+  useAuthoringPosition(course, edition?.id || "", workspace, lessonSection?.id || "", studio && !load.isPending && !!content);
   useEffect(() => {
     if (studio && lessonSection?.id) setVisitedSections(ids => ids.includes(lessonSection.id) ? ids : [...ids, lessonSection.id]);
   }, [studio, lessonSection?.id, edition?.id]);
@@ -346,6 +360,30 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     const positions = new Map(siblings.map((n, i) => [n.id, i]));
     setContent({ ...content, nodes: content.nodes.map(n => positions.has(n.id) ? { ...n, position: positions.get(n.id)! } : n) });
     if (positions.has(nodeId)) setPosition(positions.get(nodeId)!);
+  };
+  const canChangeOutline = editable && !nodeFormDirty && !Object.values(lessonDirty).some(Boolean);
+  const renameOutline = (id: string, value: string) => {
+    if (!content || !canChangeOutline || !value.trim() || value.trim().length > 200) return;
+    setContent({ ...content, nodes: content.nodes.map(n => n.id === id ? { ...n, name: value.trim() } : n) });
+    if (nodeId === id) setName(value.trim());
+  };
+  const addOutline = (kind: "Chapter" | "Section", parentId: string, value: string, after?: string) => {
+    if (!content || !canChangeOutline || !value.trim() || value.trim().length > 200) return;
+    const siblings = content.nodes.filter(n => n.kind === kind && n.parent_id === parentId).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+    const at = after ? siblings.findIndex(n => n.id === after) + 1 : siblings.length;
+    const node: CurriculumNode = { id: crypto.randomUUID(), kind, parent_id: parentId, name: value.trim(),
+      description: "", position: at, knowledge_type: "概念", is_demo: false,
+      source: { kind: "manual", locator: "教师在课程目录中添加并核对" } };
+    siblings.splice(at, 0, node);
+    const positions = new Map(siblings.map((n, i) => [n.id, i]));
+    setContent({ ...content, nodes: [...content.nodes.map(n => positions.has(n.id) ? { ...n, position: positions.get(n.id)! } : n), node] });
+    if (positions.has(nodeId)) setPosition(positions.get(nodeId)!);
+    if (kind === "Section") selectSection(node.id);
+  };
+  const removeOutline = (id: string) => {
+    if (!content || !canChangeOutline || !canRemoveOutlineNode(content, id) || !window.confirm("确认删除这个空目录项？删除将保存到课程草稿。")) return;
+    setContent({ ...content, nodes: content.nodes.filter(n => n.id !== id) });
+    if (nodeId === id) editNode(undefined, true);
   };
   const transitions = <>{edition && (!studio || workspace === "release") && (
           <div className={studio ? "author-transition-actions" : undefined}>
@@ -460,7 +498,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   return (
     <div className={studio ? "authoring-workbench" : undefined}>
       <Panel title={studio ? undefined : "课程编排 · 草稿、审核与版本化发布"} className={studio ? "author-topbar" : ""}>
-        {studio && <div className="author-top-heading"><div><h2>{workspace === "release" ? "预览与发布" : "编排与完善"}</h2><p>学生当前看到：{publishedNumber ? `第 ${publishedNumber} 版` : publishedCourse?.published_id ? "已发布" : "尚未发布"} · 正在查看：{edition ? `第 ${edition.number} 版（${labels[edition.status]}）` : "请选择版本"}</p></div><div className="author-top-actions">{!edition && <button className="primary" disabled={!course || busy || courses.isLoading || !!courses.error || editions.isLoading || !!editions.error} onClick={() => create.mutate()}>开始编写课程</button>}<span className={`author-save-state ${unsaved ? "dirty" : ""}`} role="status">{busy ? "正在处理 / 核对中" : unsaved ? "存在未保存内容" : edition ? "已保存到服务器" : "尚未打开版本"}</span>{edition && workspace !== "release" && <>{edition.status === "draft" && <button className="secondary" disabled={busy || nodeFormDirty || Object.values(lessonDirty).some(Boolean)} onClick={() => action.mutate("save")}>保存草稿</button>}<button className="primary" disabled={busy} onClick={() => moveWorkspace("release")}>预览与发布</button></>}</div></div>}
+        {studio && <div className="author-top-heading"><div><h2>{workspace === "release" ? "预览与发布" : "编排与完善"}</h2><p>学生当前看到：{publishedNumber ? `第 ${publishedNumber} 版` : publishedCourse?.published_id ? "已发布" : "尚未发布"} · 正在查看：{edition ? `第 ${edition.number} 版（${labels[edition.status]}）` : "请选择版本"}</p></div><div className="author-top-actions">{!edition && <button className="primary" disabled={!course || busy || courses.isLoading || !!courses.error || editions.isLoading || !!editions.error} onClick={() => create.mutate()}>开始编写课程</button>}<span className={`author-save-state ${unsaved ? "dirty" : ""}`} role="status">{busy ? "正在处理 / 核对中" : structureAutosave.failed || (action.error && action.variables === "save") ? "保存失败，请核对后手动保存" : unsaved ? "存在未保存内容" : edition ? "已保存到服务器" : "尚未打开版本"}</span>{edition && workspace !== "release" && <>{edition.status === "draft" && <button className="secondary" disabled={busy || nodeFormDirty || Object.values(lessonDirty).some(Boolean)} onClick={() => action.mutate("save")}>保存草稿</button>}<button className="primary" disabled={busy} onClick={() => moveWorkspace("release")}>预览与发布</button></>}</div></div>}
         <details className="author-version-history" open={!studio}><summary>课程与版本历史</summary>
         <div className={studio ? "author-version-selectors" : undefined}>
         <p className="muted" hidden={studio}>
@@ -598,7 +636,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
           <p className="fine">当前版本：{content.nodes.filter(n => n.kind === "Chapter").length} 章 · {content.nodes.filter(n => n.kind === "Section").length} 节 · {content.nodes.filter(n => n.kind === "KnowledgePoint").length} 个知识点 · {content.relations.length} 条关系。切换编辑区域保留本地输入；离开教师工作台前请保存。</p>
           {studio && <div className="author-context-strip"><span><Layers size={14} />{content.nodes.filter(n => n.kind === "Chapter").length} 章</span><span><FileText size={14} />{lessonSections.length} 小节</span><span><Link2 size={14} />{content.resources.length} 资源绑定</span><span><ShieldCheck size={14} />{edition?.status === "published" ? "发布版只读" : edition?.status === "draft" ? "草稿编辑后需要重新审核" : "内容锁定，等待审核 / 发布"}</span></div>}
           <div className={studio ? "author-workspace-grid" : undefined}>
-          {studio && <AuthoringOutline curriculum={content} sectionId={workspace === "lessons" ? lessonSection?.id || "" : ""} nodeId={workspace === "structure" ? nodeId : ""} disabled={busy} onSelect={chooseNode} onNew={() => { editNode(); moveWorkspace("structure"); }} onReorder={editable && !nodeFormDirty && !Object.values(lessonDirty).some(Boolean) ? reorderNode : undefined} />}
+          {studio && <AuthoringOutline key={edition.id} curriculum={content} courseId={course} sectionId={workspace === "lessons" ? lessonSection?.id || "" : ""} nodeId={workspace === "structure" ? nodeId : ""} disabled={busy} onSelect={chooseNode} onNew={() => { editNode(); moveWorkspace("structure"); }} onReorder={canChangeOutline ? reorderNode : undefined} onRename={canChangeOutline ? renameOutline : undefined} onAdd={canChangeOutline ? addOutline : undefined} onRemove={canChangeOutline ? removeOutline : undefined} />}
           <div className={studio ? "author-workspace-main" : undefined}>
           <div hidden={workspace !== "structure"}>
           {studio && <nav className="tabs author-structure-tabs"><button className={structureArea === "nodes" ? "active" : ""} onClick={() => setStructureArea("nodes")}>章节与知识点属性</button><button className={structureArea === "relations" ? "active" : ""} onClick={() => setStructureArea("relations")}>先修与知识关系</button></nav>}
@@ -1023,6 +1061,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                     curriculum={content}
                     section={section}
                     studio={studio}
+                    autosaveLock={autosaveLock}
                     onDirtyChange={dirty => setLessonDirty(previous => previous[section.id] === dirty ? previous : { ...previous, [section.id]: dirty })}
                     catalog={catalog.data ?? []}
                     editable={editable && (!studio || (!structureDirty && !nodeFormDirty))}

@@ -1,6 +1,6 @@
 /** test_mock: workspace interaction and protected writes, not AI/Judge0 acceptance. */
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -10,6 +10,7 @@ import { authoringDraftKey, storeAuthoringDraft } from "../pages/teacher/authori
 import { api, post, put } from "../api";
 import { readLessons, toWriteContent, type Lesson, type LessonBlock } from "../lessonTypes";
 import type { CourseEdition } from "../curriculumTypes";
+import { AUTOSAVE_DELAY } from "../pages/teacher/useDraftAutosave";
 import { testMockCatalog } from "./catalogFixture";
 
 vi.mock("../api", () => ({ api: vi.fn(), post: vi.fn(), put: vi.fn() }));
@@ -32,6 +33,8 @@ function edition(status: CourseEdition["status"] = "draft"): CourseEdition {
     { ...base, id: "k", kind: "KnowledgePoint", parent_id: "one", name: "变量知识点" },
   ], relations: [], resources: [{ kind: "problem", target_id: "p", knowledge_ids: ["k"], visibility: "student", source: base.source }], lessons: [lesson("one"), lesson("two")] } };
 }
+afterEach(() => vi.useRealTimers());
+const sectionButton = (outline: HTMLElement, name: string) => within(outline).getAllByRole("button").find(b => b.classList.contains("section") && b.textContent?.startsWith(name))!;
 const dialogDescriptors = { showModal: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal"), close: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close") };
 beforeAll(() => {
   if (!dialogDescriptors.showModal) Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, writable: true, value() {} });
@@ -61,7 +64,7 @@ function server(initial: CourseEdition) {
   vi.mocked(put).mockImplementation(async (path, body) => {
     const payload = body as { revision: number; content_revision: number; content: ReturnType<typeof toWriteContent> };
     if (path.endsWith("/lesson")) {
-      if (payload.revision !== current.revision || payload.content_revision !== 3) throw Object.assign(new Error("真实版本冲突 test_mock"), { status: 409 });
+      if (payload.revision !== current.revision || payload.content_revision !== readLessons(current.curriculum).find(l => path.includes(`/sections/${l.section_id}/`))?.content_revision) throw Object.assign(new Error("真实版本冲突 test_mock"), { status: 409 });
       current = { ...current, revision: current.revision + 1, curriculum: { ...current.curriculum, version: "course-ontology.v2", lessons: (current.curriculum.version === "course-ontology.v2" ? current.curriculum.lessons : []).map(l => path.includes(`/sections/${l.section_id}/`) ? { ...l, ...payload.content, blocks: payload.content.blocks as LessonBlock[], content_revision: l.content_revision + 1 } : l) } };
       return structuredClone(current) as never;
     }
@@ -70,6 +73,148 @@ function server(initial: CourseEdition) {
   return { current: () => current, advance: () => { current.revision += 1; } };
 }
 const workspace = (initialWorkspace = "lessons") => <CurriculumManager studio initialCourseId="c" initialEditionId="v9" initialWorkspace={initialWorkspace} initialSectionId="one" />;
+
+it("test_mock: entering editing sends nothing; paused input autosaves a draft and keeps editing", async () => {
+  const state = server(edition()); mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  vi.useFakeTimers();
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY + 100));
+  expect(put).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("学习目标文本"), { target: { value: "test_mock 新目标" } });
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY - 100));
+  expect(put).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("学习目标文本"), { target: { value: "test_mock 最终目标" } });
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY + 100));
+  expect(put).toHaveBeenCalledOnce();
+  expect(vi.mocked(put).mock.calls[0][1]).toMatchObject({ revision: 3, content_revision: 3, reason: "教师编辑草稿自动保存" });
+  expect(screen.getByLabelText("学习目标文本")).toHaveValue("test_mock 最终目标");
+  expect(sessionStorage.getItem(authoringDraftKey("c", "v9", "one"))).toBeNull();
+  expect(state.current().status).toBe("draft"); expect(post).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY * 2));
+  expect(put).toHaveBeenCalledOnce();
+});
+
+it("test_mock: input made while autosaving survives the response and saves with the new revisions", async () => {
+  const state = server(edition()), original = vi.mocked(put).getMockImplementation()!;
+  let finish: () => void = () => {};
+  vi.mocked(put).mockImplementationOnce(async (path, payload) => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    return original(path, payload);
+  });
+  mount(workspace()); await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  vi.useFakeTimers();
+  fireEvent.change(screen.getByLabelText("学习目标文本"), { target: { value: "test_mock 请求中的输入" } });
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY));
+  expect(put).toHaveBeenCalledOnce();
+  fireEvent.change(screen.getByLabelText("学习目标文本"), { target: { value: "test_mock 后续输入" } });
+  await act(async () => { finish(); await vi.advanceTimersByTimeAsync(20); });
+  expect(screen.getByLabelText("学习目标文本")).toHaveValue("test_mock 后续输入");
+  expect(JSON.parse(sessionStorage.getItem(authoringDraftKey("c", "v9", "one"))!).draftVersion).toEqual({ edition: 4, content: 4 });
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY + 100));
+  expect(put).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(put).mock.calls[1][1]).toMatchObject({ revision: 4, content_revision: 4 });
+  expect(readLessons(state.current().curriculum)[0].blocks[0]).toMatchObject({ body: { text: "test_mock 后续输入" } });
+});
+
+it("test_mock: an autosave conflict pauses retries and preserves local input", async () => {
+  server(edition());
+  vi.mocked(put).mockRejectedValue(Object.assign(new Error("test_mock conflict"), { status: 409 }));
+  mount(workspace()); await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  vi.useFakeTimers();
+  fireEvent.change(screen.getByLabelText("学习目标文本"), { target: { value: "test_mock 必须保留" } });
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY + 100));
+  expect(put).toHaveBeenCalledOnce();
+  expect(screen.getByText(/请求未得到可确认结果；课程、版本/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("学习目标文本"), { target: { value: "test_mock 冲突后继续输入" } });
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY * 4));
+  expect(put).toHaveBeenCalledOnce(); expect(post).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(authoringDraftKey("c", "v9", "one"))).toContain("test_mock 冲突后继续输入");
+});
+
+it("test_mock: inline rename preserves stable IDs, sources and lessons, then autosaves", async () => {
+  const row = edition(); server(row);
+  vi.mocked(put).mockImplementation(async (_path, payload) => ({ ...row, revision: 4, curriculum: (payload as { curriculum: CourseEdition["curriculum"] }).curriculum }) as never);
+  mount(workspace());
+  await userEvent.click(await screen.findByLabelText("第一小节的目录操作"));
+  await userEvent.click(screen.getByRole("button", { name: "重命名" }));
+  vi.useFakeTimers();
+  fireEvent.change(screen.getByLabelText("目录项新名称"), { target: { value: "test_mock 改名小节" } });
+  fireEvent.click(screen.getByRole("button", { name: "确定" }));
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY + 100));
+  expect(put).toHaveBeenCalledOnce();
+  const saved = (vi.mocked(put).mock.calls[0][1] as { curriculum: CourseEdition["curriculum"] }).curriculum;
+  expect(saved.nodes.find(n => n.id === "one")).toEqual({ ...row.curriculum.nodes.find(n => n.id === "one"), name: "test_mock 改名小节" });
+  expect(readLessons(saved)).toEqual(readLessons(row.curriculum)); expect(post).not.toHaveBeenCalled();
+});
+
+it("test_mock: inline creation works in an empty course and deletion protects existing content", async () => {
+  const row = edition(); row.curriculum = { version: "course-ontology.v2", nodes: [], relations: [], resources: [], lessons: [] }; server(row);
+  mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "添加章节" }));
+  await userEvent.type(screen.getByLabelText("新目录项名称"), "test_mock 新章");
+  await userEvent.click(screen.getByRole("button", { name: "确定" }));
+  const outline = screen.getByRole("navigation", { name: "教师课程目录" });
+  expect(within(outline).getByRole("button", { name: "test_mock 新章" })).toBeInTheDocument();
+  await userEvent.click(screen.getByLabelText("test_mock 新章的目录操作"));
+  await userEvent.click(screen.getByRole("button", { name: "添加小节" }));
+  await userEvent.type(screen.getByLabelText("新目录项名称"), "test_mock 新节");
+  await userEvent.click(screen.getByRole("button", { name: "确定" }));
+  expect(sectionButton(outline, "test_mock 新节")).toBeInTheDocument();
+  await userEvent.click(screen.getByLabelText("test_mock 新章的目录操作"));
+  expect(screen.getByRole("button", { name: "删除空目录项" })).toBeDisabled();
+});
+
+it("test_mock: two dirty sections autosave sequentially using the observed edition revision", async () => {
+  const state = server(edition()); mount(workspace());
+  const visible = (label: string) => screen.getAllByLabelText(label).find(el => !el.closest("[hidden]"))!;
+  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  fireEvent.change(visible("学习目标文本"), { target: { value: "test_mock 第一节" } });
+  const outline = screen.getByRole("navigation", { name: "教师课程目录" });
+  await userEvent.click(sectionButton(outline, "第二小节"));
+  await userEvent.click(screen.getByRole("button", { name: "编辑小节正文" }));
+  vi.useFakeTimers();
+  fireEvent.change(visible("学习目标文本"), { target: { value: "test_mock 第二节" } });
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY * 3));
+  expect(put).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(put).mock.calls.map(([, payload]) => (payload as { revision: number }).revision)).toEqual([3, 4]);
+  expect(readLessons(state.current().curriculum).map(l => l.blocks[0])).toEqual([
+    expect.objectContaining({ body: expect.objectContaining({ text: "test_mock 第一节" }) }),
+    expect.objectContaining({ body: expect.objectContaining({ text: "test_mock 第二节" }) }),
+  ]);
+  expect(screen.queryByText(/请求未得到可确认结果/)).not.toBeInTheDocument();
+});
+
+it("test_mock: incomplete content stays local and a stale restored baseline is never autosaved", async () => {
+  const row = edition(); server(row);
+  const draft = toWriteContent(lesson("one")); draft.title = "test_mock 恢复旧稿";
+  storeAuthoringDraft(authoringDraftKey("c", "v9", "one"), { draft, draftVersion: { edition: 1, content: 3 }, reason: "test_mock" });
+  const view = mount(workspace());
+  expect(await screen.findByRole("button", { name: "编辑小节正文" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "恢复本地正文" }));
+  vi.useFakeTimers();
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY * 3));
+  expect(put).not.toHaveBeenCalled();
+  vi.useRealTimers(); view.unmount(); sessionStorage.clear(); mount(workspace());
+  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  vi.useFakeTimers();
+  fireEvent.change(screen.getByLabelText("小节标题"), { target: { value: "" } });
+  await act(() => vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY * 3));
+  expect(put).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(authoringDraftKey("c", "v9", "one"))).toContain('"title":""');
+});
+
+it("test_mock: remembered section restores only location and explicit section links take precedence", async () => {
+  server(edition());
+  storeAuthoringDraft("cpatheval-authoring-position:c:v9", { workspace: "lessons", section: "two", scrolls: { "lessons:two": 450 } });
+  const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const view = mount(<CurriculumManager studio initialCourseId="c" initialEditionId="v9" />);
+  const outline = await screen.findByRole("navigation", { name: "教师课程目录" });
+  expect(sectionButton(outline, "第二小节")).toHaveAttribute("aria-current", "page");
+  await waitFor(() => expect(scroll).toHaveBeenCalledWith(0, 450));
+  expect(put).not.toHaveBeenCalled(); expect(post).not.toHaveBeenCalled();
+  view.unmount(); mount(workspace());
+  expect(sectionButton(await screen.findByRole("navigation", { name: "教师课程目录" }), "第一小节")).toHaveAttribute("aria-current", "page");
+});
 
 it("test_mock: one explicit review prepares publication without publishing the course", async () => {
   const row = edition(); server(row);
@@ -118,7 +263,7 @@ it("test_mock: V9 stays read-only and V8 is identified as the student version", 
   expect(await screen.findByText(/学生当前看到：第 8 版/)).toHaveTextContent("第 9 版（审核通过）");
   expect(screen.getByRole("button", { name: "编辑小节正文" })).toBeDisabled();
   const outline = screen.getByRole("navigation", { name: "教师课程目录" });
-  expect(within(outline).getByRole("button", { name: /第一小节/ })).toHaveAttribute("aria-current", "page");
+  expect(sectionButton(outline, "第一小节")).toHaveAttribute("aria-current", "page");
   await userEvent.click(screen.getByRole("button", { name: "学生视角预览" }));
   const preview = screen.getByLabelText("小节学生视图预览");
   expect(within(preview).queryByText("test_mock 教师私有批注")).not.toBeInTheDocument();
@@ -171,8 +316,8 @@ it("test_mock: switching sections retains an unsaved lesson and saving uses both
   await userEvent.clear(screen.getByLabelText("学习目标文本")); await userEvent.type(screen.getByLabelText("学习目标文本"), "修改后的学习目标");
   expect(screen.getByRole("button", { name: "保存草稿" })).toBeDisabled();
   const outline = screen.getByRole("navigation", { name: "教师课程目录" });
-  await userEvent.click(within(outline).getByRole("button", { name: /第二小节/ }));
-  await userEvent.click(within(outline).getByRole("button", { name: /第一小节/ }));
+  await userEvent.click(sectionButton(outline, "第二小节"));
+  await userEvent.click(sectionButton(outline, "第一小节"));
   expect(screen.getByLabelText("学习目标文本")).toHaveValue("修改后的学习目标"); expect(put).not.toHaveBeenCalled();
   await userEvent.type(screen.getByLabelText("正文保存理由"), "教师核实并修订");
   await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
@@ -200,20 +345,20 @@ it("test_mock: 先保存上一节不会让已打开的下一节保存误报冲�
   // 先打开第二节，让它的编辑器在旧修订号上挂载并保留在后台。
   await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
   const outline = screen.getByRole("navigation", { name: "教师课程目录" });
-  await userEvent.click(within(outline).getByRole("button", { name: /第二小节/ }));
+  await userEvent.click(sectionButton(outline, "第二小节"));
   await userEvent.click(screen.getByRole("button", { name: "编辑小节正文" }));
   await userEvent.clear(visible("学习目标文本"));
   await userEvent.type(visible("学习目标文本"), "第二节的新目标");
   await userEvent.type(visible("正文保存理由"), "修订第二节");
   // 回到第一节先保存，整版 revision 由 3 推进到 4。
-  await userEvent.click(within(outline).getByRole("button", { name: /第一小节/ }));
+  await userEvent.click(sectionButton(outline, "第一小节"));
   await userEvent.clear(visible("学习目标文本"));
   await userEvent.type(visible("学习目标文本"), "第一节的新目标");
   await userEvent.type(visible("正文保存理由"), "修订第一节");
   await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
   await waitFor(() => expect(state.current().revision).toBe(4));
   // 第二节仍保留本地输入，且保存应使用最新整版修订号，而不是弹冲突恢复。
-  await userEvent.click(within(outline).getByRole("button", { name: /第二小节/ }));
+  await userEvent.click(sectionButton(outline, "第二小节"));
   expect(visible("学习目标文本")).toHaveValue("第二节的新目标");
   await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
@@ -230,9 +375,9 @@ it("test_mock: 冲突恢复只替换当前小节草稿，其它小节未保存�
   const stale = toWriteContent(lesson("two")); stale.title = "第二节旧输入";
   storeAuthoringDraft(authoringDraftKey("c", "v9", "two"), { draft: stale, draftVersion: { edition: 1, content: 3 }, reason: "恢复旧输入" });
   mount(workspace());
-  await userEvent.click(await screen.findByRole("button", { name: "编辑小节正文" }));
+  await userEvent.click(await screen.findByRole("button", { name: "恢复本地正文" }));
   const outline = screen.getByRole("navigation", { name: "教师课程目录" });
-  await userEvent.click(within(outline).getByRole("button", { name: /第二小节/ }));
+  await userEvent.click(sectionButton(outline, "第二小节"));
   await userEvent.click(screen.getByRole("button", { name: "恢复本地正文" }));
   await userEvent.click(screen.getByRole("button", { name: "保存正文" }));
   await screen.findByText(/请求未得到可确认结果；课程、版本/);

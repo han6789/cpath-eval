@@ -6,6 +6,7 @@ import { api, post } from "../../api";
 import { ErrorBox, Loading } from "../../components";
 import { teacherHref } from "../../app/navigation";
 import type { CourseEdition } from "../../curriculumTypes";
+import { readAuthoringPosition } from "./authoringPosition";
 import "./authoringWorkspace.css";
 
 type Target = {
@@ -43,7 +44,15 @@ export default function CoursePreparation({ course, editionId, resume, current }
     if (event.type === "updated" && event.action.type === "success")
       void cache.invalidateQueries({ queryKey: ["course-preparation", course] });
   }), [cache, course]);
-  const href = (t: Target) => teacherHref(t.workspace, { courseId: course, editionId: t.edition_id || undefined }, new URLSearchParams(t.params));
+  const href = (t: Target) => {
+    const params = new URLSearchParams(t.params);
+    const position = t.edition_id ? readAuthoringPosition(course, t.edition_id) : null;
+    if (position && t.workspace === "curriculum" && params.get("tool") === "edit" && params.get("editor") !== "release") {
+      if (!params.has("section") && position.section) params.set("section", position.section);
+      if (resume) params.set("editor", position.workspace);
+    }
+    return teacherHref(t.workspace, { courseId: course, editionId: t.edition_id || undefined }, params);
+  };
   const row = query.data?.course_id === course ? query.data : undefined;
   useEffect(() => {
     if (resume && row && !query.isFetching && !query.error)
@@ -58,7 +67,8 @@ export default function CoursePreparation({ course, editionId, resume, current }
       if (!mounted.current || next.course_id !== course) return;
       for (const key of ["course-editions", "curriculum-editions", "managed-courses"])
         void cache.invalidateQueries({ queryKey: [key] });
-      navigate(teacherHref("curriculum", { courseId: course, editionId: next.id }, new URLSearchParams({ tool: "edit", editor: "lessons" })));
+      const position = readAuthoringPosition(course, next.id);
+      navigate(teacherHref("curriculum", { courseId: course, editionId: next.id }, new URLSearchParams({ tool: "edit", editor: "lessons", ...(position?.section ? { section: position.section } : {}) })));
     },
   });
   const materials = row?.steps.find(s => s.id === "materials");

@@ -203,3 +203,11 @@
 
 .publication-ready { margin-top: 16px; font-size: 12px; color: var(--studio-subtle); }
 .publication-ready > summary { cursor: pointer; }
+.author-outline-menu { position: relative; flex-shrink: 0; }
+.author-outline-menu > button { padding: 4px 6px; border: 0; background: transparent; cursor: pointer; }
+.author-outline-menu > div { position: absolute; right: 0; top: 100%; z-index: 8; min-width: 150px; padding: 6px; background: var(--studio-surface, white); border: 1px solid var(--studio-border); border-radius: 8px; box-shadow: 0 8px 24px #182b241a; }
+.author-outline-menu > div > button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px; font-size: 12px; }
+.author-outline-inline { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; }
+.author-outline-inline input { width: 100%; min-width: 0; margin: 0; }
+.author-outline-inline button { font-size: 12px; padding: 6px 10px; }
+.author-add-chapter { display: flex; gap: 6px; align-items: center; margin: 12px; font-size: 12px; }
