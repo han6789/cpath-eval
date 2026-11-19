@@ -55,8 +55,10 @@ export default function CoursePreparation({ course, editionId, resume, current }
   };
   const row = query.data?.course_id === course ? query.data : undefined;
   useEffect(() => {
-    if (resume && row && !query.isFetching && !query.error)
-      navigate(href(row.next.target), { replace: true });
+    if (!resume || !row || query.isFetching || query.error) return;
+    const position = row.edition_status === "draft" && row.edition_id ? readAuthoringPosition(course, row.edition_id) : null;
+    const next: Target = position ? { workspace: "curriculum", edition_id: row.edition_id, params: { tool: "edit", editor: position.workspace } } : row.next.target;
+    navigate(href(next), { replace: true });
   }, [resume, row, query.isFetching, query.error, navigate]);
   const edit = useMutation({
     retry: false,
@@ -77,7 +79,7 @@ export default function CoursePreparation({ course, editionId, resume, current }
   const release = row?.steps.find(s => s.id === "release");
   const writing = body && body.state !== "empty" ? body : outline;
   const stages = [
-    { id: "materials", label: "准备资料", step: materials, detail: materials?.detail },
+    { id: "materials", label: "教学资料（按需）", step: materials, detail: materials?.detail },
     { id: "writing", label: "编排与完善", step: writing, detail: body?.state !== "empty" ? body?.detail : outline?.detail },
     { id: "release", label: "预览发布", step: release, detail: release?.detail },
   ];

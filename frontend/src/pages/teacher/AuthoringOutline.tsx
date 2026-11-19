@@ -89,6 +89,7 @@ export default function AuthoringOutline({ curriculum, courseId, sectionId, node
         <details className="author-outline-knowledge"><summary>知识点 · {sorted.filter(n => n.parent_id === section.id).length}</summary>{sorted.filter(n => n.parent_id === section.id).map(row)}</details>
       </div>)}
       {sorted.filter(n => n.kind === "KnowledgePoint" && n.parent_id === chapter.id).map(row)}
+      {onAdd && !sorted.some(n => n.kind === "Section" && n.parent_id === chapter.id) && <button type="button" className="text-link" disabled={disabled} onClick={() => setEditing({ kind: "Section", parent: chapter.id, value: "" })}>为{chapter.name}添加第一节</button>}
     </details>)}
     {sorted.filter(n => n.kind !== "Chapter" && !curriculum.nodes.some(p => p.id === n.parent_id)).map(row)}</nav>
     {onAdd && <button type="button" className="secondary author-add-chapter" disabled={disabled} onClick={() => setEditing({ kind: "Chapter", parent: courseId || chapters[0]?.parent_id || "", value: "" })}><Plus size={14} />添加章节</button>}

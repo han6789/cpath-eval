@@ -206,6 +206,47 @@ it("test_mock: inline creation works in an empty course and deletion protects ex
   expect(screen.getByRole("button", { name: "删除空目录项" })).toBeDisabled();
 });
 
+it("test_mock: a new section opens the lecture and associates a knowledge point without losing typed text", async () => {
+  const row = edition();
+  if (row.curriculum.version !== "course-ontology.v2") throw new Error("fixture");
+  row.curriculum.lessons = [];
+  row.curriculum.nodes = row.curriculum.nodes.filter(node => node.kind === "Chapter");
+  row.curriculum.resources = [];
+  server(row);
+  vi.mocked(put).mockImplementation(async (path, data) => {
+    expect(path).toBe("/teacher/course-editions/v9");
+    const { revision, curriculum } = data as { revision: number; curriculum: CourseEdition["curriculum"] };
+    return { ...row, revision: revision + 1, curriculum } as never;
+  });
+  mount(<CurriculumManager studio initialCourseId="c" initialEditionId="v9" />);
+  await userEvent.click(await screen.findByRole("button", { name: "为第一章添加第一节" }));
+  await userEvent.type(screen.getByLabelText("新目录项名称"), "新的小节");
+  await userEvent.click(screen.getByRole("button", { name: "确定" }));
+  await userEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  const lecture = await screen.findByRole("textbox", { name: "讲解文本" });
+  expect(lecture).toHaveFocus();
+  fireEvent.change(lecture, { target: { value: "程序从 main 开始执行。" } });
+  expect(screen.getByRole("button", { name: "保存本节正文" })).toBeDisabled();
+  await userEvent.type(screen.getByLabelText("本节知识点"), "main 函数");
+  await userEvent.click(screen.getByRole("button", { name: "添加并关联知识点" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存本节正文" })).toBeEnabled());
+  expect(lecture).toHaveValue("程序从 main 开始执行。");
+  expect(vi.mocked(put).mock.calls[1][1]).toMatchObject({ revision: 4, curriculum: { nodes: expect.arrayContaining([expect.objectContaining({ kind: "KnowledgePoint", name: "main 函数" })]) } });
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("test_mock: a publication issue opens the exact missing section", async () => {
+  const row = edition();
+  if (row.curriculum.version !== "course-ontology.v2") throw new Error("fixture");
+  row.curriculum.lessons = row.curriculum.lessons.filter(l => l.section_id !== "two");
+  server(row);
+  mount(workspace("release"));
+  await userEvent.click(await screen.findByRole("button", { name: /编写《第二小节》正文/ }));
+  expect(screen.getByRole("heading", { name: "第二小节" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "从空白编写小节" })).toBeVisible();
+  expect(put).not.toHaveBeenCalled();
+});
+
 it("test_mock: two dirty sections autosave sequentially using the observed edition revision", async () => {
   const state = server(edition()); mount(workspace());
   const visible = (label: string) => screen.getAllByLabelText(label).find(el => !el.closest("[hidden]"))!;

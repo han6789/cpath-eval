@@ -114,12 +114,14 @@ function TextEditor({
   limit,
   citations,
   onChange,
+  autoFocus,
 }: {
   label: string;
   value: AttributedText;
   limit: number;
   citations: LessonCitation[];
   onChange: (next: AttributedText) => void;
+  autoFocus?: boolean;
 }) {
   return (
     <div className="lesson-text-editor">
@@ -127,6 +129,7 @@ function TextEditor({
         {label}文本（{value.text.length}/{limit}）
         <textarea
           aria-label={`${label}文本`}
+          autoFocus={autoFocus}
           rows={label === "讲解" ? 12 : 5}
           placeholder={label === "讲解" ? "像写讲义一样直接输入，可使用 Markdown 标题、列表、重点和代码围栏。" : undefined}
           value={value.text}
@@ -265,6 +268,8 @@ export default function LessonContentEditor({
   studio = false,
   onDirtyChange,
   autosaveLock,
+  autoStart,
+  onAddKnowledge,
 }: {
   edition: CourseEdition;
   curriculum: Curriculum;
@@ -282,6 +287,8 @@ export default function LessonContentEditor({
   studio?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   autosaveLock?: MutableRefObject<boolean>;
+  autoStart?: boolean;
+  onAddKnowledge?: (name: string) => Promise<string>;
 }) {
   const lesson =
     readLessons(curriculum).find(l => l.section_id === section.id) ?? null;
@@ -301,6 +308,8 @@ export default function LessonContentEditor({
   const [editArea, setEditArea] = useState("blocks");
   const [activeBlock, setActiveBlock] = useState(0);
   const [continuous, setContinuous] = useState(true);
+  const [knowledgeName, setKnowledgeName] = useState("");
+  const startedAutomatically = useRef(false);
   const [visualComposer, setVisualComposer] = useState<{ editId?: string; afterId?: string; initial?: { title: string; spec: VisualizationSpec } } | null>(null);
   const localKey = authoringDraftKey(edition.course_id, edition.id, section.id);
   type LocalDraft = { draft: LessonWriteContent; draftVersion: { edition: number; content: number }; reason: string };
@@ -539,12 +548,18 @@ export default function LessonContentEditor({
     setMode("edit"); setShowPreview(false); setActiveBlock(0); setEditArea("blocks");
   };
   const startManual = () => {
-    setSavedSnapshot(null);
-    setDraft({ title: section.name, knowledge_ids: knowledgePoints.filter(n => n.parent_id === section.id).slice(0, 10).map(n => n.id),
-      relation_refs: [], citations: [], blocks: [{ id: newStableId(), type: "explanation", body: emptyText() }], resource_links: [] });
+    const initial: LessonWriteContent = { title: section.name, knowledge_ids: knowledgePoints.filter(n => n.parent_id === section.id).slice(0, 10).map(n => n.id),
+      relation_refs: [], citations: [], blocks: [{ id: newStableId(), type: "explanation", body: emptyText() }], resource_links: [] };
+    setSavedSnapshot(studio ? JSON.stringify(initial) : null);
+    setDraft(initial);
     setDraftVersion({ edition: edition.revision, content: 0 });
-    setSaveReason("教师自编小节正文"); setMode("edit");
+    setSaveReason("教师自编小节正文"); setMode("edit"); setArea("body"); setEditArea("blocks"); setShowPreview(false);
   };
+  useEffect(() => {
+    if (!autoStart || startedAutomatically.current || !editable || writing || lesson || restorable || mode !== "view") return;
+    startedAutomatically.current = true;
+    startManual();
+  }, [autoStart, editable, writing, lesson, restorable, mode]);
 
   const draftIssues = useMemo(() => {
     if (!draft) return [];
@@ -568,8 +583,8 @@ export default function LessonContentEditor({
     blocked: writing || !!save.error, lock: autosaveLock || ownAutosaveLock,
     save: () => save.mutateAsync(true),
   });
-  const saveStatus = save.isPending ? "正在保存正文…" : autosave.failed || save.error ? "保存失败，已暂停自动保存，请核对后手动保存"
-    : dirty ? draftVersion?.edition !== edition.revision ? "草稿基线已变化，请核对后手动保存" : draftIssues.length ? "本地草稿已保留，补全内容后自动保存" : "等待自动保存…" : "已保存到服务器";
+  const saveStatus = save.isPending ? "正在保存正文…" : attempt?.uncertain ? "保存结果待核对" : autosave.failed || save.error ? "保存失败，已暂停自动保存，请核对后手动保存"
+    : dirty ? draftVersion?.edition !== edition.revision ? "草稿基线已变化，请核对后手动保存" : draftIssues.length ? storageFailed ? "仅在当前页面，无法创建恢复副本" : "仅保存在此标签页，补全后自动保存" : "等待自动保存…" : hasContent ? "已保存到服务器" : "等待编写正文";
 
   const submitBlockers = hasContent
     ? [
@@ -1106,13 +1121,12 @@ export default function LessonContentEditor({
       )}
 
       {!lesson && mode === "view" && <div className="notice"><p>也可以直接编写教师正文。内容将明确标注来源，并随课程审核发布。</p>
-        <button className="secondary" disabled={!editable || writing} onClick={startManual}>从空白编写小节</button></div>}
+        <button className="secondary" disabled={!editable || writing || !!restorable} onClick={startManual}>从空白编写小节</button></div>}
       {/* —— 正文编辑（写 DTO，本地草稿） —— */}
       {mode === "edit" && draft && (
         <div className="lesson-edit">
           <p className="fine">
-            {studio ? "暂停输入后自动保存有效草稿；未补全内容保留在本标签页。保存时校验" : "正在编辑本地草稿（未保存）：保存时校验"}
-            revision/content_revision 两层版本；成功前当前活动正文保持不变。
+            {studio ? "暂停输入后自动保存有效草稿。" : "正在编辑本地草稿；保存时校验课程与正文修订。"}
           </p>
           {studio && <nav className="author-edit-tabs tabs">{[["blocks", "正文内容块"], ["knowledge", "知识与关系"], ["citations", "引用来源"], ["resources", "关联资源"]].map(([id, label]) => <button key={id} className={editArea === id ? "active" : ""} onClick={() => { setEditArea(id); setShowPreview(false); }}>{label}</button>)}</nav>}
           <div hidden={studio && (editArea !== "blocks" || showPreview)}><label>
@@ -1208,6 +1222,7 @@ export default function LessonContentEditor({
               {block.type === "explanation" && (
                 <TextEditor
                   label="讲解"
+                  autoFocus={studio && !hasContent && index === 0}
                   value={block.body}
                   limit={EXPLANATION_MAX}
                   citations={draft.citations}
@@ -1615,6 +1630,22 @@ export default function LessonContentEditor({
               ))}
             </ul>
           )}
+          {studio && !draft.knowledge_ids.length && <div className="notice">
+            <p>为本节选一个已有知识点，或添加一个本节实际讲授的知识点。</p>
+            {knowledgePoints.length > 0 && <button type="button" className="text-link" onClick={() => { setShowPreview(false); setEditArea("knowledge"); }}>选择已有知识点</button>}
+            {onAddKnowledge && <form onSubmit={async e => {
+              e.preventDefault();
+              if (!editable || writing || !knowledgeName.trim() || draftVersion?.edition !== edition.revision) return;
+              try {
+                const id = await onAddKnowledge(knowledgeName.trim());
+                setDraft(current => current ? { ...current, knowledge_ids: [...new Set([...current.knowledge_ids, id])] } : current);
+                setKnowledgeName("");
+              } catch { /* The workbench displays the write error and keeps the text. */ }
+            }}>
+              <label>本节知识点<input value={knowledgeName} maxLength={200} onChange={e => setKnowledgeName(e.target.value)} disabled={writing} /></label>
+              <button className="secondary" disabled={!editable || writing || !knowledgeName.trim() || draftVersion?.edition !== edition.revision}>添加并关联知识点</button>
+            </form>}
+          </div>}
           {!studio && <label>
             保存理由（必填，1..1000 字，写入内容历史）
             <textarea

@@ -10,7 +10,7 @@ from app.course_contract import StableId, DraftInput
 from app.db import get_db
 from app.models import Classroom, Course, CourseDocument, CourseEdition, Enrollment, Problem, User
 from app.security import teacher
-from app.services import course_scope, course_preparation
+from app.services import course_scope, course_preparation, curriculum
 from .routes import ok
 from .teacher import allowed_students
 
@@ -30,6 +30,36 @@ class NewCourse(BaseModel):
         if not value.strip():
             raise ValueError("请填写课程名称")
         return value.strip()
+
+
+class CourseSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: str = Field(max_length=6000)
+    expected_description: str = Field(max_length=6000)
+    class_id: StableId | None = None
+    add_student_ids: list[StableId] = Field(default_factory=list, max_length=200)
+
+
+def managed_classes(course_id, user):
+    query = select(Classroom).where(Classroom.course_id == course_id)
+    return query if user.role == "admin" else query.where(Classroom.teacher_id == user.id)
+
+
+def course_settings_snapshot(db, course, user):
+    classes = list(db.scalars(managed_classes(course.id, user).order_by(Classroom.title, Classroom.id)))
+    members = {row.id: [] for row in classes}
+    for class_id, student_id in db.execute(
+        select(Enrollment.class_id, Enrollment.user_id).where(Enrollment.class_id.in_(members))
+    ):
+        members[class_id].append(student_id)
+    eligible = select(User.id, User.display_name).where(User.role == "student")
+    if user.role != "admin":
+        eligible = eligible.where(User.id.in_(allowed_students(db, user)))
+    return {
+        "description": course.description,
+        "classes": [dict(id=row.id, title=row.title, student_ids=sorted(members[row.id])) for row in classes],
+        "students": [dict(id=sid, display_name=name) for sid, name in db.execute(eligible.order_by(User.display_name, User.id))],
+    }
 
 
 def summary(db, course, user):
@@ -86,6 +116,41 @@ def editing_draft(course_id: str, payload: DraftInput,
     if payload.curriculum is not None or payload.origin != "teacher":
         raise HTTPException(422, "此入口仅用于继续草稿或修改当前正式课程")
     return ok(course_preparation.open_draft(db, user, course_id, payload.expected_edition_id))
+
+
+@router.get("/course-management/{course_id}/settings")
+def course_settings(course_id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
+    course = curriculum.access(db, user, course_id, manage=True)
+    return ok(course_settings_snapshot(db, course, user))
+
+
+@router.put("/course-management/{course_id}/settings")
+def update_course_settings(course_id: str, payload: CourseSettingsUpdate,
+                           user: User = Depends(teacher), db: Session = Depends(get_db)):
+    course = curriculum.access(db, user, course_id, manage=True)
+    curriculum.lock(db, course_id)
+    db.refresh(course)
+    if course.description not in {payload.expected_description, payload.description}:
+        raise HTTPException(409, "课程介绍已被修改，请重新读取后核对")
+    if payload.add_student_ids:
+        classroom = db.scalar(managed_classes(course_id, user).where(Classroom.id == payload.class_id))
+        if not classroom:
+            raise HTTPException(422, "请选择本课程中可管理的教学班")
+        requested = set(payload.add_student_ids)
+        eligible = select(User.id).where(User.role == "student", User.id.in_(requested))
+        if user.role != "admin":
+            eligible = eligible.where(User.id.in_(allowed_students(db, user)))
+        if requested != set(db.scalars(eligible)):
+            raise HTTPException(422, "只能添加自己现有班级中的学生")
+        existing = set(db.scalars(select(Enrollment.user_id).where(Enrollment.class_id == classroom.id)))
+        db.add_all([Enrollment(user_id=sid, class_id=classroom.id) for sid in requested - existing])
+    course.description = payload.description
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "名单已变化，请重新读取后核对") from None
+    return ok(course_settings_snapshot(db, course, user))
 
 
 @router.post("/course-management", status_code=201)

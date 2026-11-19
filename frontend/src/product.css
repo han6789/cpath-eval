@@ -59,6 +59,13 @@
 .course-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 20px 0 8px; padding-top: 18px; border-top: 1px solid var(--line); }
 .course-create-form { max-width: 720px; display: grid; gap: 12px; }
 .course-create-form label { margin-bottom: 0; }
+.course-create-form details > label { margin-top: 12px; }
+.course-create-form summary, .course-actions summary { cursor: pointer; }
+.course-actions { align-items: center; }
+.course-actions details[open] { flex-basis: 100%; }
+.course-actions details .tags { margin-top: 10px; }
+.course-settings-students { display: grid; gap: 8px; max-height: 220px; overflow-y: auto; }
+.course-settings-students label { display: flex; align-items: center; gap: 8px; }
 .my-learning-courses { margin-bottom: 26px; }
 .learning-course-list { display: grid; gap: 16px; }
 .learning-course-card { display: flex; align-items: center; gap: 22px; padding: 23px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }

@@ -92,7 +92,7 @@ export default function CourseDraftWorkspace({ course, onImported }: { course: s
       <button disabled={!analysisId || busy} onClick={() => generate.mutate()}>{generate.isPending ? "正在安排生成…" : "AI 生成目录和全部正文"}</button>
       <Link className="secondary" to={teacherHref("curriculum", { courseId: course }, new URLSearchParams({ tool: "edit" }))}>手动编写课程</Link>
       <p className="fine">会调用 AI，沿用原目录与正文累计预算限制；遇到预算、来源或内容校验问题会停下，不自动重试。代码示例沿用 Judge0 验证。</p>
-      {!reviewed.length && !sources.isLoading && <p>请先在“资料与知识”完成教材分析和知识审核；已有资料无需重复上传。</p>}
+      {!reviewed.length && !sources.isLoading && <p>先完成教材分析和知识审核，已有资料可以直接选用。 <Link to={teacherHref("materials", { courseId: course })}>准备教材 →</Link></p>}
     </div>}
     {plan && <>
       <div className="draft-progress" role="status"><strong>{body?.status === "reviewed" ? "整课审核已通过" : generating ? "AI 正在准备整课草稿" : "草稿等待教师核对"}</strong>

@@ -3,7 +3,7 @@
 import pytest
 from sqlalchemy import func, select
 
-from app.models import CourseEdition, CourseReview
+from app.models import CourseEdition, CourseReview, Enrollment
 from app.services import curriculum
 from tests.test_curriculum import draft, pilot, publish
 
@@ -45,6 +45,32 @@ def test_blank_course_edit_reuses_one_draft(client, headers, factory):
     first = edit(client, teacher, course="test_mock-blank").json()["data"]
     assert first["status"] == "draft" and first["curriculum"]["nodes"] == []
     assert edit(client, teacher, course="test_mock-blank").json()["data"]["id"] == first["id"]
+
+
+def test_course_settings_can_be_filled_after_creation_without_duplicate_enrollment(client, headers, factory):
+    teacher = headers("teacher")
+    course_id = "test_mock-settings"
+    assert client.post("/api/v1/teacher/course-management", headers=teacher,
+                       json={"id": course_id, "title": "test_mock course settings"}).status_code == 201
+    path = f"/api/v1/teacher/course-management/{course_id}/settings"
+    assert client.get(path, headers=headers()).status_code == 403
+    assert client.get("/api/v1/teacher/course-management/no-course/settings", headers=teacher).status_code == 404
+    settings = client.get(path, headers=teacher).json()["data"]
+    assert settings["description"] == "" and settings["classes"][0]["student_ids"] == []
+    assert "student" in {row["id"] for row in settings["students"]}
+    class_id = settings["classes"][0]["id"]
+    change = {"expected_description": "", "description": "First lesson", "class_id": class_id,
+              "add_student_ids": ["student"]}
+    assert client.put(path, headers=teacher, json={**change, "class_id": "outside-course"}).status_code == 422
+    assert client.put(path, headers=teacher, json={**change, "add_student_ids": ["outside-scope"]}).status_code == 422
+    for _ in range(2):
+        updated = client.put(path, headers=teacher, json=change)
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["data"]["classes"][0]["student_ids"] == ["student"]
+    assert client.put(path, headers=teacher, json={**change, "description": "Stale change"}).status_code == 409
+    assert client.get(path, headers=teacher).json()["data"]["description"] == "First lesson"
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(Enrollment).where(Enrollment.class_id == class_id)) == 1
 
 
 def test_one_teacher_confirmation_prepares_but_does_not_publish(client, headers, factory):

@@ -24,7 +24,7 @@ import type {
   CurriculumRelation,
   CurriculumResource,
 } from "../../curriculumTypes";
-import { readLessons, type LessonCatalogItem } from "../../lessonTypes";
+import { blockTexts, readLessons, type LessonCatalogItem, type LessonWriteContent } from "../../lessonTypes";
 
 type CatalogItem = {
   kind: CurriculumResource["kind"];
@@ -85,6 +85,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     "student",
   );
   const [lessonSectionId, setLessonSectionId] = useState(initialSectionId || "");
+  const [newSectionId, setNewSectionId] = useState("");
   const [lessonReloadKeys, setLessonReloadKeys] = useState<Record<string, number>>({});
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [lessonDirty, setLessonDirty] = useState<Record<string, boolean>>({});
@@ -378,7 +379,24 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     const positions = new Map(siblings.map((n, i) => [n.id, i]));
     setContent({ ...content, nodes: [...content.nodes.map(n => positions.has(n.id) ? { ...n, position: positions.get(n.id)! } : n), node] });
     if (positions.has(nodeId)) setPosition(positions.get(nodeId)!);
-    if (kind === "Section") selectSection(node.id);
+    if (kind === "Section") {
+      setNewSectionId(node.id);
+      selectSection(node.id);
+    }
+  };
+  const addSectionKnowledge = async (section: CurriculumNode, name: string) => {
+    if (!edition || !content || !editable || structureDirty || nodeFormDirty) throw new Error("请先保存课程目录");
+    const existing = content.nodes.find(node => node.kind === "KnowledgePoint" && node.parent_id === section.id && node.name === name);
+    if (existing) return existing.id;
+    const node: CurriculumNode = {
+      id: crypto.randomUUID(), kind: "KnowledgePoint", parent_id: section.id, name, description: "",
+      position: content.nodes.filter(item => item.parent_id === section.id).length, knowledge_type: "概念", is_demo: false,
+      source: { kind: "manual", locator: "教师编写小节时添加并核对" },
+    };
+    await lessonWrite.mutateAsync({ stage: "保存小节知识点", run: () => put<CourseEdition>(`/teacher/course-editions/${edition.id}`, {
+      revision: edition.revision, curriculum: { ...content, nodes: [...content.nodes, node] },
+    }) });
+    return node.id;
   };
   const removeOutline = (id: string) => {
     if (!content || !canChangeOutline || !canRemoveOutlineNode(content, id) || !window.confirm("确认删除这个空目录项？删除将保存到课程草稿。")) return;
@@ -498,7 +516,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   return (
     <div className={studio ? "authoring-workbench" : undefined}>
       <Panel title={studio ? undefined : "课程编排 · 草稿、审核与版本化发布"} className={studio ? "author-topbar" : ""}>
-        {studio && <div className="author-top-heading"><div><h2>{workspace === "release" ? "预览与发布" : "编排与完善"}</h2><p>学生当前看到：{publishedNumber ? `第 ${publishedNumber} 版` : publishedCourse?.published_id ? "已发布" : "尚未发布"} · 正在查看：{edition ? `第 ${edition.number} 版（${labels[edition.status]}）` : "请选择版本"}</p></div><div className="author-top-actions">{!edition && <button className="primary" disabled={!course || busy || courses.isLoading || !!courses.error || editions.isLoading || !!editions.error} onClick={() => create.mutate()}>开始编写课程</button>}<span className={`author-save-state ${unsaved ? "dirty" : ""}`} role="status">{busy ? "正在处理 / 核对中" : structureAutosave.failed || (action.error && action.variables === "save") ? "保存失败，请核对后手动保存" : unsaved ? "存在未保存内容" : edition ? "已保存到服务器" : "尚未打开版本"}</span>{edition && workspace !== "release" && <>{edition.status === "draft" && <button className="secondary" disabled={busy || nodeFormDirty || Object.values(lessonDirty).some(Boolean)} onClick={() => action.mutate("save")}>保存草稿</button>}<button className="primary" disabled={busy} onClick={() => moveWorkspace("release")}>预览与发布</button></>}</div></div>}
+        {studio && <div className="author-top-heading"><div><h2>{workspace === "release" ? "预览与发布" : "编排与完善"}</h2><p>学生当前看到：{publishedNumber ? `第 ${publishedNumber} 版` : publishedCourse?.published_id ? "已发布" : "尚未发布"} · 正在查看：{edition ? `第 ${edition.number} 版（${labels[edition.status]}）` : "请选择版本"}</p></div><div className="author-top-actions">{!edition && <button className="primary" disabled={!course || busy || courses.isLoading || !!courses.error || editions.isLoading || !!editions.error} onClick={() => create.mutate()}>开始编写课程</button>}<span className={`author-save-state ${unsaved ? "dirty" : ""}`} role="status">{currentRecovery ? "保存或发布结果待核对" : action.isPending && action.variables === "save" || lessonWrite.isPending ? "正在保存…" : busy ? "正在处理…" : structureAutosave.failed || (action.error && action.variables === "save") ? "保存失败，请核对后手动保存" : unsaved ? "存在未提交到服务器的编辑" : restoreStructure ? "有本标签页草稿待恢复" : edition ? "已保存到服务器" : "尚未打开版本"}</span>{edition && workspace !== "release" && <>{edition.status === "draft" && <button className="secondary" disabled={busy || nodeFormDirty || Object.values(lessonDirty).some(Boolean)} onClick={() => action.mutate("save")}>保存草稿</button>}<button className="primary" disabled={busy} onClick={() => moveWorkspace("release")}>预览与发布</button></>}</div></div>}
         <details className="author-version-history" open={!studio}><summary>课程与版本历史</summary>
         <div className={studio ? "author-version-selectors" : undefined}>
         <p className="muted" hidden={studio}>
@@ -569,6 +587,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
           create.error,
           load.error,
           action.error,
+          lessonWrite.error && !lessonWrite.variables?.section ? lessonWrite.error : null,
         ]
           .filter(Boolean)
           .map((error, i) => (
@@ -592,6 +611,9 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
               const conflictLesson = currentRecovery.section
                 ? readLessons(row.curriculum).find(l => l.section_id === currentRecovery.section)
                 : undefined;
+              const localLesson = currentRecovery.section
+                ? readAuthoringDraft<{ draft: LessonWriteContent }>(authoringDraftKey(row.course_id, row.id, currentRecovery.section))?.draft
+                : undefined;
               const chapters = row.curriculum.nodes.filter(n => n.kind === "Chapter").length;
               const sections = row.curriculum.nodes.filter(n => n.kind === "Section").length;
               const writtenSections = readLessons(row.curriculum).filter(l => l.content_revision > 0).length;
@@ -603,6 +625,13 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                   {conflictSection && ` 本次冲突的小节《${conflictSection.name}》在服务器上是第 ${conflictLesson?.content_revision ?? 0} 次内容修订${conflictLesson ? `，共 ${conflictLesson.blocks.length} 个内容块` : "，尚无正文"}。`}
                 </p>
                 <p className="fine">下一步只会替换{scopeLabel}，其它小节的未保存修改保留。</p>
+                {localLesson && <details open={currentRecovery.conflict}>
+                  <summary>比较本地与服务器正文</summary>
+                  {[["本地正文", localLesson.blocks], ["服务器正文", conflictLesson?.blocks]].map(([title, blocks]) => <div key={String(title)}>
+                    <strong>{String(title)}</strong>
+                    <p style={{ whiteSpace: "pre-wrap" }}>{Array.isArray(blocks) && blocks.flatMap(blockTexts).map(text => text.text).filter(Boolean).join("\n\n") || "暂无正文文本"}</p>
+                  </div>)}
+                </details>}
                 <button className="secondary" disabled={verify.data.length !== 1} onClick={() => {
                   clearAuthoringDraft(authoringDraftKey(row.course_id, row.id, currentRecovery.section ?? "structure"));
                   remember(row); setRecovery(null); verify.reset(); action.reset(); create.reset(); lessonWrite.reset();
@@ -1033,8 +1062,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
             </p>
             {!lessonSections.length ? (
               <p className="fine">
-                当前草稿还没有小节（Section）：请先在“章、节与知识点”中创建小节，
-                再选择小节编排教学内容。
+                {studio ? "先在左侧添加章节和第一节，然后就能写正文。" : "请先在“章、节与知识点”中创建小节，再选择小节编写正文。"}
               </p>
             ) : (
               <>
@@ -1054,13 +1082,15 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                     ))}
                   </select>
                 </label>
-                {studio && structureDirty && <p className="notice">课程结构或资源存在本地修改。请先“保存草稿”，再编辑正文，避免两类写入互相覆盖。</p>}
+                {studio && structureDirty && <p className="notice">{structureAutosave.failed || action.error ? "目录保存失败，请核对后点击“保存草稿”。" : "目录正在准备保存，保存后即可编辑正文。"}</p>}
                 {(studio ? lessonSections.filter(s => visitedSections.includes(s.id) || s.id === lessonSection?.id) : lessonSection ? [lessonSection] : []).map(section => <div key={`${edition!.id}:${section.id}:${lessonReloadKeys[section.id] ?? 0}`} hidden={section.id !== lessonSection?.id}><LessonContentEditor
                     key={`${edition!.id}:${section.id}:${lessonReloadKeys[section.id] ?? 0}`}
                     edition={edition!}
                     curriculum={content}
                     section={section}
                     studio={studio}
+                    autoStart={studio && section.id === newSectionId && section.id === lessonSection?.id && workspace === "lessons"}
+                    onAddKnowledge={studio ? name => addSectionKnowledge(section, name) : undefined}
                     autosaveLock={autosaveLock}
                     onDirtyChange={dirty => setLessonDirty(previous => previous[section.id] === dirty ? previous : { ...previous, [section.id]: dirty })}
                     catalog={catalog.data ?? []}
@@ -1076,7 +1106,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
             )}
           </Panel>
           </div>
-          {studio && workspace === "release" && edition && <><details className="author-preview-panel"><summary>查看学生视角预览</summary><CoursePreview key={edition.id} edition={edition} catalog={catalog.data || []} /></details><PublicationCheck edition={edition} dirty={unsaved} onFix={area => moveWorkspace(area)} />{transitions}<details className="author-candidates"><summary>审核意见与版本历史</summary><p>版本来源：{originLabels[edition.origin] || edition.origin} · 基于 {edition.base_id || "初始目录"} · 修订 r{edition.revision}{edition.source_body_id ? ` · 正文工作区 ${edition.source_body_id.slice(0, 8)}` : ""}</p>{edition.reviews.map((r, i) => <p key={i}>{r.approved ? "审核通过" : "驳回"}：{r.reason}</p>)}<p className="fine">学生资料需要索引、发布资料及课程学生资源绑定分别通过；当前版本的正式来源与资源指纹由发布 API 再次校验。</p></details></>}
+          {studio && workspace === "release" && edition && <><details className="author-preview-panel"><summary>查看学生视角预览</summary><CoursePreview key={edition.id} edition={edition} catalog={catalog.data || []} /></details><PublicationCheck edition={edition} dirty={unsaved} onFix={(area, sectionId) => sectionId ? selectSection(sectionId) : moveWorkspace(area)} />{transitions}<details className="author-candidates"><summary>审核意见与版本历史</summary><p>版本来源：{originLabels[edition.origin] || edition.origin} · 基于 {edition.base_id || "初始目录"} · 修订 r{edition.revision}{edition.source_body_id ? ` · 正文工作区 ${edition.source_body_id.slice(0, 8)}` : ""}</p>{edition.reviews.map((r, i) => <p key={i}>{r.approved ? "审核通过" : "驳回"}：{r.reason}</p>)}<p className="fine">学生资料需要索引、发布资料及课程学生资源绑定分别通过；当前版本的正式来源与资源指纹由发布 API 再次校验。</p></details></>}
           </div>
           {studio && workspace === "structure" && <aside className="author-properties"><span className="studio-overline">节点属性</span><h3>{selectedNode?.name || "课程编排"}</h3><p className="fine">{selectedNode?.description || "从目录选择章或知识点编辑属性；选择小节进入正文工作台。"}</p><h4>来源依据</h4><p className="fine">{selectedNode ? `${selectedNode.source.kind} · ${selectedNode.source.locator}` : "节点和关系保留原始来源，不因改名自动改写。"}</p>{selectedNode?.source.quote && <blockquote>{selectedNode.source.quote}</blockquote>}<h4>保存与审核</h4><p className="fine">{structureDirty ? "当前结构有未保存修改。" : "结构与服务器读取版本一致。"} 保存不等于审核通过，审核通过不等于正式发布。</p><button className="secondary" onClick={() => moveWorkspace("release")}><CheckCircle2 size={15} />查看发布核对</button></aside>}
           </div>
