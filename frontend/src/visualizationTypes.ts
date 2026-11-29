@@ -55,7 +55,7 @@ export function visualSpecIssues(value: unknown): string[] {
       !integer(s.start, -20, 20) ||
       !integer(s.end, -20, 20) ||
       !integer(s.step, 1, 5) ||
-      !["lt", "le"].includes(String(s.condition))
+      typeof s.condition !== "string" || !["lt", "le"].includes(s.condition)
     )
       return fail;
   } else if (s.template === "array_sum" || s.template === "pointer") {

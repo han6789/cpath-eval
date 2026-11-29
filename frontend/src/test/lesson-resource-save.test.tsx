@@ -9,7 +9,8 @@ import { api, post, put } from "../api";
 import { readLessons, type Lesson, type LessonResourceRef, type LessonWriteContent } from "../lessonTypes";
 import type { CourseEdition } from "../curriculumTypes";
 import type { LessonResourceOption } from "../lessonResourceTypes";
-import { authoringDraftKey } from "../pages/teacher/authoringDrafts";
+import { localLessonKey } from "../lessonWorkingDraftTypes";
+import { workingEnvelope } from "./lessonWorkingDraftFixture";
 import { AUTOSAVE_DELAY } from "../pages/teacher/useDraftAutosave";
 
 vi.mock("../api", () => ({ api: vi.fn(), post: vi.fn(), put: vi.fn() }));
@@ -32,9 +33,12 @@ const options: LessonResourceOption[] = refs.map(ref => ({ kind: ref.kind, id: r
   knowledge_ids: ["test_mock_k"], revision: "test_mock_revision", is_demo: true, source_type: "test_mock_fixture", description_excerpt: "test_mock 摘要",
   binding_visibility: null, in_lesson: false, selectable: true, blocked_reasons: [], authoring_verification: ref.kind === "problem" ? "legacy_unverified" : null }));
 const onWrite = vi.fn(async (_stage: string, run: () => Promise<CourseEdition>) => run());
+const testScope = { author_id: "test_mock_teacher", course_id: "test_mock_c", edition_id: "test_mock_v", section_id: "test_mock_s" };
+const authoringDraftKey = (_course: string, _edition: string, _section: string) => localLessonKey(testScope);
 function setup() {
   let row = initial();
   vi.mocked(api).mockImplementation(async path => {
+    if (path.endsWith("/lesson-working-draft")) return workingEnvelope(null, 0, testScope) as never;
     if (path.startsWith("/teacher/materials?")) return [] as never;
     if (path.includes("/resource-options")) {
       const url = new URL(path, "http://test_mock.local"), revision = Number(url.searchParams.get("expected_revision"));
@@ -61,7 +65,11 @@ function Harness() {
   return <LessonContentEditor edition={row} curriculum={row.curriculum} section={row.curriculum.nodes[1]} catalog={[]}
     editable busy={false} onEdition={setRow} onWrite={onWrite} studio />;
 }
-const mount = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><Harness /></QueryClientProvider></MemoryRouter>);
+const mount = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  client.setQueryData(["me"], { id: testScope.author_id });
+  return render(<MemoryRouter><QueryClientProvider client={client}><Harness /></QueryClientProvider></MemoryRouter>);
+};
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); onWrite.mockImplementation(async (_stage, run) => run()); });
 afterEach(() => vi.useRealTimers());
 async function openPicker() {

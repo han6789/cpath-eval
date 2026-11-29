@@ -76,6 +76,28 @@ class CourseEdition(Record, Base):
     )
 
 
+class LessonWorkingDraft(Record, Base):
+    """Author-private unfinished text, independent from course/publication revisions."""
+
+    __tablename__ = "lesson_working_drafts"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    edition_id: Mapped[str] = mapped_column(ForeignKey("course_editions.id"), index=True)
+    section_id: Mapped[str] = mapped_column(String(80))
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    base_edition_revision: Mapped[int] = mapped_column(Integer, default=0)
+    base_content_revision: Mapped[int] = mapped_column(Integer, default=0)
+    editor_state: Mapped[dict] = mapped_column(JSON, default=dict)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_write_id: Mapped[str] = mapped_column(String(80))
+    last_write_hash: Mapped[str] = mapped_column(String(64))
+    __table_args__ = (
+        UniqueConstraint("course_id", "edition_id", "section_id", "author_id"),
+        CheckConstraint("revision >= 1"),
+        CheckConstraint("base_edition_revision >= 0 and base_content_revision >= 0"),
+    )
+
+
 class CoursePublication(Base):
     __tablename__ = "course_publications"
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), primary_key=True)

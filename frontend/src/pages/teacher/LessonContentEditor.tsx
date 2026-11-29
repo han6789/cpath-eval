@@ -1,6 +1,6 @@
 // I3 小节教学内容编辑器（契约 §3–§6）：生成提案、处置、正文编辑与学生视图预览。
 // 送审/审核/发布复用 CurriculumManager 既有流程；本组件不另建发布状态机。
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type MutableRefObject } from "react";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { isUncertainWrite } from "../../writeOutcome";
@@ -9,12 +9,16 @@ import KnowledgePicker from "../../components/KnowledgePicker";
 import ProblemPicker from "../../components/ProblemPicker";
 import LessonResourcePicker from "./LessonResourcePicker";
 import { outlineFromNodes } from "../../catalogSearch";
-import { authoringDraftKey, clearAuthoringDraft, readAuthoringDraft, storeAuthoringDraft } from "./authoringDrafts";
+import { authoringDraftKey } from "./authoringDrafts";
 import { BookOpen, Eye, FileText, Link2, Network, Sparkles } from "lucide-react";
 import LessonContentPreview, { AttributedView } from "./LessonContentPreview";
 import useDraftAutosave from "./useDraftAutosave";
 import KnowledgeVisualization from "../../components/KnowledgeVisualization";
 import VisualizationComposer from "./VisualizationComposer";
+import LessonWorkingDraftPanel, { type ApplyWorkingDraft } from "./LessonWorkingDraftPanel";
+import useLessonWorkingDraft from "./useLessonWorkingDraft";
+import { clearLocalLesson, localLessonKey, makeLocalDraft, readLocalLesson, snapshotOfLocal, workingFingerprint, writeLocalLesson,
+  type WorkingScope, type WorkingSnapshot } from "../../lessonWorkingDraftTypes";
 import type { VisualizationSpec } from "../../visualizationTypes";
 import type { CourseDocument } from "../../types";
 import type {
@@ -256,7 +260,13 @@ function TeacherBlockView({
   );
 }
 
-export default function LessonContentEditor({
+export default function ScopedLessonContentEditor(props: Omit<ComponentProps<typeof LessonContentEditor>, "actor">) {
+  const identity = useQuery<{ id: string }>({ queryKey: ["me"], queryFn: () => api<{ id: string }>("/auth/me"), enabled: false });
+  const actor = typeof identity.data?.id === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(identity.data.id) ? identity.data.id : null;
+  return <LessonContentEditor {...props} actor={actor} key={JSON.stringify([actor, props.edition.course_id, props.edition.id, props.section.id])} />;
+}
+
+function LessonContentEditor({
   edition,
   curriculum,
   section,
@@ -268,6 +278,7 @@ export default function LessonContentEditor({
   onRecovered,
   studio = false,
   active = true,
+  actor,
   onDirtyChange,
   autosaveLock,
   autoStart,
@@ -288,11 +299,14 @@ export default function LessonContentEditor({
   onRecovered?: () => void;
   studio?: boolean;
   active?: boolean;
+  actor: string | null;
   onDirtyChange?: (dirty: boolean) => void;
   autosaveLock?: MutableRefObject<boolean>;
   autoStart?: boolean;
   onAddKnowledge?: (name: string) => Promise<string>;
 }) {
+  const instanceActive = useRef(true);
+  useEffect(() => { instanceActive.current = true; return () => { instanceActive.current = false; }; }, []);
   const lesson =
     readLessons(curriculum).find(l => l.section_id === section.id) ?? null;
   const pending =
@@ -314,9 +328,13 @@ export default function LessonContentEditor({
   const [knowledgeName, setKnowledgeName] = useState("");
   const startedAutomatically = useRef(false);
   const [visualComposer, setVisualComposer] = useState<{ editId?: string; afterId?: string; initial?: { title: string; spec: VisualizationSpec } } | null>(null);
-  const localKey = authoringDraftKey(edition.course_id, edition.id, section.id);
-  type LocalDraft = { draft: LessonWriteContent; draftVersion: { edition: number; content: number }; reason: string };
-  const [restorable, setRestorable] = useState(() => studio ? readAuthoringDraft<LocalDraft>(localKey) : null);
+  const workingScope: WorkingScope | null = actor ? { course_id: edition.course_id, edition_id: edition.id, section_id: section.id, author_id: actor } : null;
+  const localKey = workingScope ? localLessonKey(workingScope) : "";
+  const [restorable, setRestorable] = useState(() => studio && workingScope ? readLocalLesson(workingScope) : null);
+  const [requiresReview, setRequiresReview] = useState(false);
+  const [selectedServerRevision, setSelectedServerRevision] = useState<number | null>(restorable?.server_revision ?? null);
+  const [legacy] = useState(() => { try { return sessionStorage.getItem(authoringDraftKey(edition.course_id, edition.id, section.id)) !== null; } catch { return false; } });
+  const [invalidLocal] = useState(() => { try { return !!workingScope && sessionStorage.getItem(localKey) !== null && !readLocalLesson(workingScope); } catch { return false; } });
   const [storageFailed, setStorageFailed] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const draftFingerprint = JSON.stringify(draft);
@@ -327,9 +345,30 @@ export default function LessonContentEditor({
   useEffect(() => { dirtyCallback.current?.(dirty); }, [dirty]);
   useEffect(() => () => dirtyCallback.current?.(false), []);
   useEffect(() => {
-    if (studio && draft && draftVersion && dirty) setStorageFailed(!storeAuthoringDraft(localKey, { draft, draftVersion, reason: saveReason }));
-    else if (studio && mode === "edit") clearAuthoringDraft(localKey);
-  }, [studio, localKey, draft, draftVersion, mode, saveReason, dirty]);
+    if (!workingScope || !studio) return;
+    if (draft && draftVersion && dirty) setStorageFailed(!writeLocalLesson(workingScope, makeLocalDraft(workingScope, {
+      base_edition_revision: draftVersion.edition, base_content_revision: draftVersion.content,
+      editor_state: { version: "lesson-working-draft.v1", content: draft, reason: saveReason },
+    }, selectedServerRevision, requiresReview)));
+    else if (mode === "edit") clearLocalLesson(workingScope);
+  }, [studio, localKey, draft, draftVersion, mode, saveReason, dirty, selectedServerRevision, requiresReview]);
+  const workingCandidate: WorkingSnapshot | null = draft && draftVersion ? { base_edition_revision: draftVersion.edition, base_content_revision: draftVersion.content,
+    editor_state: { version: "lesson-working-draft.v1", content: draft, reason: saveReason } } : restorable ? snapshotOfLocal(restorable) : null;
+  const liveWorkingCandidate = useRef(workingCandidate); liveWorkingCandidate.current = workingCandidate;
+  const working = useLessonWorkingDraft({ scope: studio ? workingScope : null, active: studio && active, candidate: workingCandidate,
+    onRestore: (snapshot, revision) => {
+      setSavedSnapshot(null); setDraft(snapshot.editor_state.content);
+      setDraftVersion({ edition: snapshot.base_edition_revision, content: snapshot.base_content_revision });
+      setSaveReason(snapshot.editor_state.reason); setRequiresReview(true); setSelectedServerRevision(revision);
+      setRestorable(null); setMode("edit"); setArea("body"); setEditArea("blocks"); setShowPreview(false);
+    },
+    onSaved: (snapshot, revision) => {
+      if (workingFingerprint(liveWorkingCandidate.current) !== workingFingerprint(snapshot)) return;
+      setSelectedServerRevision(revision);
+      setRestorable(previous => previous && workingFingerprint(snapshotOfLocal(previous)) === workingFingerprint(snapshot)
+        ? { ...previous, server_revision: revision } : previous);
+    },
+  });
 
   // —— 生成输入 ——
   const [docIds, setDocIds] = useState<string[]>([]);
@@ -481,21 +520,28 @@ export default function LessonContentEditor({
 
   const save = useMutation({
     retry: false,
-    mutationFn: async (automatic: boolean = false) => {
+    networkMode: "always",
+    mutationFn: async (command: boolean | ApplyWorkingDraft = false) => {
       if (!draft || !draftVersion) throw new Error("没有可保存的正文。");
-      const snapshot = structuredClone(draft);
-      const additions = studio ? snapshot.resource_links.filter(ref => !curriculum.resources.some(
+      const application = typeof command === "object" ? command : null;
+      const automatic = typeof command === "boolean" && command;
+      if (requiresReview && !application) throw new Error("恢复的工作稿须先核对当前正文，再明确确认应用。");
+      const snapshot = structuredClone(application?.snapshot.editor_state.content ?? draft);
+      const targetLesson = application ? readLessons(application.target.curriculum).find(item => item.section_id === section.id) : lesson;
+      const targetCurriculum = application?.target.curriculum ?? curriculum;
+      const base = application ? { edition: application.target.revision, content: targetLesson?.content_revision ?? 0 } : draftVersion;
+      const additions = studio ? snapshot.resource_links.filter(ref => !targetCurriculum.resources.some(
         binding => binding.kind === ref.kind && binding.target_id === ref.target_id,
       )) : [];
-      const reason = saveReason.trim() || (studio ? automatic ? "教师编辑草稿自动保存" : "教师手动保存小节正文" : "");
+      const reason = (application?.snapshot.editor_state.reason ?? saveReason).trim() || (studio ? automatic ? "教师编辑草稿自动保存" : application ? "教师核对并应用工作稿" : "教师手动保存小节正文" : "");
       if (!reason) throw new Error("保存正文前请填写修改理由（1..1000 字）。");
       setAttempt({ stage: "保存小节内容", requestId: null, uncertain: false });
       const row = await onWrite("保存小节内容", () =>
-        (lesson ? put<CourseEdition> : post<CourseEdition>)(
-          `/teacher/course-editions/${edition.id}/sections/${section.id}/${lesson ? "lesson" : "teacher-lesson"}`,
+        (targetLesson ? put<CourseEdition> : post<CourseEdition>)(
+          `/teacher/course-editions/${edition.id}/sections/${section.id}/${targetLesson ? "lesson" : "teacher-lesson"}`,
           {
-            revision: draftVersion.edition,
-            content_revision: draftVersion.content,
+            revision: base.edition,
+            content_revision: base.content,
             reason,
             content: snapshot,
             ...(additions.length ? { add_resources: additions } : {}),
@@ -503,19 +549,21 @@ export default function LessonContentEditor({
         ),
         section.id,
       );
-      return { row, snapshot, automatic };
+      return { row, snapshot, automatic, application };
     },
-    onSuccess: ({ row, snapshot, automatic }) => {
+    onSuccess: ({ row, snapshot, automatic, application }) => {
+      if (!instanceActive.current) return;
       setAttempt(null);
       if (automatic || (studio && JSON.stringify(liveDraft.current) !== JSON.stringify(snapshot))) {
         const saved = readLessons(row.curriculum).find(l => l.section_id === section.id)!;
         setSavedSnapshot(JSON.stringify(snapshot));
-        setDraftVersion({ edition: row.revision, content: saved.content_revision });
+        if (!application) setDraftVersion({ edition: row.revision, content: saved.content_revision });
       } else {
         setMode("view"); setDraft(null); setDraftVersion(null); setSaveReason("");
-        const stored = readAuthoringDraft<LocalDraft>(localKey);
-        if (!stored || JSON.stringify(stored.draft) === JSON.stringify(snapshot)) clearAuthoringDraft(localKey);
+        if (workingScope) clearLocalLesson(workingScope, application?.snapshot ?? { base_edition_revision: draftVersion!.edition, base_content_revision: draftVersion!.content,
+          editor_state: { version: "lesson-working-draft.v1", content: snapshot, reason: saveReason } });
       }
+      if (application) void working.cleanupApplied(application.cleanupRevision);
       setRestorable(null);
       onEdition(row);
     },
@@ -525,6 +573,7 @@ export default function LessonContentEditor({
   // 结果待确认时的定向回读：按 section_id/request_id 查实际处置，不自动重放（契约 §4.7/§6.4）。
   const check = useMutation({
     retry: false,
+    networkMode: "always",
     mutationFn: () => api<CourseEdition>(`/teacher/course-editions/${edition.id}`),
   });
 
@@ -536,11 +585,11 @@ export default function LessonContentEditor({
   useEffect(() => {
     const previous = seenEditionRevision.current;
     seenEditionRevision.current = edition.revision;
-    if (!draftVersion || previous === null || previous !== draftVersion.edition) return;
+    if (requiresReview || !draftVersion || previous === null || previous !== draftVersion.edition) return;
     if ((lesson?.content_revision ?? 0) !== draftVersion.content) return;
     if (edition.revision !== draftVersion.edition)
       setDraftVersion({ edition: edition.revision, content: draftVersion.content });
-  }, [edition.revision, lesson?.content_revision, draftVersion]);
+  }, [edition.revision, lesson?.content_revision, draftVersion, requiresReview]);
 
   const writing =
     busy || generate.isPending || resolve.isPending || save.isPending || !!attempt?.uncertain;
@@ -552,6 +601,7 @@ export default function LessonContentEditor({
     setSavedSnapshot(JSON.stringify(toWriteContent(lesson)));
     setDraftVersion({ edition: edition.revision, content: lesson.content_revision });
     setSaveReason("");
+    setRequiresReview(false);
     setMode("edit"); setShowPreview(false); setActiveBlock(0); setEditArea("blocks");
   };
   const startManual = () => {
@@ -559,6 +609,7 @@ export default function LessonContentEditor({
       relation_refs: [], citations: [], blocks: [{ id: newStableId(), type: "explanation", body: emptyText() }], resource_links: [] };
     setSavedSnapshot(studio ? JSON.stringify(initial) : null);
     setDraft(initial);
+    setRequiresReview(false);
     setDraftVersion({ edition: edition.revision, content: 0 });
     setSaveReason("教师自编小节正文"); setMode("edit"); setArea("body"); setEditArea("blocks"); setShowPreview(false);
   };
@@ -592,12 +643,12 @@ export default function LessonContentEditor({
 
   const autosave = useDraftAutosave({
     scope: `${edition.id}:${section.id}`, dirty, fingerprint: draftFingerprint,
-    enabled: studio && editable && mode === "edit" && !pending && !restorable && !draftIssues.length && draftVersion?.edition === edition.revision && draftVersion.content === (lesson?.content_revision ?? 0),
+    enabled: studio && editable && mode === "edit" && !requiresReview && !pending && !restorable && !draftIssues.length && draftVersion?.edition === edition.revision && draftVersion.content === (lesson?.content_revision ?? 0),
     blocked: writing || !!save.error, lock: autosaveLock || ownAutosaveLock,
     save: () => save.mutateAsync(true),
   });
   const saveStatus = save.isPending ? "正在保存正文…" : attempt?.uncertain ? "保存结果待核对" : autosave.failed || save.error ? "保存失败，已暂停自动保存，请核对后手动保存"
-    : dirty ? draftVersion?.edition !== edition.revision ? "草稿基线已变化，请核对后手动保存" : draftIssues.length ? storageFailed ? "仅在当前页面，无法创建恢复副本" : "仅保存在此标签页，补全后自动保存" : "等待自动保存…" : hasContent ? "已保存到服务器" : "等待编写正文";
+    : requiresReview ? "工作稿待核对，应用前不会自动写入正文" : dirty ? draftVersion?.edition !== edition.revision ? "草稿基线已变化，请核对后手动保存" : draftIssues.length ? storageFailed ? "仅在当前页面，无法创建恢复副本" : "正文尚未完成，可另存跨设备工作稿" : "等待自动保存…" : hasContent ? "已保存到服务器" : "等待编写正文";
 
   const submitBlockers = hasContent
     ? [
@@ -738,8 +789,12 @@ export default function LessonContentEditor({
         });
         setVisualComposer(null);
       }} />}
-      {studio && <header className="author-lesson-toolbar"><div><span className="studio-overline">小节内容</span><h2>{section.name}</h2><p className="fine">第 {edition.number} 版 · {lesson ? `正文第 ${lesson.content_revision} 次修订` : "尚未编写"} · {mode === "edit" ? saveStatus : edition.status === "published" ? "正式版本，只读" : "当前版本已保存内容"}</p></div><div className="author-lesson-actions"><button className="secondary" disabled={!editable || writing || !!restorable || !!pending || (!!lesson && !hasContent)} onClick={openResources}><Link2 size={15} />添加练习或资料</button>{mode === "edit" && <><label className="author-toolbar-reason">修改说明（可选）<input aria-label="正文保存理由" value={saveReason} maxLength={1000} disabled={writing} onChange={e => setSaveReason(e.target.value)} placeholder="留空时记录为教师编辑草稿" /></label><button className="primary" disabled={!!draftIssues.length || (!studio && !saveReason.trim()) || writing} onClick={() => save.mutate(false)}>{save.isPending ? "正在保存正文…" : "保存本节正文"}</button></>}<button className="secondary" disabled={!hasContent && !draft} onClick={() => { setArea("body"); setShowPreview(v => !v); }}><Eye size={15} />{showPreview ? "返回正文" : "学生视角预览"}</button>{mode === "view" && <button className="primary" disabled={!canEdit} onClick={() => { setArea("body"); startEdit(); }}>编辑小节正文</button>}</div><nav className="tabs"><button className={area === "body" ? "active" : ""} onClick={() => setArea("body")}><BookOpen size={15} />正文内容</button><button className={area === "ai" ? "active" : ""} onClick={() => setArea("ai")}><Sparkles size={15} />AI 提案与历史{pending ? " · 待处置" : ""}</button></nav></header>}
-      {studio && restorable?.draft?.blocks && <div className="notice"><p>发现本标签页未保存的正文。基线：课程 r{restorable.draftVersion?.edition} / 正文 r{restorable.draftVersion?.content}。恢复不会自动套用新修订号。</p><button className="secondary" disabled={!editable || writing} onClick={() => { setSavedSnapshot(null); setDraft(restorable.draft); setDraftVersion(restorable.draftVersion); setSaveReason(restorable.reason || ""); setMode("edit"); setRestorable(null); setArea("body"); }}>恢复本地正文</button><button className="secondary" onClick={() => { clearAuthoringDraft(localKey); setRestorable(null); }}>舍弃正文恢复副本</button></div>}
+      {studio && <header className="author-lesson-toolbar"><div><span className="studio-overline">小节内容</span><h2>{section.name}</h2><p className="fine">第 {edition.number} 版 · {lesson ? `正文第 ${lesson.content_revision} 次修订` : "尚未编写"} · {mode === "edit" ? saveStatus : edition.status === "published" ? "正式版本，只读" : "当前版本已保存内容"}</p></div><div className="author-lesson-actions"><button className="secondary" disabled={!editable || writing || !!restorable || !!pending || (!!lesson && !hasContent)} onClick={openResources}><Link2 size={15} />添加练习或资料</button>{mode === "edit" && <><label className="author-toolbar-reason">修改说明（可选）<input aria-label="正文保存理由" value={saveReason} maxLength={1000} disabled={writing} onChange={e => setSaveReason(e.target.value)} placeholder="留空时记录为教师编辑草稿" /></label><button className="primary" disabled={!!draftIssues.length || (!studio && !saveReason.trim()) || writing || requiresReview || !editable} onClick={() => save.mutate(false)}>{save.isPending ? "正在保存正文…" : "保存本节正文"}</button></>}<button className="secondary" disabled={!hasContent && !draft} onClick={() => { setArea("body"); setShowPreview(v => !v); }}><Eye size={15} />{showPreview ? "返回正文" : "学生视角预览"}</button>{mode === "view" && <button className="primary" disabled={!canEdit} onClick={() => { setArea("body"); startEdit(); }}>编辑小节正文</button>}</div><nav className="tabs"><button className={area === "body" ? "active" : ""} onClick={() => setArea("body")}><BookOpen size={15} />正文内容</button><button className={area === "ai" ? "active" : ""} onClick={() => setArea("ai")}><Sparkles size={15} />AI 提案与历史{pending ? " · 待处置" : ""}</button></nav></header>}
+      {studio && restorable && <div className="notice"><p>发现此教师账户在本标签页未完成的正文。原基线：课程 r{restorable.draftVersion.edition} / 正文 r{restorable.draftVersion.content}。恢复只进入编辑，不会自动应用正文。</p><button className="secondary" disabled={writing} onClick={() => { setSavedSnapshot(null); setDraft(restorable.draft); setDraftVersion(restorable.draftVersion); setSaveReason(restorable.reason); setRequiresReview(true); setSelectedServerRevision(restorable.server_revision); setMode("edit"); setRestorable(null); setArea("body"); }}>恢复本地正文</button><button className="secondary" onClick={() => { if (workingScope && window.confirm("确认删除此账户在本标签页的正文恢复副本？")) { clearLocalLesson(workingScope); setRestorable(null); } }}>舍弃正文恢复副本</button></div>}
+      {studio && <LessonWorkingDraftPanel scope={workingScope} edition={edition} sectionId={section.id} working={working}
+        candidate={workingCandidate} editing={mode === "edit"} requiresReview={requiresReview} legacy={legacy} invalidLocal={invalidLocal}
+        storageFailed={storageFailed} catalog={catalog} applying={save.isPending} applyBlocked={!editable || writing || !!pending || !!draftIssues.length}
+        onApply={value => save.mutate(value)} />}
       {studio && storageFailed && <p className="notice" role="alert">本地恢复副本保存失败，请先保存正文再离开。</p>}
       <div className="author-editor-center">
       <p className="fine">
@@ -997,7 +1052,7 @@ export default function LessonContentEditor({
               <button
                 className="secondary"
                 onClick={() => {
-                  clearAuthoringDraft(localKey); setRestorable(null);
+                  if (workingScope) clearLocalLesson(workingScope); setRestorable(null);
                   onEdition(check.data);
                   setDraft(null);
                   setDraftVersion(null);
@@ -1139,7 +1194,7 @@ export default function LessonContentEditor({
       {mode === "edit" && draft && (
         <div className="lesson-edit">
           <p className="fine">
-            {studio ? "暂停输入后自动保存有效草稿。" : "正在编辑本地草稿；保存时校验课程与正文修订。"}
+            {studio ? requiresReview ? "恢复工作稿后须先核对并明确应用；当前不会自动写入正文。" : "暂停输入后自动保存有效正文；未完成内容可另存跨设备工作稿。" : "正在编辑本地草稿；保存时校验课程与正文修订。"}
           </p>
           {studio && <nav className="author-edit-tabs tabs">{[["blocks", "正文内容块"], ["knowledge", "知识与关系"], ["citations", "引用来源"], ["resources", "关联资源"]].map(([id, label]) => <button key={id} className={editArea === id ? "active" : ""} onClick={() => { setEditArea(id); setShowPreview(false); }}>{label}</button>)}</nav>}
           <div hidden={studio && (editArea !== "blocks" || showPreview)}><label>
@@ -1675,7 +1730,7 @@ export default function LessonContentEditor({
           </label>}
           <button
             className="primary"
-            disabled={!!draftIssues.length || (!studio && !saveReason.trim()) || writing}
+            disabled={!!draftIssues.length || (!studio && !saveReason.trim()) || writing || requiresReview || !editable}
             onClick={() => save.mutate(false)}
           >
             {save.isPending ? "正在保存正文…" : "保存正文"}
@@ -1688,7 +1743,7 @@ export default function LessonContentEditor({
               setMode("view");
               setDraft(null);
               setSaveReason("");
-              clearAuthoringDraft(localKey); setRestorable(null);
+              if (workingScope) clearLocalLesson(workingScope); setRestorable(null);
             }}
           >
             放弃本地修改

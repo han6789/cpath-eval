@@ -16,6 +16,7 @@ import CoursePreview from "./CoursePreview";
 import useDraftAutosave from "./useDraftAutosave";
 import { readAuthoringPosition, useAuthoringPosition } from "./authoringPosition";
 import { authoringDraftKey, clearAuthoringDraft, readAuthoringDraft, storeAuthoringDraft, useAuthoringLeaveProtection } from "./authoringDrafts";
+import { clearLocalLesson, readLocalLesson } from "../../lessonWorkingDraftTypes";
 import { CheckCircle2, FileText, Layers, Link2, ShieldCheck } from "lucide-react";
 import "./authoringWorkspace.css";
 import type {
@@ -59,6 +60,8 @@ const kinds = {
 
 export default function CurriculumManager({ initialEditionId, initialCourseId, onScopeChange, initialWorkspace, initialSectionId, studio = false, onPositionChange }: { initialEditionId?: string; initialCourseId?: string; onScopeChange?: (courseId: string, editionId?: string) => void; initialWorkspace?: string; initialSectionId?: string; studio?: boolean; onPositionChange?: (workspace: string, sectionId?: string) => void }) {
   const client = useQueryClient();
+  const identity = useQuery<{ id: string }>({ queryKey: ["me"], queryFn: () => api<{ id: string }>("/auth/me"), enabled: false });
+  const actor = typeof identity.data?.id === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(identity.data.id) ? identity.data.id : null;
   const mounted = useRef(true);
   const autosaveLock = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -124,7 +127,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
       ),
   });
   const course = selectedCourse || courses.data?.[0]?.id || "";
-  const scope = `${course}:${initialEditionId || ""}`;
+  const scope = JSON.stringify([actor, course, initialEditionId || ""]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
   const activeCourse = useRef(course);
@@ -264,6 +267,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   const currentRecovery = recovery?.scope === scope ? recovery : null;
   const verify = useMutation({
     retry: false,
+    networkMode: "always",
     mutationFn: async () => {
       const context = currentRecovery!;
       if (context.id) return [await api<CourseEdition>(`/teacher/course-editions/${context.id}`)];
@@ -277,6 +281,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   // 小节内容写入与结构写入共用同一恢复通道：未知结果/冲突只回读核对，不自动重放。
   const lessonWrite = useMutation({
     retry: false,
+    networkMode: "always",
     mutationFn: async ({
       stage,
       run,
@@ -529,7 +534,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   return (
     <div className={studio ? "authoring-workbench" : undefined}>
       <Panel title={studio ? undefined : "课程编排 · 草稿、审核与版本化发布"} className={studio ? "author-topbar" : ""}>
-        {studio && <div className="author-top-heading"><div><h2>{workspace === "release" ? "预览与发布" : "编排与完善"}</h2><p>学生当前看到：{publishedNumber ? `第 ${publishedNumber} 版` : publishedCourse?.published_id ? "已发布" : "尚未发布"} · 正在查看：{edition ? `第 ${edition.number} 版（${labels[edition.status]}）` : "请选择版本"}</p></div><div className="author-top-actions">{!edition && <button className="primary" disabled={!course || busy || courses.isLoading || !!courses.error || editions.isLoading || !!editions.error} onClick={() => create.mutate()}>开始编写课程</button>}<span className={`author-save-state ${unsaved ? "dirty" : ""}`} role="status">{currentRecovery ? "保存或发布结果待核对" : action.isPending && action.variables === "save" || lessonWrite.isPending ? "正在保存…" : busy ? "正在处理…" : structureAutosave.failed || (action.error && action.variables === "save") ? "保存失败，请核对后手动保存" : unsaved ? "存在未提交到服务器的编辑" : restoreStructure ? "有本标签页草稿待恢复" : edition ? "已保存到服务器" : "尚未打开版本"}</span>{edition && workspace !== "release" && <>{edition.status === "draft" && <button className="secondary" disabled={busy || nodeFormDirty || Object.values(lessonDirty).some(Boolean)} onClick={() => action.mutate("save")}>保存草稿</button>}<button className="primary" disabled={busy} onClick={() => moveWorkspace("release")}>预览与发布</button></>}</div></div>}
+        {studio && <div className="author-top-heading"><div><h2>{workspace === "release" ? "预览与发布" : "编排与完善"}</h2><p>学生当前看到：{publishedNumber ? `第 ${publishedNumber} 版` : publishedCourse?.published_id ? "已发布" : "尚未发布"} · 正在查看：{edition ? `第 ${edition.number} 版（${labels[edition.status]}）` : "请选择版本"}</p></div><div className="author-top-actions">{!edition && <button className="primary" disabled={!course || busy || courses.isLoading || !!courses.error || editions.isLoading || !!editions.error} onClick={() => create.mutate()}>开始编写课程</button>}<span className={`author-save-state ${unsaved ? "dirty" : ""}`} role="status">{currentRecovery ? "保存或发布结果待核对" : action.isPending && action.variables === "save" || lessonWrite.isPending ? "正在保存…" : busy ? "正在处理…" : structureAutosave.failed || (action.error && action.variables === "save") ? "保存失败，请核对后手动保存" : unsaved ? "正文修改尚未应用或目录尚未保存" : restoreStructure ? "有本标签页草稿待恢复" : edition ? "已保存到服务器" : "尚未打开版本"}</span>{edition && workspace !== "release" && <>{edition.status === "draft" && <button className="secondary" disabled={busy || nodeFormDirty || Object.values(lessonDirty).some(Boolean)} onClick={() => action.mutate("save")}>保存草稿</button>}<button className="primary" disabled={busy} onClick={() => moveWorkspace("release")}>预览与发布</button></>}</div></div>}
         <details className="author-version-history" open={!studio}><summary>课程与版本历史</summary>
         <div className={studio ? "author-version-selectors" : undefined}>
         <p className="muted" hidden={studio}>
@@ -624,8 +629,8 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
               const conflictLesson = currentRecovery.section
                 ? readLessons(row.curriculum).find(l => l.section_id === currentRecovery.section)
                 : undefined;
-              const localLesson = currentRecovery.section
-                ? readAuthoringDraft<{ draft: LessonWriteContent }>(authoringDraftKey(row.course_id, row.id, currentRecovery.section))?.draft
+              const localLesson = currentRecovery.section && actor
+                ? readLocalLesson({ course_id: row.course_id, edition_id: row.id, section_id: currentRecovery.section, author_id: actor })?.draft
                 : undefined;
               const chapters = row.curriculum.nodes.filter(n => n.kind === "Chapter").length;
               const sections = row.curriculum.nodes.filter(n => n.kind === "Section").length;
@@ -646,7 +651,8 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                   </div>)}
                 </details>}
                 <button className="secondary" disabled={verify.data.length !== 1} onClick={() => {
-                  clearAuthoringDraft(authoringDraftKey(row.course_id, row.id, currentRecovery.section ?? "structure"));
+                  if (currentRecovery.section && actor) clearLocalLesson({ course_id: row.course_id, edition_id: row.id, section_id: currentRecovery.section, author_id: actor });
+                  else if (!currentRecovery.section) clearAuthoringDraft(authoringDraftKey(row.course_id, row.id));
                   remember(row); setRecovery(null); verify.reset(); action.reset(); create.reset(); lessonWrite.reset();
                   if (currentRecovery.section) {
                     const id = currentRecovery.section;

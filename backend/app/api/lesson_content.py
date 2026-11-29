@@ -1,14 +1,45 @@
-from fastapi import APIRouter, Depends, Query, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.lesson_contract import GenerateLessonRequest, ResolveLessonRequest, SaveLessonRequest
+from app.lesson_working_draft_contract import DeleteWorkingDraft, PutWorkingDraft
 from app.models import User
 from app.security import current_user, teacher
-from app.services import lesson_content, lesson_resources
+from app.services import lesson_content, lesson_resources, lesson_working_drafts
 from .routes import ok
 
 router = APIRouter(prefix="/api/v1")
+WorkingDraftPathId = Annotated[str, Path(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")]
+
+
+@router.get("/teacher/course-editions/{edition_id}/sections/{section_id}/lesson-working-draft")
+def read_working_draft(
+    edition_id: WorkingDraftPathId, section_id: WorkingDraftPathId, response: Response,
+    user: User = Depends(teacher), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(lesson_working_drafts.read(db, user, edition_id, section_id))
+
+
+@router.put("/teacher/course-editions/{edition_id}/sections/{section_id}/lesson-working-draft")
+def put_working_draft(
+    edition_id: WorkingDraftPathId, section_id: WorkingDraftPathId, payload: PutWorkingDraft, response: Response,
+    user: User = Depends(teacher), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(lesson_working_drafts.put(db, user, edition_id, section_id, payload))
+
+
+@router.delete("/teacher/course-editions/{edition_id}/sections/{section_id}/lesson-working-draft")
+def delete_working_draft(
+    edition_id: WorkingDraftPathId, section_id: WorkingDraftPathId, payload: DeleteWorkingDraft, response: Response,
+    user: User = Depends(teacher), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(lesson_working_drafts.delete(db, user, edition_id, section_id, payload))
 
 
 @router.get("/teacher/course-editions/{edition_id}/sections/{section_id}/resource-options")
