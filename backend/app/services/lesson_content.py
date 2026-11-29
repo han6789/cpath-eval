@@ -42,7 +42,7 @@ from app.lesson_contract import (
     SaveLessonRequest,
 )
 from app.models import CourseDocument, CourseEdition, DocumentChunk, TestCase, now
-from . import course_scope, curriculum
+from . import course_scope, curriculum, lesson_resources
 from .source_versions import timestamp_key
 
 PROMPT_VERSION = "lesson-generation.v2-flexible"
@@ -902,6 +902,7 @@ def create_teacher_lesson(db, user, edition_id, section_id, request: SaveLessonR
     payload.setdefault("lessons", [])
     if request.content_revision != 0 or any(item["section_id"] == section_id for item in payload["lessons"]):
         raise HTTPException(409, "本节已有正文或提案，请核对后使用原内容编辑流程")
+    payload["resources"].extend(lesson_resources.additions(db, row, data, section_id, request))
     content = request.content
     try:
         lesson = Lesson(
@@ -940,6 +941,7 @@ def save(db, user, edition_id, section_id, request: SaveLessonRequest):
         raise HTTPException(409, "小节内容版本已变化，请刷新")
     content = request.content
     payload = data.model_dump()
+    payload["resources"].extend(lesson_resources.additions(db, row, data, section_id, request))
     target = next(item for item in payload["lessons"] if item["section_id"] == section_id)
     blocks = _read_blocks(content)
     try:

@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--database", required=True)
     parser.add_argument("--port", type=int, default=8017)
     parser.add_argument("--reuse", action="store_true")
+    parser.add_argument("--lesson-resources", action="store_true", help="Seed explicit test_mock lesson-resource browser cases")
     parser.add_argument("--judge0-live", action="store_true", help="Use configured real Judge0, in isolated DB only")
     parser.add_argument("--worker", action="store_true", help="Run the real worker against this fixture (requires --reuse)")
     args = parser.parse_args()
@@ -53,8 +54,9 @@ def main():
     from alembic import command
     from alembic.config import Config
     from app.db import SessionLocal
-    from app.models import (Classroom, Course, CourseEdition, CoursePublication, Enrollment,
-                            GraphNode, ObjectiveQuestion, Problem, ProblemKnowledge, TestCase, User, now)
+    from app.models import (Classroom, Course, CourseDocument, CourseEdition, CoursePublication,
+                            DocumentChunk, Enrollment, GraphNode, ObjectiveQuestion, Problem,
+                            ProblemKnowledge, Project, ProjectKnowledge, Resource, TestCase, User, now)
     from app.security import hash_password
     from app.course_contract import parse_curriculum
     from app.services.lesson_content import compute_gaps
@@ -92,6 +94,9 @@ def main():
         payload = dict(version="course-ontology.v2", nodes=nodes, lessons=lessons, relations=relations, resources=[
             dict(kind="problem", target_id="test_mock_sum", knowledge_ids=["test_mock_k3"], visibility="student", source=source)])
         payload["lessons"][2]["resource_links"] = [dict(kind="problem", target_id="test_mock_sum")]
+        if args.lesson_resources:
+            payload["resources"].append(dict(kind="card", target_id="test_mock_resource_teacher_card",
+                knowledge_ids=["test_mock_k1"], visibility="teacher", source=source))
         curriculum = parse_curriculum(payload)
         # Direct fixture insertion must match the resource-gap facts a normal
         # lesson save computes; otherwise a typo-only edit changes those too.
@@ -115,6 +120,43 @@ def main():
             db.add(ProblemKnowledge(problem_id="test_mock_sum", knowledge_id="test_mock_k3"))
             db.add(TestCase(id="test_mock_public_case", problem_id="test_mock_sum", stdin="3\n", expected_output="6\n", hidden=False))
             db.add(TestCase(id="test_mock_private_case", problem_id="test_mock_sum", stdin="8\n", expected_output="36\n", hidden=True))
+            if args.lesson_resources:
+                from app.adapters.embedding import space
+
+                db.add(Problem(id="test_mock_resource_problem", course_id=course_id,
+                    title="变量练习 · 小节资源验收", description="读取一个整数，输出加一后的值。",
+                    input_description="一个整数。", output_description="该整数加一。",
+                    starter_code="#include <stdio.h>\nint main(void) { return 0; }\n",
+                    difficulty=1, source_type="test_mock_fixture", is_demo=True))
+                db.add(Project(id="test_mock_resource_project", course_id=course_id,
+                    title="变量项目 · 小节资源验收", description="设计一个变量交换方案并说明推理。",
+                    difficulty=1, cognitive_load=2, skills=["变量跟踪"], recommendation_conditions={},
+                    rubric={"test_mock_private_rubric": "test_mock_forbidden_rubric"},
+                    source_type="test_mock_fixture", is_demo=True))
+                for suffix, status, published in (("document", "indexed", True), ("processing_document", "parsing", False)):
+                    db.add(CourseDocument(id=f"test_mock_resource_{suffix}", course_id=course_id,
+                        owner_id="test_mock_teacher", filename="变量资料 · 小节资源验收.txt" if published else "待解析资料 · 小节资源验收.txt",
+                        content_hash=f"test_mock_resource_{suffix}", original=b"test_mock_forbidden_original",
+                        status=status, published=published, knowledge_ids=["test_mock_k1"],
+                        embedding_space=space(get_settings()) if published else "",
+                        warnings=["test_mock synthetic fixture index; no embedding service called"]))
+                db.add_all(Resource(id=f"test_mock_resource_{suffix}", knowledge_id="test_mock_k1", title=title,
+                    content="变量保存可更新的值。请逐步跟踪赋值前后的状态。", source_type="test_mock_fixture", is_demo=True)
+                    for suffix, title in [("card", "变量卡片 · 小节资源验收"),
+                        ("teacher_card", "教师专用卡片 · 小节资源验收"),
+                        *[(f"card_{i:02d}", f"候选卡片 {i:02d} · 小节资源验收") for i in range(1, 23)]])
+                db.add(Course(id="test_mock_foreign_course", title="其他课程（隔离验收）", description="test_mock forbidden scope"))
+                db.flush()
+                db.add(Problem(id="test_mock_resource_foreign_problem", course_id="test_mock_foreign_course",
+                    title="其他课程练习 · 不应列出", description="test_mock foreign resource", input_description="", output_description="",
+                    starter_code="", difficulty=1, source_type="test_mock_fixture", is_demo=True))
+                db.add(ProblemKnowledge(problem_id="test_mock_resource_problem", knowledge_id="test_mock_k1"))
+                db.add(ProjectKnowledge(project_id="test_mock_resource_project", knowledge_id="test_mock_k1"))
+                db.add(TestCase(id="test_mock_resource_public_case", problem_id="test_mock_resource_problem", stdin="3\n", expected_output="4\n", hidden=False))
+                db.add(TestCase(id="test_mock_resource_private_case", problem_id="test_mock_resource_problem", stdin="test_mock_forbidden_stdin", expected_output="test_mock_forbidden_answer", hidden=True))
+                db.add(DocumentChunk(id="test_mock_resource_chunk", document_id="test_mock_resource_document", position=0,
+                    page=1, chapter="变量", locator="test_mock 第1段", content="变量保存数据。赋值会更新已有变量的值。",
+                    vector=[1.0, 0.0]))
             db.add(CourseEdition(id=edition_id, course_id=course_id, number=1, author_id="test_mock_teacher", revision=1, status="published", payload=payload))
             db.flush()
             db.add(CoursePublication(course_id=course_id, edition_id=edition_id))

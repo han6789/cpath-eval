@@ -412,6 +412,16 @@ class SaveLessonRequest(Contract):
     content_revision: int = Field(ge=0)
     reason: str = Field(min_length=1, max_length=1000)
     content: LessonContentWrite
+    add_resources: list[ResourceRef] = Field(default_factory=list, max_length=12)
+
+    @model_validator(mode="after")
+    def explicit_resource_additions(self):
+        additions = [(ref.kind, ref.target_id) for ref in self.add_resources]
+        _unique(additions, "新增课程资源")
+        linked = {(ref.kind, ref.target_id) for ref in self.content.resource_links}
+        if not set(additions) <= linked:
+            raise ValueError("新增课程资源必须同时出现在本次小节关联资源中")
+        return self
 
 
 class GenerationCitation(Contract):

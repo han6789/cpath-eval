@@ -1102,6 +1102,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                     curriculum={content}
                     section={section}
                     studio={studio}
+                    active={workspace === "lessons" && section.id === lessonSection?.id}
                     autoStart={studio && section.id === newSectionId && section.id === lessonSection?.id && workspace === "lessons"}
                     onAddKnowledge={studio ? name => addSectionKnowledge(section, name) : undefined}
                     autosaveLock={autosaveLock}

@@ -34,7 +34,7 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 logging.getLogger("httpx2").setLevel(logging.WARNING)
 logging.getLogger("httpcore2").setLevel(logging.WARNING)
 app = FastAPI(
-    title="CPathEval API", version="3.8.0-rc.2", description="C语言课程教学、自适应学习规划、在线编程评测与AI学伴；API 前缀 /api/v1"
+    title="CPathEval API", version="3.8.0-rc.3", description="C语言课程教学、自适应学习规划、在线编程评测与AI学伴；API 前缀 /api/v1"
 )
 app.add_middleware(
     CORSMiddleware,

@@ -5,10 +5,38 @@ from app.db import get_db
 from app.lesson_contract import GenerateLessonRequest, ResolveLessonRequest, SaveLessonRequest
 from app.models import User
 from app.security import current_user, teacher
-from app.services import lesson_content
+from app.services import lesson_content, lesson_resources
 from .routes import ok
 
 router = APIRouter(prefix="/api/v1")
+
+
+@router.get("/teacher/course-editions/{edition_id}/sections/{section_id}/resource-options")
+def resource_options(
+    edition_id: str, section_id: str, response: Response,
+    expected_revision: int = Query(..., ge=0),
+    page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
+    q: str = Query("", max_length=100), kind: lesson_resources.ResourceKind | None = Query(None),
+    knowledge_ids: list[str] | None = Query(None),
+    user: User = Depends(teacher), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(lesson_resources.options(
+        db, user, edition_id, section_id, expected_revision, page=page, page_size=page_size,
+        q=q, kind=kind, knowledge_ids=knowledge_ids,
+    ))
+
+
+@router.get("/teacher/course-editions/{edition_id}/sections/{section_id}/resource-options/{kind}/{resource_id}")
+def resource_preview(
+    edition_id: str, section_id: str, kind: lesson_resources.ResourceKind, resource_id: str, response: Response,
+    expected_revision: int = Query(..., ge=0), knowledge_ids: list[str] | None = Query(None),
+    user: User = Depends(teacher), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(lesson_resources.preview(
+        db, user, edition_id, section_id, kind, resource_id, expected_revision, knowledge_ids=knowledge_ids,
+    ))
 
 
 @router.post("/teacher/course-editions/{edition_id}/sections/{section_id}/generate-lesson")
