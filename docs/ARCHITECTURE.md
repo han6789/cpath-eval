@@ -30,6 +30,7 @@ flowchart LR
 | 全文分析、知识审核 | `services/book_analysis.py` 的 `create/process_next/review`，局部抽取见 `api/course_extraction.py` |
 | 目录、正文生成与人工确认 | `services/course_plans.py`、`services/course_bodies.py`、`services/lesson_content.py`；`services/course_drafts.py` 协调未审核整课草稿、目录副本复用及原子审核 |
 | 草稿、审核、发布与历史快照 | `services/curriculum.py` 的 `create/change/apply_publication/student_structure` |
+| Markdown 长讲义预览与原子追加 | `markdown_import_contract.py`、`services/markdown_import.py`；前端 `LectureMarkdownImport.tsx` |
 | 题库、标准答案、用例与发布验证 | `api/questions.py`、`api/problem_authoring.py`、`services/problem_authoring.py` |
 | 正式提交与自测 | `api/routes.py`、`services/judging.py`、`services/execution.py`、`adapters/judge0.py` |
 | 学伴、会话重放与引用安全 | `services/chat.py`、`services/tutor_contract.py`、`services/citation_policy.py` |
@@ -63,6 +64,8 @@ rc.7 的真实 PostgreSQL 双连接专项已在 16.16 通过 32 项，覆盖五�
 迁移 `0019` 添加 `lesson_working_drafts`，按作者、课程、版本和小节保存未完成的私人编辑，使用独立 CAS、写入身份及递增修订墓碑。该服务不锁写课程、不改变正文或资源绑定。前端将服务器工作稿与带账户范围的本地副本分别比较，恢复后阻止正文自动保存；显式应用仍复用既有正文双 CAS 与完整校验。只有应用所对应的工作稿修订可被清空，并发新稿保留。契约及验收入口见[小节正文工作稿](LESSON_WORKING_DRAFTS.md)。
 
 `app/algorithms/adaptive.py` 是独立于数据库和外部服务的纯函数模块。每知识点在81个能力网格上更新名义贝叶斯后验，保留90%模型区间；教师难度、猜测率、21日半衰均为未校准策略参数。SQL层只传当前修订标量结果：同题每日首答、间隔重试降权、相同代码去重、多知识标签分摊；不将答案、源码、私有解析或隐藏用例传入模型。候选题按目标成功率、预测信息和新题覆盖排序。流程、能力估计、纠错支持与到期复习分别处理，统一由 `next_action` 供首页、路线及学习上下文使用。
+
+长讲义导入不增加表：只读预览按 `#` 章、`##` 节解析，代码围栏及更深标题留在讲解块，要求显式安排本版知识点。应用在课程锁下刷新草稿并复核修订、完整输入指纹、映射、引用及容量，构建追加结果后一次提交，课程修订只递增一次。已有目录、正文和资源保留；预览或失败不写部分内容。前端将导入输入纳入离开和发布保护，应用复用正文写入的未知结果回读通道。来源与接口见[长讲义导入](MARKDOWN_IMPORT.md)。
 
 教师概览复用请求内课程元数据，汇总证据覆盖、需支持与复习学生、课程内容缺口，并返回现有编辑/补题/学生记录入口。旧 `learner_knowledge_states` 仅作历史兼容；当前自适应不读它做决策，不写推断掌握度。详细参数和未验收边界见 [重构报告](PRODUCT_REFACTOR_REPORT.md)。
 

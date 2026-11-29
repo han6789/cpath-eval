@@ -109,7 +109,7 @@ function renderBlocks(text: string, keyPrefix: string): ReactNode[] {
     list = null;
   };
   for (const line of lines) {
-    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    const heading = line.match(/^ {0,3}(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/);
     const bullet = line.match(/^\s*[-*]\s+(.*)$/);
     const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
     const quote = line.match(/^>\s?(.*)$/);
@@ -127,7 +127,8 @@ function renderBlocks(text: string, keyPrefix: string): ReactNode[] {
     if (heading) {
       const level = heading[1].length;
       const Tag = `h${Math.min(level + 2, 6)}` as "h3" | "h4" | "h5" | "h6";
-      blocks.push(<Tag key={`${keyPrefix}-h-${blocks.length}`}>{inlineText(heading[2], `${keyPrefix}-h`)}</Tag>);
+      const title = (heading[2] || "").replace(/[ \t]+#+[ \t]*$/, "").trim();
+      blocks.push(<Tag key={`${keyPrefix}-h-${blocks.length}`}>{inlineText(title, `${keyPrefix}-h`)}</Tag>);
       continue;
     }
     if (quote) {
@@ -141,14 +142,51 @@ function renderBlocks(text: string, keyPrefix: string): ReactNode[] {
   return blocks;
 }
 
+type MarkdownPart = { code: boolean; text: string };
+
+function fencedParts(text: string): MarkdownPart[] {
+  const parts: MarkdownPart[] = [];
+  let prose: string[] = [];
+  let fence: { marker: string; length: number; indent: number; lines: string[] } | null = null;
+  const flushProse = () => {
+    if (prose.length) parts.push({ code: false, text: prose.join("\n") });
+    prose = [];
+  };
+  for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
+    if (fence) {
+      const closing = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+      if (closing && closing[1][0] === fence.marker && closing[1].length >= fence.length) {
+        parts.push({ code: true, text: fence.lines.join("\n") });
+        fence = null;
+      } else {
+        const spaces = line.match(/^ */)![0].length;
+        fence.lines.push(line.slice(Math.min(spaces, fence.indent)));
+      }
+      continue;
+    }
+    const opening = line.match(/^( {0,3})(`{3,}|~{3,})(.*)$/);
+    // Backtick info strings cannot contain backticks. Inline runs are prose.
+    if (opening && !(opening[2][0] === "`" && opening[3].includes("`"))) {
+      flushProse();
+      fence = { marker: opening[2][0], length: opening[2].length, indent: opening[1].length, lines: [] };
+    } else {
+      prose.push(line);
+    }
+  }
+  // Incomplete streamed answers still display their remaining code safely.
+  if (fence) parts.push({ code: true, text: fence.lines.join("\n") });
+  flushProse();
+  return parts;
+}
+
 export default function AnswerMarkdown({ text }: { text: string }) {
   return (
     <div className="answer-text tutor-markdown">
-      {text.split(/(```[\s\S]*?```)/g).map((part, i) => {
-        if (part.startsWith("```")) {
-          return <CodeBlock key={i} code={part.replace(/^```[^\n]*\n?/, "").replace(/```$/, "")} />;
+      {fencedParts(text).map((part, i) => {
+        if (part.code) {
+          return <CodeBlock key={i} code={part.text} />;
         }
-        return part.trim() ? <Fragment key={i}>{renderBlocks(part, `b${i}`)}</Fragment> : null;
+        return part.text.trim() ? <Fragment key={i}>{renderBlocks(part.text, `b${i}`)}</Fragment> : null;
       })}
     </div>
   );

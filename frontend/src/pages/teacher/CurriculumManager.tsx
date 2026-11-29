@@ -8,6 +8,7 @@ import ProblemPicker from "../../components/ProblemPicker";
 import { outlineFromNodes } from "../../catalogSearch";
 import CandidateReview from "./CandidateReview";
 import LessonContentEditor from "./LessonContentEditor";
+import LectureMarkdownImport from "./LectureMarkdownImport";
 import AuthoringOutline, { canRemoveOutlineNode } from "./AuthoringOutline";
 import PublicationCheck, { PublishConfirmation } from "./PublicationCheck";
 import PublicationDiff from "./PublicationDiff";
@@ -93,6 +94,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   const [lessonReloadKeys, setLessonReloadKeys] = useState<Record<string, number>>({});
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [lessonDirty, setLessonDirty] = useState<Record<string, boolean>>({});
+  const [importDirty, setImportDirty] = useState(false);
   const [visitedSections, setVisitedSections] = useState<string[]>(initialSectionId ? [initialSectionId] : []);
   type StructureDraft = { revision: number; content: Curriculum; form?: { nodeId: string; kind: CurriculumNode["kind"]; parent: string; name: string; description: string; position: number; note: string } };
   const [restoreStructure, setRestoreStructure] = useState<StructureDraft | null>(null);
@@ -100,7 +102,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   const structureDirty = !!edition && !!content && JSON.stringify(content) !== JSON.stringify(edition.curriculum);
   const currentFormNode = content?.nodes.find(n => n.id === nodeId);
   const nodeFormDirty = studio && (currentFormNode ? name !== currentFormNode.name || description !== currentFormNode.description || parent !== (currentFormNode.parent_id || "") || position !== currentFormNode.position || (currentFormNode.source.kind === "manual" && note !== currentFormNode.source.locator) : !!name.trim() || !!description.trim());
-  const unsaved = structureDirty || nodeFormDirty || Object.values(lessonDirty).some(Boolean);
+  const unsaved = structureDirty || nodeFormDirty || Object.values(lessonDirty).some(Boolean) || importDirty;
   const comparisonKey = JSON.stringify([edition?.course_id, edition?.id, edition?.revision, edition?.status]);
   const [comparison, setComparison] = useState<{ key: string; ready: boolean } | null>(null);
   const comparisonReady = useCallback((ready: boolean) => {
@@ -116,7 +118,9 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   useEffect(() => {
     if (studio && (structureDirty || nodeFormDirty) && edition && content) setDraftStorageFailed(!storeAuthoringDraft(authoringDraftKey(edition.course_id, edition.id), { revision: edition.revision, content, form: { nodeId, kind, parent, name, description, position, note } }));
   }, [studio, structureDirty, nodeFormDirty, edition, content, nodeId, kind, parent, name, description, position, note]);
-  const confirmScopeChange = () => !studio || !unsaved || window.confirm("当前有未保存内容。切换课程或版本后可恢复本标签页草稿，但仍需先核对旧修订。确认切换吗？");
+  const confirmScopeChange = () => !studio || !unsaved || window.confirm(importDirty
+    ? "Markdown 导入原文尚未保存。请先复制并保留原文；确认切换课程或版本会丢失这份导入输入。仍要切换吗？"
+    : "当前有未保存内容。切换课程或版本后可恢复本标签页草稿，但仍需先核对旧修订。确认切换吗？");
   const moveWorkspace = (next: string, sectionId = lessonSectionId) => { setWorkspace(next); onPositionChange?.(next, sectionId || undefined); };
   const selectSection = (id: string) => { setLessonSectionId(id); setVisitedSections(ids => ids.includes(id) ? ids : [...ids, id]); onPositionChange?.("lessons", id); setWorkspace("lessons"); };
   const courses = useQuery({
@@ -683,6 +687,10 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
           </div>
           <p className="fine">当前版本：{content.nodes.filter(n => n.kind === "Chapter").length} 章 · {content.nodes.filter(n => n.kind === "Section").length} 节 · {content.nodes.filter(n => n.kind === "KnowledgePoint").length} 个知识点 · {content.relations.length} 条关系。切换编辑区域保留本地输入；离开教师工作台前请保存。</p>
           {studio && <div className="author-context-strip"><span><Layers size={14} />{content.nodes.filter(n => n.kind === "Chapter").length} 章</span><span><FileText size={14} />{lessonSections.length} 小节</span><span><Link2 size={14} />{content.resources.length} 资源绑定</span><span><ShieldCheck size={14} />{edition?.status === "published" ? "发布版只读" : edition?.status === "draft" ? "草稿编辑后需要重新审核" : "内容锁定，等待审核 / 发布"}</span></div>}
+          {studio && <LectureMarkdownImport key={`${actor}:${edition.course_id}:${edition.id}`} edition={edition} actor={actor}
+            applyBlocked={busy || structureDirty || nodeFormDirty || Object.values(lessonDirty).some(Boolean) || !!restoreStructure || edition.status !== "draft"}
+            onDirtyChange={setImportDirty} onWrite={(stage, run) => lessonWrite.mutateAsync({ stage, run })}
+            onImported={selectSection} onCreateKnowledge={() => { editNode(undefined, true); setKind("KnowledgePoint"); moveWorkspace("structure"); }} />}
           <div className={studio ? "author-workspace-grid" : undefined}>
           {studio && <AuthoringOutline key={edition.id} curriculum={content} courseId={course} sectionId={workspace === "lessons" ? lessonSection?.id || "" : ""} nodeId={workspace === "structure" ? nodeId : ""} disabled={busy} onSelect={chooseNode} onNew={() => { editNode(); moveWorkspace("structure"); }} onReorder={canChangeOutline ? reorderNode : undefined} onRename={canChangeOutline ? renameOutline : undefined} onAdd={canChangeOutline ? addOutline : undefined} onRemove={canChangeOutline ? removeOutline : undefined} />}
           <div className={studio ? "author-workspace-main" : undefined}>

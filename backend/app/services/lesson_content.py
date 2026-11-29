@@ -889,6 +889,20 @@ def _read_blocks(content: LessonContentWrite):
     return blocks
 
 
+def build_teacher_lesson(actor_id, section_id, content, reason, edition_revision, resource_gaps):
+    """Build manual content without a transaction, model record, or execution claim."""
+    try:
+        return Lesson(
+            authoring_mode="teacher", section_id=section_id, content_revision=1,
+            title=content.title, knowledge_ids=content.knowledge_ids, relation_refs=content.relation_refs,
+            citations=content.citations, blocks=_read_blocks(content), resource_links=content.resource_links,
+            resource_gaps=resource_gaps,
+            last_edit=LastEdit(actor_id=actor_id, at=_now(), reason=reason, edition_revision=edition_revision),
+        )
+    except ValidationError:
+        raise HTTPException(422, "教师自编正文不得为空，须标注教师编写或真实逐字引文，不得冒充AI生成") from None
+
+
 def create_teacher_lesson(db, user, edition_id, section_id, request: SaveLessonRequest):
     """Explicit manual authoring, never a fabricated model generation/adoption."""
     row = curriculum.own(db, user, edition_id)
@@ -903,17 +917,8 @@ def create_teacher_lesson(db, user, edition_id, section_id, request: SaveLessonR
     if request.content_revision != 0 or any(item["section_id"] == section_id for item in payload["lessons"]):
         raise HTTPException(409, "本节已有正文或提案，请核对后使用原内容编辑流程")
     payload["resources"].extend(lesson_resources.additions(db, row, data, section_id, request))
-    content = request.content
-    try:
-        lesson = Lesson(
-            authoring_mode="teacher", section_id=section_id, content_revision=1,
-            title=content.title, knowledge_ids=content.knowledge_ids, relation_refs=content.relation_refs,
-            citations=content.citations, blocks=_read_blocks(content), resource_links=content.resource_links,
-            resource_gaps=compute_gaps(data, content.resource_links),
-            last_edit=LastEdit(actor_id=user.id, at=_now(), reason=request.reason, edition_revision=row.revision + 1),
-        )
-    except ValidationError:
-        raise HTTPException(422, "教师自编正文不得为空，须标注教师编写或真实逐字引文，不得冒充AI生成") from None
+    lesson = build_teacher_lesson(user.id, section_id, request.content, request.reason, row.revision + 1,
+                                  compute_gaps(data, request.content.resource_links))
     payload["lessons"].append(lesson.model_dump())
     result = _build_v2(payload)
     validate_lesson_references(db, row, result)

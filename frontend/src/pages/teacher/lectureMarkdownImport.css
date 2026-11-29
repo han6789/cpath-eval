@@ -1,0 +1,22 @@
+.lecture-import { padding: 16px 20px; margin: 0 0 14px; border: 1px solid var(--studio-border, #dce3df); border-radius: var(--studio-radius, 9px); background: white; min-width: 0; }
+.lecture-import-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.lecture-import-heading p { margin: 6px 0 0; }
+.lecture-import-heading > button { flex-shrink: 0; }
+.lecture-import label { display: block; margin: 12px 0; }
+.lecture-import textarea, .lecture-import input:not([type="checkbox"]), .lecture-import select { display: block; width: 100%; margin-top: 6px; box-sizing: border-box; }
+.lecture-import textarea[aria-label="Markdown 讲义原文"] { min-height: 250px; font-family: ui-monospace, Consolas, monospace; line-height: 1.6; tab-size: 2; }
+.lecture-import-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.lecture-import-fields textarea { min-height: 72px; }
+.lecture-import-result { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line, #ddd); overflow-wrap: anywhere; }
+.lecture-import-chapter { margin: 16px 0; padding: 0 0 8px; }
+.lecture-import-chapter h3, .lecture-import-section h4 { margin: 10px 0; }
+.lecture-import small { color: var(--studio-subtle, #657369); font-size: 11px; font-weight: 400; }
+.lecture-import-section { padding: 10px 14px; margin: 12px 0; border: 1px solid var(--line, #ddd); border-radius: 7px; min-width: 0; }
+.lecture-import details { margin-top: 12px; }
+.lecture-import summary { cursor: pointer; }
+.lecture-import-block { overflow-x: auto; }
+.lecture-import-block pre { max-width: 100%; overflow: auto; }
+.lecture-import .lecture-import-line { padding: 2px 3px; text-decoration: underline; color: var(--studio-accent, #17684b); background: transparent; }
+.lecture-import .lecture-import-confirm { display: flex; gap: 9px; align-items: flex-start; }
+.lecture-import-confirm input { margin-top: 4px; }
+@media (max-width: 700px) { .lecture-import { padding: 14px; } .lecture-import-heading { flex-wrap: wrap; } .lecture-import-fields { grid-template-columns: minmax(0, 1fr); gap: 0; } .lecture-import-section { padding: 8px; } }

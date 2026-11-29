@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,9 +13,10 @@ from app.lesson_contract import (
     SaveLessonRequest,
 )
 from app.models import Course, CourseEdition, User
+from app.markdown_import_contract import ApplyMarkdownImport, PreviewMarkdownImport
 from app.repositories.catalog import knowledge_ids
 from app.security import current_user, teacher
-from app.services import curriculum, publication_diff
+from app.services import curriculum, markdown_import, publication_diff
 from app.services import course_scope
 from .routes import ok
 
@@ -122,6 +123,20 @@ def edit(id: str, payload: EditDraft, user: User = Depends(teacher), db: Session
 def publication_difference(id: str, expected_revision: int = Query(..., ge=0),
                            user: User = Depends(teacher), db: Session = Depends(get_db)):
     return ok(publication_diff.read(db, curriculum.own(db, user, id), expected_revision))
+
+
+@router.post("/teacher/course-editions/{edition_id}/markdown-import/preview")
+def preview_markdown_import(edition_id: str, payload: PreviewMarkdownImport, response: Response,
+                            user: User = Depends(teacher), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(markdown_import.preview(db, user, edition_id, payload))
+
+
+@router.post("/teacher/course-editions/{edition_id}/markdown-import/apply")
+def apply_markdown_import(edition_id: str, payload: ApplyMarkdownImport, response: Response,
+                          user: User = Depends(teacher), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(markdown_import.apply(db, user, edition_id, payload))
 
 
 @router.post("/teacher/course-editions/{id}/submit")

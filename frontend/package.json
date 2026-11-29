@@ -1,7 +1,7 @@
 {
   "name": "cpatheval-web",
   "private": true,
-  "version": "3.8.0-rc.8",
+  "version": "3.8.0-rc.9",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
