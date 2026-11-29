@@ -149,7 +149,7 @@ it.each(["e1", undefined])("keeps a completed write when a later-started GET for
   vi.mocked(api).mockResolvedValueOnce(baseline);
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => useAdaptivePlan("c1", edition), { wrapper });
-  await waitFor(() => { expect(api).toHaveBeenCalledTimes(1); expect(result.current.fetchStatus).toBe("idle"); });
+  await waitFor(() => { expect(result.current.data).toEqual(baseline); expect(api).toHaveBeenCalledTimes(1); expect(result.current.fetchStatus).toBe("idle"); });
   let finishRead!: (value: AdaptivePlan) => void, finishWrite!: (value: AdaptivePlan) => void;
   vi.mocked(api).mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
   vi.mocked(put).mockImplementationOnce(() => new Promise(resolve => { finishWrite = resolve; }));
@@ -160,8 +160,11 @@ it.each(["e1", undefined])("keeps a completed write when a later-started GET for
   await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
   const saved = { ...baseline, revision: 2, preferred_level: "support" as const };
   await act(async () => { finishWrite(saved); });
+  // Cache commits precede batched React notifications; establish the visible write before releasing the old GET.
+  await waitFor(() => { expect(result.current.data).toEqual(saved); expect(result.current.fetchStatus).toBe("fetching"); });
   expect(client.getQueryData(["adaptive-plan", "student", "c1", edition || null])).toEqual(saved);
   await act(async () => { finishRead(baseline); await read; });
+  await waitFor(() => expect(result.current.fetchStatus).toBe("idle"));
   expect(client.getQueryData(["adaptive-plan", "student", "c1", edition || null])).toEqual(saved);
   expect(result.current.data).toEqual(saved);
 });

@@ -72,4 +72,4 @@ Alembic 历史迁移及冻结的 `migration_schema_v1.py` 不改写。`LearningP
 
 已删除旧生产路由和规划/活动执行服务。旧路线等 API 返回未注册的 404/405；带 `guided=true` 的聊天请求明确返回 410。旧环境变量不能重新启用这些功能。旧前端地址保留必要跳转，指向现行课程流程。
 
-本地使用 SQLite；PostgreSQL 的驱动和迁移配置不等于真实验收。第三方依赖、部署边界及测试状态分别见 [许可证说明](THIRD_PARTY_NOTICES.md)、[使用手册](DEPLOYMENT_36.md)、[实施状态](IMPLEMENTATION_STATUS.md)。
+本地默认使用 SQLite。rc.6 已用独立 PostgreSQL 16 容器完成完整迁移、旧行保留及自适应/工作稿的有界双连接竞争验收；普通测试继续限制为临时 SQLite，独立入口不会放宽其连接保护。运行方式及明确未覆盖的生产压力、恢复范围见[PostgreSQL 验收](POSTGRES_ACCEPTANCE.md)。第三方依赖、部署边界及测试状态分别见 [许可证说明](THIRD_PARTY_NOTICES.md)、[使用手册](DEPLOYMENT_36.md)、[实施状态](IMPLEMENTATION_STATUS.md)。

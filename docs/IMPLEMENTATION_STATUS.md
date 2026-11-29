@@ -1,11 +1,23 @@
 # CPathEval 实施状态
-更新：2026-11-29（3.8.0-rc.5 自适应操作可靠性，本机工程及隔离浏览器续验通过）。主线为 `master`，当前重构交付分支为 `codex/product-refactor`；本文件是当前状态入口，部署与师生操作统一见 [交付与使用手册](DEPLOYMENT_36.md)。下方按日期保留历史记录，当时的“本轮”“待验证”和测试数量不代表当前版本。
+
+更新：2026-11-29（3.8.0-rc.6 隔离 PostgreSQL 迁移与并发候选版，专用真实数据库验收通过）。主线为 `master`，当前重构交付分支为 `codex/product-refactor`；本文件是当前状态入口，部署与师生操作统一见 [交付与使用手册](DEPLOYMENT_36.md)。下方按日期保留历史记录，当时的“本轮”“待验证”和测试数量不代表当前版本。
 
 ## 当前产品范围
 
 教师建课、上传/解析资料、全文分析与知识审核、生成并编辑目录/正文、题库维护、审核发布；学生阅读与位置保存、客观题、Judge0 编程自测及正式提交、AI 学伴；教师查看真实作答、阅读、提交记录并导出。
 
 正式检索只有 `materials.retrieve → engine_retrieval → RAG-Anything/LightRAG → SQL 原文和引用复核`。默认启用引擎，显式停用时报告不可用；没有 dense/rag2/rag_lexical 回退。资料/发布版变化后，教师界面提示更新课程检索索引；更新须显式执行，状态刷新不触发付费请求。
+
+## 3.8.0-rc.6 隔离 PostgreSQL 迁移与并发（2026-11-29）
+
+- 新增独立 `backend/postgres_acceptance/` 和 `scripts/test-postgres-isolation.ps1`，普通 `tests/conftest.py` 的临时 SQLite 保护与默认收集范围均未更改。脚本只创建带本轮双标签的新容器、随机回环端口及专用 `test_mock` 库，临时数据使用 tmpfs；不读取 dotenv，不接触现有数据库/卷。夹具在导入应用前清除业务和 libpq 环境，精确限制所有 SQLAlchemy 连接，阻止 HTTP、模型和代码执行请求。操作见[PostgreSQL 验收](POSTGRES_ACCEPTANCE.md)。
+- 首轮真实 PostgreSQL **16.16** 专项 **15 项通过，0 failures/errors/skipped，JUnit 6.293 秒**。证据：`output/verification/postgres-isolation/20261129T085533414Z-8c1158b8/`。镜像为与 Compose 相同的 `postgres:16-alpine`，实际 digest `sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d`。完整 Alembic 从空库升至 head；0018↔0019 往返核对旧表逐行保留、工作稿空表及唯一约束，并核对模型表/列/可空性和 schema readiness。没有用 `create_all` 或手工 stamp 代替迁移。
+- 其中 **9 项真实双连接竞争**：自适应首次保存、已有计划更新、进入下一轮，以及工作稿首次保存、更新、删除/保存、首次删除/保存和同写入身份首次/更新重放。显式屏障与不同 `pg_backend_pid()` 证明两个独立连接，核对一胜一冲突或幂等双成功及最终修订/内容；其余覆盖 PostgreSQL JSON/窗口查询、作者和学生隔离、正式正文不变及两类读取零写入。单连接、锁、语句与整轮均有超时；这些不等于任意强度的生产并发压测。
+- runner、JUnit 与独立 Docker 标签核对均确认成功；自有容器已删除，两个临时凭据文件均不存在。另在 `output/verification/postgres-runner-cleanup-20261129T085406681Z/` 保留四类纯 `test_mock` 清理核对：正常、Docker inspect 抛错、标签 JSON 损坏、归属不符；后面三类均失败关闭，但凭据删除和环境恢复继续完成。无配置直接收集专项会明确跳过；启动器拒绝零测试、任何 skip/failure/error 或无法核验清理的结果。
+- 后端 Miniconda `cpatheval` 全量 Pytest **772 项通过，266.02 秒，0 failures/errors/skipped**，Ruff 全库通过；原始日志、JUnit 与命令退出码在 `output/verification/postgres-rc6-backend-20261129T085743919Z/`。上述 PostgreSQL 15 项来自独立入口，不与默认 SQLite 全量混记。
+- 首轮前端检查保留为失败：66 文件 / 590 项中 589 通过、1 失败，build 通过。原始记录位于 `output/verification/postgres-rc6-frontend-20261129T085532578Z/`。受控通知诊断在固定版及 head 两个入口均确认：cache 提交新修订先于 React observer 批通知，执行排队通知后 hook 更新，旧 GET 完成后两者仍保持新修订，未发现业务缓存回退。仅修正测试对基线数据、可见写入和读取完成的等待，不增加固定延时、不降低最终断言。专项 **20 项通过**；负向对照只在内存中关闭单调保护，两个入口均在最终 cache 断言按预期失败，证明仍能检出真实回退。诊断、专项和负向对照证据在 `output/verification/postgres-rc6-frontend-sync-20261129T085926469Z/`，不与全量重复相加。
+- 修正后前端最终全量 Vitest **66 文件 / 590 项通过，19.98 秒，0 failed/pending/todo**，命令 exit 0；原生 JSON、stdout/stderr、版本与文件指纹在 `output/verification/postgres-rc6-frontend-final-20261129T090445581Z/`。TypeScript/Vite build 使用首轮已通过的 rc.6 构建，命令 **15.779 秒**、Vite 阶段 **8.42 秒**；此后生产输入未变，仅修改测试同步，因此没有重复构建。既有重复 key、OJ undefined query、jsdom 与大分包提示仍保留，不把首轮失败改写成通过。
+- 本批没有新增迁移或修改冻结快照，没有升级业务库；没有调用模型、Embedding、索引、worker、Judge0 或执行学生代码。**仍未验收**：授权课堂校准/预测比较与教学收益；PostgreSQL 的 SQL worker 并发领取、备份恢复、持久卷故障、多实例与目标班级压力；完整 Compose、干净安装、正式服务器及外部 AI 全故障演练。长讲义导入、就地 AI 辅助和更多教师分析仍属后续批次。
 
 ## 3.8.0-rc.5 自适应操作可靠性（2026-11-29）
 

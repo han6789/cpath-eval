@@ -1,8 +1,8 @@
 # CPathEval 交付与使用手册
 
-更新：2026-11-29（3.8.0-rc.5 自适应操作可靠性候选版）。本文统一部署、升级、启停、备份恢复及教师/学生快速上手；技术细节见 [知识引擎](KNOWLEDGE_ENGINE.md)，本轮检查见 [实施状态](IMPLEMENTATION_STATUS.md)。历史阶段报告不替代本手册。
+更新：2026-11-29（3.8.0-rc.6 隔离 PostgreSQL 验收候选版）。本文统一部署、升级、启停、备份恢复及教师/学生快速上手；技术细节见 [知识引擎](KNOWLEDGE_ENGINE.md)，本轮检查见 [实施状态](IMPLEMENTATION_STATUS.md)。历史阶段报告不替代本手册。
 
-这是收尾候选版。已有本机工程与限定真实流程记录；**独立人工签署、干净环境安装、许可证核对、完整真实故障演练、PostgreSQL 与正式服务器验收尚未完成**。下列命令是运维步骤，不表示本轮执行过安装、部署或恢复演练。
+这是收尾候选版。已有本机工程与限定真实流程记录；**独立人工签署、干净环境安装、许可证核对、完整真实故障演练、PostgreSQL 生产容量/恢复与正式服务器验收尚未完成**。下列命令是运维步骤，不表示本轮执行过安装、部署或恢复演练。
 
 ## 1. 配置与安装
 
@@ -54,7 +54,7 @@ Judge0 必须为实际可用服务。按该实例语言清单核对 C 编译器�
 
 `0017` 添加按学生、课程和正式版隔离的学习计划表；3.8的 `0018` 仅增加可空的迭代轮次边界，不改历史成绩。应用不自动迁移业务库。旧计划缺边界时用最后显式更新时间保守核对。现有业务库副本已从0016升到0018，52张原业务表逐行一致，完整性和外键检查通过；原库未升级。自动测试另覆盖迁移往返。降级0018会丢失轮次边界，降级0017会移除计划；先备份停写，不在业务库照搬测试操作。
 
-rc.4 的 `0019` 新增 `lesson_working_drafts`，不回填或改写既有业务行。已有业务库仍须由管理员备份、审阅并显式升级；上述 0016→0018 的历史副本记录不替代 0019 或 PostgreSQL 验收。降级 0019 会移除服务器工作稿及其冲突修订，先导出或另行保留需要的私人输入。浏览器本地副本不是服务器数据库备份。
+rc.4 的 `0019` 新增 `lesson_working_drafts`，不回填或改写既有业务行。已有业务库仍须由管理员备份、审阅并显式升级；上述 0016→0018 的历史副本记录本身不替代 0019 或 PostgreSQL 验收。rc.6 另以全新隔离 PostgreSQL 16 完成完整升级及 0018↔0019 旧行保留核对，见[验收范围](POSTGRES_ACCEPTANCE.md)；没有升级业务库。降级 0019 会移除服务器工作稿及其冲突修订，先导出或另行保留需要的私人输入。浏览器本地副本不是服务器数据库备份。
 
 ```powershell
 cd D:\CPathEval\backend
@@ -121,7 +121,7 @@ conda run -n cpatheval python -m pip install -r scripts/requirements-judge0-tunn
 
 ## 4. 容器部署候选流程
 
-`compose.yaml` 默认 PostgreSQL + SQL，不依赖 Neo4j。后端镜像配置为安装两套依赖并包含账户/备份工具；API 与 worker 共享持久化知识引擎卷，索引目录固定为 `/data/knowledge_engine`。`.env` 配置独立 `POSTGRES_PASSWORD` 与外部服务；密码若含 URL 特殊字符须处理连接字符串。构建使用 Linux 依赖，**本轮未构建镜像或实测容器**。
+`compose.yaml` 默认 PostgreSQL + SQL，不依赖 Neo4j。后端镜像配置为安装两套依赖并包含账户/备份工具；API 与 worker 共享持久化知识引擎卷，索引目录固定为 `/data/knowledge_engine`。`.env` 配置独立 `POSTGRES_PASSWORD` 与外部服务；密码若含 URL 特殊字符须处理连接字符串。构建使用 Linux 依赖，**本轮未构建应用镜像或实测整套 Compose**；独立 PostgreSQL 容器的迁移/并发验收不能替代这些步骤。
 
 ```powershell
 cd D:\CPathEval
@@ -137,7 +137,7 @@ docker compose start
 
 首次启动按 PostgreSQL 健康 → Alembic init → API/worker/web 顺序；使用 `docker compose exec api python -m tools.accounts ...` 管理真实账户。宿主端口绑定回环地址；不要使用 `down -v` 删除已有数据卷。Neo4j 的 `legacy-graph` profile 只为历史投影兼容。
 
-PostgreSQL 迁移、并发领取任务、备份/恢复、容器依赖与卷权限、HTTPS 及正式服务器均为 **NOT_RUN**，部署人员需在目标环境逐项验收后再作上线判断。
+rc.6 的本地隔离 PostgreSQL 16 已通过完整迁移和自适应/工作稿的双连接 CAS 核对。SQL worker 并发领取任务、PostgreSQL 备份/恢复、应用容器依赖与持久卷权限、整套 Compose、HTTPS 及正式服务器仍为 **NOT_RUN**，部署人员需在目标环境逐项验收后再作上线判断。
 
 ## 5. 备份与恢复步骤
 
@@ -222,7 +222,7 @@ python -m tools.database_backup --source D:\CPathEval-backups\before-upgrade-唯
 | 干净安装 | 两套锁文件的全新环境安装、完整依赖闭包及 Linux 镜像构建未验收；MinerU 是上游声明但首版未装的解析路径依赖。 |
 | 许可证/授权 | 依赖、模型/权重、教材及再分发条件的完整核对未完成；已有资源来源/演示标记保留，不宣称许可证审计通过。 |
 | 真实故障演练 | 有个别历史失败记录和本地 test_mock 故障回归；完整真实认证失败、超时、断网、恢复演练未完成。 |
-| PostgreSQL/服务器 | 正式数据库迁移/并发/恢复、HTTPS、目标班级容量与正式服务器均未验收。 |
+| PostgreSQL/服务器 | 本地隔离 PostgreSQL 16 的 15 项迁移/双连接验收已通过；正式数据库升级、SQL worker 并发领取、恢复、HTTPS、目标班级容量与正式服务器仍未验收。 |
 | 备份恢复 | 保留以前限定 SQLite 记录；本轮按要求不重跑，不宣称正式灾备通过。 |
 | 内容与产品范围 | 显式视觉解析与实体图已增加；OCR准确性、完整原生多模态、SSO、教学质量实验及正式容量保证未验收。旧路径、引导式活动和掌握度更新执行入口已删除。 |
 

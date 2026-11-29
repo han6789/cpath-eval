@@ -48,6 +48,8 @@ npm run build
 
 自适应操作可靠性单独使用 `./scripts/test-adaptive-reliability.ps1`，新建隔离 `test_mock` 库，真实断网检查学习方式、支持偏好和轮次推进，验证失败重读、双设备冲突及普通换号；不执行代码。证据位于本机 `output/playwright/adaptive-reliability/`，迟到响应保护另由前端回归覆盖。
 
+PostgreSQL 迁移和双连接并发单独使用 `./scripts/test-postgres-isolation.ps1`，自动创建并清理全新隔离 `test_mock` 容器，记录真实镜像、服务器版本和 JUnit；不使用现有数据库或数据卷。范围与边界见[隔离 PostgreSQL 验收](docs/POSTGRES_ACCEPTANCE.md)。
+
 ## 代码与证据
 
 - `backend/app/`：API、业务服务、适配器、SQL 模型；`backend/alembic/`：结构迁移。
