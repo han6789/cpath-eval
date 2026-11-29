@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import { replaceEqualDeep, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, put } from "../../api";
 import type { User } from "../../types";
 
@@ -59,6 +60,15 @@ export const planHref = (course: string, edition?: string | null, mode?: Learnin
   if (mode) query.set("mode", mode);
   return `/courses/${encodeURIComponent(course)}/plan${query.size ? `?${query}` : ""}`;
 };
+export function useAdaptiveLearner() {
+  const client = useQueryClient();
+  return useSyncExternalStore(
+    notify => client.getQueryCache().subscribe(event => {
+      if (event.query.queryKey.length === 1 && event.query.queryKey[0] === "me") notify();
+    }),
+    () => client.getQueryData<User>(["me"]),
+  );
+}
 function confirmPlanScope(plan: AdaptivePlan, courseId: string, editionId?: string | null, writing = false) {
   if (!plan || plan.course_id !== courseId || (editionId && plan.edition_id !== editionId))
     throw new ApiError(writing
@@ -67,11 +77,18 @@ function confirmPlanScope(plan: AdaptivePlan, courseId: string, editionId?: stri
   return plan;
 }
 export function useAdaptivePlan(courseId?: string, editionId?: string | null) {
-  const me = useQueryClient().getQueryData<User>(["me"]);
+  const me = useAdaptiveLearner();
   return useQuery({
     queryKey: ["adaptive-plan", me?.id, courseId, editionId || null],
     queryFn: async ({ signal }) => confirmPlanScope(await api<AdaptivePlan>(`/courses/${encodeURIComponent(courseId!)}/adaptive-plan${editionId ? `?expected_edition_id=${encodeURIComponent(editionId)}` : ""}`, { signal }), courseId!, editionId),
-    enabled: !!courseId, retry: false, staleTime: 0, refetchOnWindowFocus: true,
+    structuralSharing: (previous, incoming) => {
+      const before = previous as AdaptivePlan | undefined, next = incoming as AdaptivePlan;
+      // Compare at cache commit: an in-flight GET may finish after a newer PUT.
+      return before && before.course_id === next.course_id && before.edition_id === next.edition_id
+        && before.revision > next.revision ? before : replaceEqualDeep(previous, incoming);
+    },
+    enabled: !!courseId && !!me?.id, retry: false, networkMode: "always", staleTime: 0,
+    refetchOnWindowFocus: true, refetchOnReconnect: false,
     refetchInterval: () => document.hidden ? false : 15000,
   });
 }

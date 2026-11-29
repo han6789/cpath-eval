@@ -459,6 +459,60 @@ def test_concurrent_first_writes_have_one_cas_winner(factory, adaptive_course):
         assert db.scalar(select(AdaptiveLearningPlan.revision)) == 1
 
 
+@pytest.mark.parametrize("scenario", ["first-save", "existing-save", "advance"])
+@pytest.mark.parametrize("same_intent", [False, True], ids=["changed-intent", "same-intent"])
+def test_post_commit_newer_plan_is_not_acknowledged_as_this_write(
+    factory, adaptive_course, monkeypatch, scenario, same_intent,
+):
+    from fastapi import HTTPException
+    from app.adaptive_contract import AdaptivePlanWrite
+    from app.models import User
+
+    revision = 0
+    if scenario != "first-save":
+        with factory() as db:
+            initial = adaptive_learning.write(db, db.get(User, "student"), COURSE, AdaptivePlanWrite(
+                edition_id=EDITION, revision=0, mode="spiral"))
+            revision = initial["revision"]
+            if scenario == "advance":
+                db.add(CourseLearningProgress(user_id="student", course_id=COURSE, edition_id=EDITION,
+                    revision=1, sections={f"adaptive-section-{i}": dict(content_revision=1,
+                        read_block_ids=[f"adaptive-block-{i}"]) for i in (1, 2)}))
+                db.commit()
+
+    newer_mode = "spiral" if same_intent else "checkpoint"
+    newer_preference = "auto" if same_intent else "support"
+    interleaved = False
+    with factory() as first:
+        original_refresh = first.refresh
+
+        def interleave(row, *args, **kwargs):
+            nonlocal interleaved
+            if isinstance(row, AdaptiveLearningPlan) and not interleaved:
+                interleaved = True
+                with factory() as second:
+                    newer = adaptive_learning.write(second, second.get(User, "student"), COURSE, AdaptivePlanWrite(
+                        edition_id=EDITION, revision=revision + 1, mode=newer_mode,
+                        preferred_level=newer_preference))
+                    assert newer["revision"] == revision + 2
+            return original_refresh(row, *args, **kwargs)
+
+        monkeypatch.setattr(first, "refresh", interleave)
+        with pytest.raises(HTTPException) as conflict:
+            adaptive_learning.write(first, first.get(User, "student"), COURSE, AdaptivePlanWrite(
+                edition_id=EDITION, revision=revision, mode="spiral",
+                action="advance" if scenario == "advance" else "save"))
+        assert conflict.value.status_code == 409
+        assert interleaved
+
+    with factory() as db:
+        current = adaptive_learning.read(db, db.get(User, "student"), COURSE)
+        assert current["revision"] == revision + 2
+        assert (current["mode"], current["preferred_level"]) == (newer_mode, newer_preference)
+        assert current["round"] == (2 if scenario == "advance" and same_intent else 1)
+        assert db.scalar(select(func.count()).select_from(AdaptiveLearningPlan)) == 1
+
+
 def test_unpublished_course_has_explicit_empty_plan_without_persisting(client, headers, factory):
     student = headers()
     plan = get_plan(client, student)

@@ -41,8 +41,11 @@ class Task(StrictInput):
     knowledge_keys: list[OpaqueKey] = Field(min_length=1, max_length=100)
 
     def model_task(self):
-        return dict(key=self.key, kind=self.kind, question_kind=self.question_kind,
-                    option_count=self.option_count, difficulty=self.difficulty, knowledge_ids=self.knowledge_keys)
+        task = dict(key=self.key, kind=self.kind, option_count=self.option_count,
+                    difficulty=self.difficulty, knowledge_ids=self.knowledge_keys)
+        if self.question_kind is not None:
+            task["question_kind"] = self.question_kind
+        return task
 
 
 class Observation(StrictInput):
@@ -93,8 +96,14 @@ All errors omit supplied values, including unknown field names and JSON text.
 
     try:
         json.loads(raw, object_pairs_hook=unique_pairs)
+    except EvaluationInputError:
+        raise
+    except (ValueError, RecursionError):
+        # Integer conversion limits can raise plain ValueError during JSON decoding.
+        raise EvaluationInputError("invalid JSON document") from None
+    try:
         data = EvaluationInput.model_validate_json(raw)
-    except (json.JSONDecodeError, RecursionError):
+    except RecursionError:
         raise EvaluationInputError("invalid JSON document") from None
     except ValidationError as error:
         allowed = set().union(*(model.model_fields for model in

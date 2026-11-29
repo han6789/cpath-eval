@@ -570,6 +570,10 @@ def write(db, user, course_id, payload):
         db.rollback()
         raise HTTPException(409, "学习计划并发冲突，请刷新后核对") from None
     db.refresh(row)
+    # Another device may commit after our commit but before this refresh. Never
+    # acknowledge its newer plan as the result of this request's own write.
+    if any(getattr(row, key) != values[key] for key in ("revision", "mode", "round", "preferred_level")):
+        raise HTTPException(409, "学习计划已被其他页面更新，请刷新后核对")
     return _build(db, user, course_id, head, row)
 
 

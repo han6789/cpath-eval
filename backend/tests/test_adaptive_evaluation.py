@@ -32,6 +32,11 @@ def dataset(tasks=None, events=None):
                              events=events if events is not None else [event()])])
 
 
+def mixed_kind_dataset():
+    return dataset([task() | {"kind": "programming", "question_kind": None}, task("two"), task("three")],
+                   [event() | {"code_fingerprint": "a" * 64}, event("two", 1), event("three", 2)])
+
+
 def run(data):
     return evaluate(load_input(json.dumps(data)))
 
@@ -64,6 +69,26 @@ def test_context_informs_predictions_and_cutoff_does_not_score_it():
     assert report["context_observations"] == 1 and report["target_observations"] == 1
     assert report["metrics"]["adaptive"]["all"]["brier"] < report["metrics"]["item_prior"]["all"]["brier"]
     assert report["metrics"]["concept_rate"]["all"]["brier"] == pytest.approx((2 / 3 - 1) ** 2)
+
+
+def test_mixed_programming_and_objective_history_matches_production_task_contract():
+    data = mixed_kind_dataset()
+    data["evaluation_start"] = (AT + timedelta(days=2)).isoformat()
+    report = run(data)
+    # Production programming tasks omit question_kind; objective tasks supply it.
+    model_tasks = [dict(key="one", kind="programming", difficulty=3, knowledge_ids=["concept"]),
+                   dict(key="two", kind="objective", question_kind="fill_blank", difficulty=3,
+                        knowledge_ids=["concept"]),
+                   dict(key="three", kind="objective", question_kind="fill_blank", difficulty=3,
+                        knowledge_ids=["concept"])]
+    history = [dict(key=key, event_id=f"e{i}", at=AT + timedelta(days=i), passed=True, first_attempt=True)
+               for i, key in enumerate(("one", "two"))]
+    ability = adaptive.estimate(model_tasks, history, AT + timedelta(days=2))
+    probability = sum(adaptive.probability(theta, model_tasks[2]) * weight
+                      for theta, weight in zip(adaptive.GRID, ability["_distribution"], strict=True))
+    assert ability["formats"] == ["fill_blank", "programming"]
+    assert report["context_observations"] == 2 and report["target_observations"] == 1
+    assert report["metrics"]["adaptive"]["all"]["brier"] == pytest.approx((probability - 1) ** 2)
 
 
 def test_later_outcomes_do_not_change_prior_scored_targets():
@@ -174,9 +199,44 @@ def test_unknown_field_names_values_and_duplicate_json_fields_are_not_echoed():
         load_input('{"secret-value": 1, "secret-value": 2}')
 
 
-def test_cli_writes_only_aggregate_report_without_overwriting_input_or_prior_result(tmp_path):
+def test_oversized_json_integer_has_fixed_sanitized_error():
+    raw = '{"test_mock_private_field":"test_mock_private_value","integer":' + "7" * 5000 + "}"
+    previous_limit = sys.get_int_max_str_digits()
+    try:
+        sys.set_int_max_str_digits(4300)
+        with pytest.raises(EvaluationInputError) as error:
+            load_input(raw)
+    finally:
+        sys.set_int_max_str_digits(previous_limit)
+    assert str(error.value) == "invalid JSON document"
+
+
+@pytest.mark.parametrize("prior_report", [None, '{"test_mock_previous_report":true}\n'],
+                         ids=["new-output", "existing-output"])
+def test_cli_oversized_json_integer_is_sanitized_and_preserves_files(tmp_path, prior_report):
+    raw = '{"test_mock_private_field":"test_mock_private_value","integer":' + "7" * 5000 + "}"
+    source = tmp_path / "test_mock_integer.json"
+    source.write_text(raw, encoding="utf-8")
+    output = tmp_path / "report.json"
+    if prior_report is not None:
+        output.write_text(prior_report, encoding="utf-8")
+    tool = Path(__file__).resolve().parents[1] / "tools" / "evaluate_adaptive.py"
+    result = subprocess.run([sys.executable, "-X", "int_max_str_digits=4300", str(tool),
+                             str(source), "--output", str(output)], capture_output=True, text=True, check=False)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr == "Invalid evaluation input: invalid JSON document\n"
+    assert source.read_text(encoding="utf-8") == raw
+    if prior_report is None:
+        assert not output.exists()
+    else:
+        assert output.read_text(encoding="utf-8") == prior_report
+
+
+@pytest.mark.parametrize("input_factory", [dataset, mixed_kind_dataset], ids=["objective", "mixed"])
+def test_cli_writes_only_aggregate_report_without_overwriting_input_or_prior_result(tmp_path, input_factory):
     source = tmp_path / "test_mock.json"
-    source.write_text(json.dumps(dataset()), encoding="utf-8")
+    source.write_text(json.dumps(input_factory()), encoding="utf-8")
     output = tmp_path / "report.json"
     tool = Path(__file__).resolve().parents[1] / "tools" / "evaluate_adaptive.py"
     command = [sys.executable, str(tool), str(source), "--output", str(output)]

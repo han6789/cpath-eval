@@ -10,6 +10,8 @@
 
 可用[离线预测评估工具](docs/ADAPTIVE_EVALUATION.md)对明确授权、去标识化的标量数据做时间顺序评估，比较预测误差和校准。工具不读取业务库、不拟合参数，也不把合成测试或预测准确率当作教学收益。
 
+学习方式、基础支持偏好和进入下一轮均为明确保存操作；断网失败不会等重连自动补发。结果不明或有冲突时，先读取服务器进度，再决定是否重新操作。跨设备较新的计划和页面进度不会被旧回执覆盖。
+
 **升级现有库前先备份，再审核并执行 `python -m alembic upgrade head`。** `0017` 添加自适应计划表，`0018` 添加迭代轮次时间边界，`0019` 添加按作者隔离的小节正文工作稿；不改冻结迁移或旧成绩。应用不会自动升级业务库；未升级时明确报告 schema 未就绪。
 
 当前部署、升级、启停、备份恢复与师生快速上手统一见 **[交付与使用手册](docs/DEPLOYMENT_36.md)**。本机已有环境继续使用 Miniconda `cpatheval`，不要重建数据库或导入演示成绩。
@@ -43,6 +45,8 @@ npm run build
 发布对照单独使用 `./scripts/test-publication.ps1`，在新建的 `test_mock` 库连接真实 API 和浏览器；此脚本禁用模型和代码执行。每轮证据独立保存于本机 `output/playwright/publication-diff/`。
 
 小节资源关联单独使用 `./scripts/test-lesson-resources.ps1`，新建隔离 `test_mock` 库验证四类安全预览、关联、原子保存、冲突保稿和发布隔离；不调用外部模型或执行代码。证据位于本机 `output/playwright/lesson-resources/`。
+
+自适应操作可靠性单独使用 `./scripts/test-adaptive-reliability.ps1`，新建隔离 `test_mock` 库，真实断网检查学习方式、支持偏好和轮次推进，验证失败重读、双设备冲突及普通换号；不执行代码。证据位于本机 `output/playwright/adaptive-reliability/`，迟到响应保护另由前端回归覆盖。
 
 ## 代码与证据
 
