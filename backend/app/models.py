@@ -748,3 +748,24 @@ class ProjectWork(Record, Base):
         UniqueConstraint("user_id", "project_id", "artifact_hash"),
         CheckConstraint("score is null or (score >= 0 and score <= 100)"),
     )
+
+
+class AdaptiveLearningPlan(Record, Base):
+    """Preferences and round only: no client-supplied completion or mastery."""
+
+    __tablename__ = "adaptive_learning_plans"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    edition_id: Mapped[str] = mapped_column(ForeignKey("course_editions.id"), index=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    mode: Mapped[str] = mapped_column(String(20), default="checkpoint")
+    round: Mapped[int] = mapped_column(Integer, default=1)
+    preferred_level: Mapped[str] = mapped_column(String(20), default="auto")
+    round_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        UniqueConstraint("user_id", "course_id", "edition_id"),
+        CheckConstraint("revision >= 0"),
+        CheckConstraint("mode in ('checkpoint','spiral')"),
+        CheckConstraint("round between 1 and 3"),
+        CheckConstraint("preferred_level in ('auto','support')"),
+    )

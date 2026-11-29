@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { teacherHref, type TeacherWorkspace } from "../app/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -13,17 +13,18 @@ import {
   Panel,
 } from "../components";
 import type { State } from "../types";
-import ProblemAuthoring from "./teacher/ProblemAuthoring";
-import CourseMaterials from "./teacher/CourseMaterials";
-import CoursePlanningWorkspace from "./teacher/CoursePlanningWorkspace";
-import CourseDraftWorkspace from "./teacher/CourseDraftWorkspace";
-import BatchLessonWorkspace from "./teacher/BatchLessonWorkspace";
-import CurriculumManager from "./teacher/CurriculumManager";
-import CourseKnowledgeGraph from "./teacher/CourseKnowledgeGraph";
-import TeachingHome from "./teacher/TeachingHome";
-import CourseManagement from "./teacher/CourseManagement";
-import MaterialsWorkspace from "./teacher/MaterialsWorkspace";
-import CoursePreparation from "./teacher/CoursePreparation";
+const ProblemAuthoring = lazy(() => import("./teacher/ProblemAuthoring"));
+const CourseMaterials = lazy(() => import("./teacher/CourseMaterials"));
+const CoursePlanningWorkspace = lazy(() => import("./teacher/CoursePlanningWorkspace"));
+const CourseDraftWorkspace = lazy(() => import("./teacher/CourseDraftWorkspace"));
+const BatchLessonWorkspace = lazy(() => import("./teacher/BatchLessonWorkspace"));
+const CurriculumManager = lazy(() => import("./teacher/CurriculumManager"));
+const CourseKnowledgeGraph = lazy(() => import("./teacher/CourseKnowledgeGraph"));
+const TeachingHome = lazy(() => import("./teacher/TeachingHome"));
+const CourseManagement = lazy(() => import("./teacher/CourseManagement"));
+const MaterialsWorkspace = lazy(() => import("./teacher/MaterialsWorkspace"));
+const CoursePreparation = lazy(() => import("./teacher/CoursePreparation"));
+const TeacherAdaptiveOverview = lazy(() => import("../features/adaptive-learning/TeacherAdaptiveOverview"));
 type Student = {
   id: string;
   display_name: string;
@@ -80,9 +81,15 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const editionId = params.get("edition") || undefined;
   const resume = params.get("resume") === "1" || tab === "curriculum" && !["tool", "edition", "editor", "analysis", "plan", "body_plan", "new_draft"].some(key => params.has(key));
   const setCourse = (value: string) => navigate(teacherHref(tab, { courseId: value, editionId: value === course ? editionId : undefined }), { replace: true });
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(params.get("student") || "");
   const [courseFilter, setCourseFilter] = useState(course);
-  const [studentFilter, setStudentFilter] = useState("");
+  const [studentFilter, setStudentFilter] = useState(params.get("student") || "");
+  useEffect(() => {
+    if (tab !== "overview") return;
+    setCourseFilter(course);
+    setStudentFilter(params.get("student") || "");
+    setSelected(params.get("student") || "");
+  }, [course, params.get("student"), tab]);
   // URL 是工具位置的唯一来源；刷新、后退以及原有任务深链保持一致。
   const explicitTool = params.get("tool");
   const planning = ["edit", "extract", "body", "draft"].includes(explicitTool || "") ? explicitTool!
@@ -172,7 +179,8 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       />}
       {download.error && <ErrorBox error={download.error} />}
       {tab === "curriculum" && resume && !course && (planningCourses.isLoading ? <Loading /> : planningCourses.error ? <ErrorBox error={planningCourses.error} /> : !planningCourses.data?.length ? <Empty>还没有可备课的课程。<Link to="/teacher/courses">前往我的课程创建课程</Link></Empty> : null)}
-      {course && ["materials", "curriculum", "problems"].includes(tab) && <CoursePreparation key={`${course}:${params.toString()}`} course={course} editionId={editionId} resume={resume} current={tab === "materials" ? "materials" : tab === "curriculum" ? planning === "body" || params.get("editor") === "lessons" ? "body" : params.get("editor") === "release" ? "release" : "outline" : ""} />}
+      {course && ["materials", "curriculum", "problems"].includes(tab) && <Suspense fallback={<Loading />}><CoursePreparation key={`${course}:${params.toString()}`} course={course} editionId={editionId} resume={resume} current={tab === "materials" ? "materials" : tab === "curriculum" ? planning === "body" || params.get("editor") === "lessons" ? "body" : params.get("editor") === "release" ? "release" : "outline" : ""} /></Suspense>}
+      <Suspense fallback={<Loading />}>
       {tab === "home" ? <TeachingHome /> : tab === "courses" ? <CourseManagement /> : tab === "overview" ? (
         overview.isLoading ? (
           <Loading />
@@ -191,7 +199,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                     </select>
                   </label>
                   <label><Users size={16} />学生
-                    <select value={studentFilter} onChange={(event) => { setStudentFilter(event.target.value); setSelected(event.target.value); }}>
+                    <select value={studentFilter} onChange={(event) => { const student = event.target.value; setStudentFilter(student); setSelected(student); navigate(teacherHref("overview", courseFilter ? { courseId: courseFilter } : {}, new URLSearchParams(student ? { student } : {})), { replace: true }); }}>
                       <option value="">全部学生</option>
                       {d.students.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}
                     </select>
@@ -199,6 +207,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                   <span className="analytics-filter-scope">{courseFilter ? "当前课程" : "全部授权课程"} · {studentFilter ? "当前学生" : "全部授权学生"}</span>
                 </div>
               </Panel>
+              {courseFilter && <Suspense fallback={<Loading />}><TeacherAdaptiveOverview courseId={courseFilter} studentId={studentFilter || undefined} /></Suspense>}
               <div className="stats-grid">
                 <div className="stat-card">
                   <div>
@@ -251,7 +260,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                           <td>
                             <button
                               className="text-link"
-                              onClick={() => setSelected(s.id)}
+                              onClick={() => { setSelected(s.id); navigate(teacherHref("overview", courseFilter ? { courseId: courseFilter } : {}, new URLSearchParams({ student: s.id }))); }}
                             >
                               查看证据 →
                             </button>
@@ -263,7 +272,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                 </div>
               </Panel>
               {selected && (
-                <Panel title={`学生详情 · ${detail.data?.user?.display_name || selected}`} action={<div className="analytics-detail-actions"><button className="text-link" onClick={() => { setSelected(""); setStudentFilter(""); }}>收起详情</button>{courseFilter && <Link className="text-link" to={teacherHref("curriculum", { courseId: courseFilter })}>回到课程编排 →</Link>}</div>}>
+                <Panel title={`学生详情 · ${detail.data?.user?.display_name || selected}`} action={<div className="analytics-detail-actions"><button className="text-link" onClick={() => { setSelected(""); setStudentFilter(""); navigate(teacherHref("overview", courseFilter ? { courseId: courseFilter } : {}), { replace: true }); }}>收起详情</button>{courseFilter && <Link className="text-link" to={teacherHref("curriculum", { courseId: courseFilter })}>回到课程编排 →</Link>}</div>}>
                   {detail.isLoading ? (
                     <Loading />
                   ) : detail.error ? (
@@ -325,6 +334,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
             <Link to={teacherHref("problems", { courseId: course })}>配置题目</Link>
           </nav></details>
       </div>}
+      </Suspense>
     </>
   );
 }

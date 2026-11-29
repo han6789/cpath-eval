@@ -1,8 +1,11 @@
 """I4 course learning summary, real learner facts and resumable reading position."""
 
+import csv
+import io
+
 from sqlalchemy import select
 
-from app.models import Course, CourseLearningProgress
+from app.models import Course, CourseEdition, CourseLearningProgress
 from .student_learning_support import (
     COURSE,
     EXTRA_SECTION,
@@ -245,6 +248,100 @@ def test_position_first_write_idempotency_union_and_read_state(client, headers, 
     assert write_position(client, student, {**body, "user_id": "student"}).status_code == 422
     assert write_position(client, student, {**body, "version": "other.v1"}).status_code == 422
     assert progress_count(factory) == 1
+
+
+def test_teacher_read_completion_uses_current_available_blocks_and_matches_export(
+    client, headers, factory, monkeypatch
+):
+    _, original = publish_learning_course(client, headers, factory, monkeypatch)
+    teacher = headers("teacher")
+    data = summary(client, headers()).json()["data"]
+    section = section_view(data)
+    blocks = section["block_ids"]
+
+    # Keep a real prior publication in history, then point the course head at a
+    # new immutable edition. Its progress row must not be counted as current.
+    with factory() as db:
+        old = db.get(CourseEdition, original["id"])
+        historical = CourseEdition(
+            id="teacher-read-historical-edition",
+            course_id=old.course_id,
+            number=old.number + 1,
+            author_id=old.author_id,
+            base_id=old.id,
+            revision=old.revision,
+            status="published",
+            origin="teacher",
+            payload=old.payload,
+            reviewed_fingerprint=old.reviewed_fingerprint,
+        )
+        db.add(historical)
+        db.flush()
+        from app.models import CoursePublication, Enrollment, User
+
+        publication = db.get(CoursePublication, "course-c")
+        publication.edition_id = historical.id
+        db.add(User(id="read-progress-student", username="read-progress-student",
+                    display_name="进度测试学生", role="student", password_hash="test_mock"))
+        db.flush()
+        db.add(Enrollment(user_id="read-progress-student", class_id="class-demo"))
+
+        db.add_all([
+            # Partial read and a stale block ID cannot count as completion.
+            CourseLearningProgress(user_id="student", course_id="course-c", edition_id=historical.id,
+                revision=1, sections={section["section_id"]: {"content_revision": section["content_revision"],
+                    "read_block_ids": [blocks[0], "removed-block"]}, "i4-empty-section": {
+                    "content_revision": 1, "read_block_ids": ["stale-empty-block"]}}),
+            # One valid full current read counts exactly once.
+            CourseLearningProgress(user_id="student2", course_id="course-c", edition_id=historical.id,
+                revision=1, sections={section["section_id"]: {"content_revision": section["content_revision"],
+                    "read_block_ids": blocks}}),
+            # The same student's old edition is ignored even though its block IDs match.
+            CourseLearningProgress(user_id="student2", course_id="course-c", edition_id=original["id"],
+                revision=1, sections={section["section_id"]: {"content_revision": section["content_revision"],
+                    "read_block_ids": blocks}}),
+            # Full block coverage under a stale content revision is invalid.
+            CourseLearningProgress(user_id="read-progress-student", course_id="course-c", edition_id=historical.id,
+                revision=1, sections={section["section_id"]: {"content_revision": section["content_revision"] + 1,
+                    "read_block_ids": blocks}, "i4-empty-section": {"content_revision": 1,
+                    "read_block_ids": ["stale-empty-block"]}}),
+        ])
+        db.commit()
+
+    overview = client.get("/api/v1/teacher/overview?course_id=course-c", headers=teacher)
+    assert overview.status_code == 200, overview.text
+    data = overview.json()["data"]
+    assert data["progress"]["courses"] == [
+        {"course_id": "course-c", "students": 3, "tracked_sections": 6, "read_sections": 1}
+    ]
+    learners = {row["id"]: row["read_sections"] for row in data["students"]}
+    assert learners == {"read-progress-student": 0, "student": 0, "student2": 1}
+
+    detail = client.get("/api/v1/teacher/students/student2?course_id=course-c", headers=teacher)
+    assert detail.status_code == 200
+    assert detail.json()["data"]["progress"]["courses"][0]["read_sections"] == 1
+    partial = client.get("/api/v1/teacher/students/student?course_id=course-c", headers=teacher)
+    assert partial.status_code == 200
+    assert partial.json()["data"]["progress"]["courses"][0]["read_sections"] == 0
+
+    report = client.get("/api/v1/teacher/report.csv?course_id=course-c", headers=teacher)
+    rows = list(csv.DictReader(io.StringIO(report.text.lstrip("\ufeff"))))
+    assert {row["学生ID"]: int(row["已阅小节数"]) for row in rows} == learners
+
+    # With no publication head, saved history is not presented as current reads.
+    with factory() as db:
+        from app.models import CoursePublication
+
+        db.delete(db.get(CoursePublication, "course-c"))
+        db.commit()
+    unpublished = client.get("/api/v1/teacher/overview?course_id=course-c", headers=teacher)
+    assert unpublished.status_code == 200
+    assert all(row["read_sections"] == 0 for row in unpublished.json()["data"]["students"])
+    detail = client.get("/api/v1/teacher/students/student2?course_id=course-c", headers=teacher)
+    assert detail.json()["data"]["progress"]["courses"][0]["read_sections"] == 0
+    report = client.get("/api/v1/teacher/report.csv?course_id=course-c", headers=teacher)
+    rows = list(csv.DictReader(io.StringIO(report.text.lstrip("\ufeff"))))
+    assert all(int(row["已阅小节数"]) == 0 for row in rows)
 
 
 def test_withdrawn_document_hides_content_and_recovers_read_marks(client, headers, factory, monkeypatch):

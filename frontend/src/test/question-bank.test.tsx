@@ -14,7 +14,7 @@ import { emptyObjective, type ObjectiveContent, type PrivateQuestion, type Publi
 
 vi.mock("../api", async original => ({ ...await original<typeof import("../api")>(), api: vi.fn(), post: vi.fn(), put: vi.fn() }));
 beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(post).mockReset(); vi.mocked(put).mockReset(); });
-function mount(child: React.ReactNode, path = "/practice?course=c&type=single_choice&question=q") { return render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{child}</QueryClientProvider></MemoryRouter>); }
+function mount(child: React.ReactNode, path = "/practice?course=c&type=single_choice&question=q", client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) { return render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={client}>{child}</QueryClientProvider></MemoryRouter>); }
 const publicQuestion: PublicQuestion = { id: "q", course_id: "c", revision: 1, kind: "single_choice", title: "变量声明", prompt: "哪种写法正确？", options: [{ id: "A", text: "int a;" }, { id: "B", text: "a int;" }], blank_count: 0, blank_case_sensitive: [], points: 100, difficulty: 1, section_id: null, knowledge_points: [{ id: "k", name: "变量知识点" }], source_type: "teacher_authored" };
 const result: ObjectiveResult = { id: "attempt", question_id: "q", question_revision: 1, created_at: "2026-10-31T10:00:00Z", score: 0, points: 100, correct: false, explanation: "PRIVATE_EXPLANATION_AFTER_SUBMIT", question: publicQuestion, correct_answer: { option_ids: ["B"] }, blank_feedback: [] };
 
@@ -37,6 +37,38 @@ it("test_mock: another question's result does not disclose its answer", async ()
   vi.mocked(api).mockImplementation(async path => path.startsWith("/questions/q") ? publicQuestion as never : { ...result, question_id: "someone-else" } as never);
   mount(<ObjectivePractice kind="single_choice" courses={[{ id: "c", title: "C课程" }]} />, "/practice?course=c&type=single_choice&question=q&attempt=foreign");
   await screen.findByRole("alert"); expect(screen.queryByText(result.explanation)).not.toBeInTheDocument(); expect(screen.queryByText("正确答案")).not.toBeInTheDocument();
+  expect(screen.queryByText("本次作答已记录，学习路线会据此更新下一步安排。")).not.toBeInTheDocument();
+});
+
+it("test_mock: failed result reads offer recovery without claiming a confirmed attempt or replaying the answer", async () => {
+  let available = false;
+  vi.mocked(api).mockImplementation(async path => {
+    if (path.startsWith("/questions/q")) return publicQuestion as never;
+    if (!available) throw new ApiError("test_mock 结果暂不可用", 503);
+    return result as never;
+  });
+  mount(<ObjectivePractice kind="single_choice" courses={[{ id: "c", title: "C课程" }]} />, "/practice?course=c&type=single_choice&question=q&attempt=attempt&edition=e1");
+  await screen.findByText("test_mock 结果暂不可用");
+  expect(screen.queryByText("本次作答已记录，学习路线会据此更新下一步安排。")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "再练一次" })).not.toBeInTheDocument();
+  available = true;
+  await userEvent.click(screen.getByRole("button", { name: "重新读取本次作答" }));
+  expect(await screen.findByText(result.explanation)).toBeVisible();
+  expect(screen.getByRole("link", { name: "回到学习路线，查看下一步 →" })).toHaveAttribute("href", "/courses/c/plan?edition=e1");
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("test_mock: a successful answer refreshes route, course task facts and learning reports", async () => {
+  vi.mocked(api).mockImplementation(async path => path.startsWith("/questions/q") ? publicQuestion as never : result as never);
+  vi.mocked(post).mockResolvedValue(result);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  mount(<ObjectivePractice kind="single_choice" courses={[{ id: "c", title: "C课程" }]} />, undefined, client);
+  await userEvent.click(await screen.findByRole("radio", { name: "A int a;" }));
+  await userEvent.click(screen.getByRole("button", { name: "提交作答并查看解析" }));
+  await screen.findByText(result.explanation);
+  for (const key of ["adaptive-plan", "course-objective-progress", "course-learning", "report", "states"])
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
 });
 
 it("test_mock: unpublished question errors do not render an answer form or solution", async () => {

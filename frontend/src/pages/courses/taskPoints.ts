@@ -1,11 +1,11 @@
 // 任务点聚合：把"本节要完成什么"拆成阅读、客观题、编程题三类，全部取自真实接口。
 // 三类事实的口径不同，不合成一个百分比：阅读来自学习摘要（精确）；编程题来自题库的
-// has_accepted（精确）；客观题只有最近 100 条作答记录，缺失只能表述为"暂无记录"。
+// has_accepted；客观题来自当前发布范围、当前题目修订的全部本人作答汇总。
 // 任务点表示读过/做过/通过过，不合成成绩，也不推断掌握度。
 import { statusLabel } from "../../api";
 import type { ProblemSearchItem } from "../../catalogSearchTypes";
 import type { PublicQuestion } from "../../questions";
-import type { ObjectiveAttemptFact } from "../../studentLearning";
+import type { ObjectiveProgressFact } from "../../studentLearning";
 import type {
   CourseLearningSummary,
   LearningSummarySection,
@@ -78,24 +78,17 @@ function readingOf(section: LearningSummarySection | undefined): SectionTasks["r
   return { total, done, state };
 }
 
-type AttemptFacts = { attempts: number; correct: boolean; lastAttemptAt: string | null };
+type AttemptFacts = { revision: number; attempts: number; correct: boolean; lastAttemptAt: string | null };
 
-function attemptIndex(attempts: ObjectiveAttemptFact[] | null): Map<string, AttemptFacts> {
+function attemptIndex(attempts: ObjectiveProgressFact[] | null): Map<string, AttemptFacts> {
   const index = new Map<string, AttemptFacts>();
   for (const attempt of attempts ?? []) {
-    const hit = index.get(attempt.question_id);
-    if (!hit) {
-      index.set(attempt.question_id, {
-        attempts: 1,
-        correct: attempt.correct,
-        lastAttemptAt: attempt.created_at,
-      });
-      continue;
-    }
-    hit.attempts += 1;
-    hit.correct = hit.correct || attempt.correct;
-    if (!hit.lastAttemptAt || attempt.created_at > hit.lastAttemptAt)
-      hit.lastAttemptAt = attempt.created_at;
+    index.set(attempt.question_id, {
+      revision: attempt.question_revision,
+      attempts: attempt.attempt_count,
+      correct: attempt.ever_correct,
+      lastAttemptAt: attempt.last_attempt_at,
+    });
   }
   return index;
 }
@@ -105,7 +98,8 @@ function objectiveTask(
   index: Map<string, AttemptFacts>,
 ): ObjectiveTask {
   const hit = index.get(question.id);
-  if (!hit) return { question, state: "unknown", attempts: 0, lastAttemptAt: null };
+  if (!hit || hit.revision !== question.revision || hit.attempts === 0)
+    return { question, state: "unknown", attempts: 0, lastAttemptAt: null };
   return {
     question,
     state: hit.correct ? "correct" : "incorrect",
@@ -121,7 +115,7 @@ export function buildTaskBoard(args: {
   summary: CourseLearningSummary | null;
   questions: PublicQuestion[];
   problems: ProblemSearchItem[];
-  attempts: ObjectiveAttemptFact[] | null;
+  attempts: ObjectiveProgressFact[] | null;
 }): CourseTaskBoard {
   const summarySections = new Map(
     (args.summary?.sections ?? []).map((s) => [s.section_id, s]),
@@ -206,10 +200,10 @@ export function courseTotals(board: CourseTaskBoard) {
       ...tasks.flatMap((t) => t.objective),
       ...board.unassignedQuestions,
     ]),
-    programming: programmingProgress([
+    programming: programmingProgress([...new Map([
       ...tasks.flatMap((t) => t.programming),
       ...board.unassignedProblems,
-    ]),
+    ].map(problem => [problem.id, problem])).values()]),
   };
 }
 

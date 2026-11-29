@@ -59,6 +59,7 @@ services:
     volumes: ["knowledge-engine-data:/data/knowledge_engine"]
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
+    stop_grace_period: 11m
     depends_on:
       init: { condition: service_completed_successfully }
   web:

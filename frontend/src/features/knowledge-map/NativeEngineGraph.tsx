@@ -11,7 +11,7 @@ import './native-engine-graph.css'
 
 const i18n = createInstance()
 void i18n.init({ lng: 'zh', fallbackLng: 'zh', resources: { zh: { translation: zh } },
-  initImmediate: false, interpolation: { escapeValue: false } })
+  initAsync: false, interpolation: { escapeValue: false } })
 
 class ViewerBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }

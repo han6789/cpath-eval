@@ -138,15 +138,13 @@ describe("客观题任务点", () => {
       questions: [question("q1", "s1"), question("q2", "s1"), question("q3", "s1")],
       problems: [],
       attempts: [
-        { question_id: "q1", correct: false, created_at: "2026-11-01T00:00:00Z" },
-        { question_id: "q1", correct: true, created_at: "2026-11-03T00:00:00Z" },
-        { question_id: "q1", correct: false, created_at: "2026-11-02T00:00:00Z" },
-        { question_id: "q2", correct: false, created_at: "2026-11-02T00:00:00Z" },
+        { question_id: "q1", question_revision: 1, attempt_count: 103, ever_correct: true, last_attempt_at: "2026-11-03T00:00:00Z" },
+        { question_id: "q2", question_revision: 1, attempt_count: 1, ever_correct: false, last_attempt_at: "2026-11-02T00:00:00Z" },
       ],
     });
     const [q1, q2, q3] = board.bySection.get("s1")!.objective;
     expect(q1.state).toBe("correct");
-    expect(q1.attempts).toBe(3);
+    expect(q1.attempts).toBe(103);
     expect(q1.lastAttemptAt).toBe("2026-11-03T00:00:00Z");
     expect(q2.state).toBe("incorrect");
     expect(q3.state).toBe("unknown");
@@ -164,9 +162,28 @@ describe("客观题任务点", () => {
     expect(board.bySection.get("s1")!.objective[0].state).toBe("unknown");
     expect(courseTotals(board).objective).toEqual({ total: 1, recorded: 0, correct: 0 });
   });
+
+  it("旧题目修订与明确零次作答不会算作当前题的答对证据", () => {
+    const board = buildTaskBoard({ sectionIds: ["s1"], summary: summary([section()]),
+      questions: [question("q1", "s1"), question("q2", "s1")], problems: [], attempts: [
+        { question_id: "q1", question_revision: 0, attempt_count: 103, ever_correct: true, last_attempt_at: "2026-11-03T00:00:00Z" },
+        { question_id: "q2", question_revision: 1, attempt_count: 0, ever_correct: false, last_attempt_at: null },
+      ] });
+    expect(board.bySection.get("s1")!.objective.every(task => task.state === "unknown")).toBe(true);
+  });
 });
 
 describe("编程题归属", () => {
+  it("test_mock: one programming item linked to two sections counts once in course totals", () => {
+    const board = buildTaskBoard({ sectionIds: ["s1", "s2"],
+      summary: summary([section(), section({ section_id: "s2" })], [
+        { section_id: "s1", problem_id: "p1" } as never,
+        { section_id: "s2", problem_id: "p1" } as never,
+      ]), questions: [], problems: [problem("p1", { has_accepted: true })], attempts: [] });
+    expect(board.bySection.get("s1")!.programming).toHaveLength(1);
+    expect(board.bySection.get("s2")!.programming).toHaveLength(1);
+    expect(courseTotals(board).programming).toEqual({ total: 1, accepted: 1, attempted: 1 });
+  });
   it("只按学习摘要的 practices 归属，未挂小节的题单独列出", () => {
     const board = buildTaskBoard({
       sectionIds: ["s1", "s2"],

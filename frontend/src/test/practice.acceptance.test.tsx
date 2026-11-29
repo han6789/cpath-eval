@@ -29,7 +29,7 @@ it("terminal assessment in Practice invalidates the path and learner queries", a
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  for (const key of ["states", "path", "report", "submissions"])
+  for (const key of ["states", "path", "report", "submissions", "adaptive-plan", "course-learning"])
     client.setQueryData([key], { old: true });
   const invalidate = vi.spyOn(client, "invalidateQueries");
   const problem = {
@@ -73,7 +73,7 @@ it("terminal assessment in Practice invalidates the path and learner queries", a
   );
   expect(await screen.findByText("测试终态评测结果")).toBeInTheDocument();
   await waitFor(() => {
-    for (const key of ["states", "path", "report", "submissions"]) {
+    for (const key of ["states", "path", "report", "submissions", "adaptive-plan", "course-learning"]) {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
       expect(client.getQueryState([key])?.isInvalidated).toBe(true);
     }

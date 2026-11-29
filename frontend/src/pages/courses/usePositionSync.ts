@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api";
 import { getLearningSummary, putLearningPosition } from "../../studentLearning";
+import type { User } from "../../types";
 import type {
   CourseLearningSummary,
   LearningPositionWrite,
@@ -37,8 +38,9 @@ export function usePositionSync({
   enabled: boolean;
 }) {
   const client = useQueryClient();
+  const identity = client.getQueryData<User>(["me"])?.id;
   const summaryQuery = useQuery({
-    queryKey: ["course-learning", courseId, editionId],
+    queryKey: ["course-learning", identity, courseId, editionId],
     queryFn: ({ signal }) => getLearningSummary(courseId, editionId, { signal }),
     enabled,
     retry: false,
@@ -77,6 +79,7 @@ export function usePositionSync({
   // 切节 / 摘要可用性变化：以服务器状态为准恢复；核对提示只在显式切换时清空。
   useEffect(() => {
     epoch.current += 1;
+    inflight.current = false;
     queued.current = null;
     setReconcileNotice(null);
     setConflict(null);
@@ -157,8 +160,10 @@ export function usePositionSync({
           setServerRev(result.progress_revision);
           setLastWriteId(result.last_write_id);
           setServerPosition(result.position);
-          setReads(result.section.read_block_ids);
-          setStatus("synced");
+          // A later local check may be waiting for this acknowledged revision.
+          // Keep its marks visible while the serialized request is pending.
+          setReads(queued.current ? [...new Set([...result.section.read_block_ids, ...localConfirmed.current])] : result.section.read_block_ids);
+          setStatus(queued.current ? "saving" : "synced");
           setConflict(null);
         })
         .catch((e: unknown) => {
@@ -173,15 +178,20 @@ export function usePositionSync({
           }
         })
         .finally(() => {
+          if (myEpoch !== epoch.current) return;
           inflight.current = false;
           const next = queued.current;
           queued.current = null;
           // 仅成功后串行衔接最新排队写；失败/冲突时丢弃排队写，由用户决定下一步。
-          if (next && ok && myEpoch === epoch.current) write(next);
-          else if (ok) void client.invalidateQueries({ queryKey: ["course-learning", courseId] });
+          if (next && ok && latestRevision.current !== null) write({ ...next, revision: latestRevision.current });
+          else if (ok) {
+            void client.invalidateQueries({ queryKey: ["course-learning"], predicate: query =>
+              query.queryKey[1] === identity && query.queryKey[2] === courseId });
+            void client.invalidateQueries({ queryKey: ["adaptive-plan"], predicate: query => query.queryKey[1] === identity && query.queryKey[2] === courseId });
+          }
         });
     },
-    [client, courseId],
+    [client, courseId, identity],
   );
 
   const markRead = useCallback(
@@ -218,9 +228,11 @@ export function usePositionSync({
 
   // 未知结果：先 GET 核对，不自动重发。
   const reconcile = useCallback(async (): Promise<"adopted" | "not-applied" | "changed" | "failed"> => {
+    const myEpoch = epoch.current;
     try {
-      const { data } = await summaryQuery.refetch();
-      if (!data) return "failed";
+      const { data, isError } = await summaryQuery.refetch();
+      if (myEpoch !== epoch.current || isError || !data || data.course_id !== courseId || data.edition_id !== editionId) return "failed";
+      latestRevision.current = data.progress_revision;
       setServerRev(data.progress_revision);
       setLastWriteId(data.last_write_id);
       setServerPosition(data.position);
@@ -249,12 +261,18 @@ export function usePositionSync({
     } catch {
       return "failed";
     }
-  }, [sectionId, summaryQuery]);
+  }, [courseId, editionId, sectionId, summaryQuery]);
 
   // 冲突/未知后：采用服务器进度（放弃本地未同步勾选）。
   const adoptServer = useCallback(async () => {
-    const { data } = await summaryQuery.refetch();
-    if (!data) return;
+    const myEpoch = epoch.current;
+    const { data, isError } = await summaryQuery.refetch();
+    if (myEpoch !== epoch.current) return;
+    if (isError || !data || data.course_id !== courseId || data.edition_id !== editionId) {
+      setReconcileNotice("读取服务器进度失败，本地勾选仍保留，请重试。");
+      return;
+    }
+    latestRevision.current = data.progress_revision;
     setServerRev(data.progress_revision);
     setLastWriteId(data.last_write_id);
     setServerPosition(data.position);
@@ -266,7 +284,7 @@ export function usePositionSync({
     setConflict(null);
     setReconcileNotice("已采用服务器进度。");
     client.invalidateQueries({ queryKey: ["course-learning"] });
-  }, [client, sectionId, summaryQuery]);
+  }, [client, courseId, editionId, sectionId, summaryQuery]);
 
   // 冲突后：先读取服务器 revision，再串行保存本地勾选（用户显式选择）。
   const saveMine = useCallback(async () => {

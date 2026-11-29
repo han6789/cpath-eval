@@ -23,6 +23,8 @@ import { objectivePracticeHref, objectiveProgress, type ReadingState } from "./t
 import { useCourseTasks } from "./useCourseTasks";
 import { usePositionSync } from "./usePositionSync";
 import "./studentLearning.css";
+import LearningContext from "../../features/adaptive-learning/LearningContext";
+import LearningScaffold from "../../features/adaptive-learning/LearningScaffold";
 
 // 跨章节排序：按（章 position → 小节 position → id），不同章 position 不再互相打架。
 export function orderedSections(structure: CourseStructure) {
@@ -397,6 +399,7 @@ export default function SectionPage() {
         </p>
       )}
       <header className="studio-reading-heading"><div><span className="studio-overline">第 {index + 1} / {sections.length} 节 · 小节学习</span><h1>{lesson.title}</h1></div><a className="studio-ai-link" href="#lesson-tutor"><Sparkles size={17} />本节 AI 学伴</a></header>
+      <LearningContext courseId={courseId} editionId={lessonRead.edition_id} sectionId={sectionId} />
       <div className="lesson-layout studio-reading-layout">
         <LearningOutline structure={structure} courseId={courseId!} sectionId={sectionId!} readSectionIds={position.summary?.sections.filter(s => s.reading_state === "read").map(s => s.section_id)} />
         <div className="lesson-main">
@@ -459,11 +462,12 @@ export default function SectionPage() {
               {position.view.reconcileNotice}
             </p>
           )}
+          <LearningScaffold key={`${lessonRead.edition_id}:${sectionId}:${lessonRead.content_revision}`} courseId={courseId} editionId={lessonRead.edition_id} sectionId={sectionId} blocks={lesson.blocks} />
           <LessonBlocks
             blocks={lesson.blocks}
             citations={lesson.citations}
             readBlockIds={new Set(position.view.readBlockIds)}
-            canMarkRead={position.view.progressRevision !== null}
+            canMarkRead={position.view.progressRevision !== null && !["unknown", "conflict", "unsynced"].includes(position.view.status)}
             onMarkRead={position.markRead}
             onAskTutor={(blockId, answer) => {
               const block = lesson.blocks.find((b) => b.id === blockId);
@@ -489,7 +493,7 @@ export default function SectionPage() {
               {tasks.attemptsError
                 ? "客观题作答记录暂不可用，这里只列出题目。"
                 : objective.total > 0
-                  ? "客观题状态取本人最近 100 条作答记录，更早的作答可能不在其中。"
+                  ? "客观题状态汇总本人在当前题目修订上的全部作答，曾答对会保留记录。"
                   : ""}
             </p>
             {tasks.catalogError && (

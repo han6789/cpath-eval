@@ -1,0 +1,100 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError, put } from "../../api";
+import type { User } from "../../types";
+
+export type LearningMode = "checkpoint" | "spiral";
+export type LearningLevel = "support" | "standard" | "challenge";
+export type LearnerAbility = {
+  model: string; state: "unobserved" | "review_due" | "developing" | "consolidating";
+  estimate: number | null; interval: [number, number] | null; confidence: "limited" | "moderate";
+  effective_evidence: number; independent_observations: number; distinct_items: number;
+  formats: string[]; max_difficulty: number | null; last_evidence_at: string | null;
+  review_due_at: string | null; review_due: boolean; note: string; schedule_reason?: string;
+  last_activity_at?: string | null; historical_distinct_items?: number;
+  evidence_window?: "recent" | "historical_only" | "none";
+};
+export type LearningAction = {
+  kind: "practice" | "review" | "read" | "content_issue" | "advance" | "complete";
+  unit_id: string | null; title: string; href: string | null; reason: string; task_id?: string | null;
+};
+export type AdaptiveTask = {
+  id: string; kind: "objective" | "programming"; title: string; difficulty: number;
+  href: string; status: "unattempted" | "retry" | "passed";
+  latest_status: "unattempted" | "retry" | "passed"; recommended: boolean;
+  predicted_success?: number; selection_reason?: string; information?: number; round_passed?: boolean;
+  question_kind?: string;
+  latest_outcome?: string | null;
+  latest_check_status?: "unattempted" | "retry" | "passed";
+};
+export type AdaptiveUnit = {
+  id: string; title: string; section_id: string | null; href: string | null;
+  status: "completed" | "current" | "available" | "locked" | "needs_content";
+  reason: string; prerequisite_ids: string[]; reading_complete: boolean;
+  required_checks: number; passed_checks: number;
+  evidence: { attempts: number; correct: number; accepted: number; distinct_checks: number };
+  tasks: AdaptiveTask[];
+  ability?: LearnerAbility; level?: LearningLevel; level_label?: string; level_reason?: string;
+  target_success?: number;
+  execution_support?: boolean;
+};
+export type AdaptivePlan = {
+  version: "adaptive-plan.v1"; course_id: string; edition_id: string | null; revision: number;
+  mode: LearningMode; round: number; round_label: string; level: LearningLevel;
+  preferred_level: "auto" | "support"; level_label: string; reason: string; evidence_note: string;
+  summary: { total: number; completed: number; available: number; needs_content: number };
+  current_unit_id: string | null; units: AdaptiveUnit[]; can_advance: boolean; notices: string[];
+  round_started_at?: string | null; next_action?: LearningAction;
+  model?: { version: string; method: string; calibration: "uncalibrated_policy"; note: string;
+    evidence_half_life_days: number; evidence_policy: string };
+};
+export type PlanWrite = {
+  edition_id: string; revision: number; mode: LearningMode;
+  preferred_level?: "auto" | "support"; action?: "save" | "advance";
+};
+export const MODE_LABEL: Record<LearningMode, string> = { checkpoint: "闯关学习", spiral: "迭代学习" };
+export const LEVEL_LABEL: Record<LearningLevel, string> = { support: "基础支持", standard: "标准节奏", challenge: "进阶挑战" };
+export const planHref = (course: string, edition?: string | null, mode?: LearningMode) => {
+  const query = new URLSearchParams();
+  if (edition) query.set("edition", edition);
+  if (mode) query.set("mode", mode);
+  return `/courses/${encodeURIComponent(course)}/plan${query.size ? `?${query}` : ""}`;
+};
+function confirmPlanScope(plan: AdaptivePlan, courseId: string, editionId?: string | null, writing = false) {
+  if (!plan || plan.course_id !== courseId || (editionId && plan.edition_id !== editionId))
+    throw new ApiError(writing
+      ? "学习规划返回的课程或版本与本次保存不一致；写入结果待确认，请先读取服务器进度。"
+      : "学习规划返回的课程或版本与当前选择不一致，请重新读取。", 200, writing);
+  return plan;
+}
+export function useAdaptivePlan(courseId?: string, editionId?: string | null) {
+  const me = useQueryClient().getQueryData<User>(["me"]);
+  return useQuery({
+    queryKey: ["adaptive-plan", me?.id, courseId, editionId || null],
+    queryFn: async ({ signal }) => confirmPlanScope(await api<AdaptivePlan>(`/courses/${encodeURIComponent(courseId!)}/adaptive-plan${editionId ? `?expected_edition_id=${encodeURIComponent(editionId)}` : ""}`, { signal }), courseId!, editionId),
+    enabled: !!courseId, retry: false, staleTime: 0, refetchOnWindowFocus: true,
+    refetchInterval: () => document.hidden ? false : 15000,
+  });
+}
+export const saveAdaptivePlan = async (courseId: string, value: PlanWrite) =>
+  confirmPlanScope(await put<AdaptivePlan>(`/courses/${encodeURIComponent(courseId)}/adaptive-plan`, value), courseId, value.edition_id, true);
+
+export type AdaptiveOverview = {
+  course_id: string; edition_id: string;
+  summary: { students: number; started: number; needs_support: number };
+  students: { id: string; display_name: string; status: "not_started" | "active";
+    mode: LearningMode | null; level: LearningLevel | null; completed: number; total: number;
+    current_title: string | null; needs_support: boolean; observed_concepts?: number;
+    support_concepts?: number; review_due_count?: number; detail_href?: string;
+    actions?: { label: string; href: string }[]; data_available?: boolean;
+    execution_support_count?: number }[];
+  gaps: { knowledge_id: string; title: string; students: number; support_students?: number;
+    review_due_students?: number; observed_students?: number; distinct_checks?: number;
+    available_checks?: number; available_difficulties?: number[]; recommended_difficulties?: number[];
+    code_support_students?: number;
+    actions?: { label: string; href: string }[] }[]; notices: string[];
+  content_gaps?: { id: string; knowledge_id: string | null; title: string; section_id: string | null;
+    kind: "structure" | "reading" | "checks" | "deepening" | "publication"; reason: string;
+    action: { label: string; href: string } }[];
+  interventions?: { review_due_students: number; observed_concepts: number; content_gaps: number };
+  actions?: { label: string; href: string }[];
+};

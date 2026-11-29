@@ -153,7 +153,7 @@ let summaryState: ReturnType<typeof summaryFactory>;
 let lessonAvailability: "available" | "unavailable" = "available";
 let structureEdition = "ed-1";
 
-// 任务点来源：课程客观题、课程题库、本人最近作答记录。
+// 任务点来源：完整课程题库与本人当前题目修订的全部作答汇总。
 let catalogOk = true;
 let attemptsOk = true;
 const objectiveQuestion = {
@@ -248,9 +248,11 @@ function installMock() {
         scope: { course_id: "c1", edition_id: "ed-1", edition_revision: 1 },
       } as never;
     }
-    if (url === "/learning/report") {
+    if (url.startsWith("/courses/c1/objective-progress")) {
       if (!attemptsOk) throw new ApiError("作答记录暂不可用", 503);
-      return { objective_attempts: objectiveAttempts } as never;
+      return { version: "course-objective-progress.v1", course_id: "c1", edition_id: "ed-1",
+        items: objectiveAttempts.map(attempt => ({ question_id: attempt.question_id, question_revision: 1,
+          attempt_count: 1, ever_correct: attempt.correct, last_attempt_at: attempt.created_at })) } as never;
     }
     if (url === "/learning/states")
       return [
@@ -312,7 +314,7 @@ function renderAt(path: string) {
     display_name: "学生",
     role: "student",
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -324,6 +326,7 @@ function renderAt(path: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 // jsdom 默认 visibilityState=prerender；窗口可见性重验按可见页面语义测试。
@@ -511,7 +514,8 @@ describe("小节学习页", () => {
   it("摘要成功时本块已阅串行写入并消费服务器 revision", async () => {
     summaryOk = true;
     const user = userEvent.setup();
-    renderAt("/courses/c1/sections/s2?edition=ed-1");
+    const { client } = renderAt("/courses/c1/sections/s2?edition=ed-1");
+    const invalidate = vi.spyOn(client, "invalidateQueries");
     await screen.findByRole("heading", { name: "while 循环：先判断再执行" });
     await user.click(screen.getByRole("button", { name: "确认已阅读 学习目标" }));
     await waitFor(() => expect(putBodies.length).toBe(1));
@@ -531,6 +535,7 @@ describe("小节学习页", () => {
     expect(putBodies[1].body.revision).toBe(1);
     expect(putBodies[1].body.read_block_ids).toEqual(["b1", "b2"]);
     expect(screen.getAllByText("已确认阅读").length).toBe(2);
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["adaptive-plan"] }));
   });
 
   it("摘要未成功读取时不发起猜测写入", async () => {
@@ -849,7 +854,7 @@ describe("任务点视图", () => {
     renderAt("/courses/c1/chapters");
     expect(await screen.findByText("课程题库（未挂到小节）")).toBeInTheDocument();
     const loose = screen.getByRole("link", { name: "统计字符出现次数 →" });
-    expect(loose).toHaveAttribute("href", "/practice/p-2");
+    expect(loose).toHaveAttribute("href", "/practice/p-2?course=c1&edition=ed-1");
     expect(screen.queryByRole("link", { name: "累加到N →" })).not.toBeInTheDocument();
   });
 
@@ -871,7 +876,7 @@ describe("任务点视图", () => {
       resume: { status: "current", source_edition_id: "ed-1", section_id: "s2", block_id: "b3", offset_ratio: 0.4, href: "/courses/c1/sections/s2?edition=ed-1#block-b3" },
     });
     renderAt("/courses/c1");
-    expect(await screen.findByText(/1 题有作答记录（取最近 100 条）/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 题有作答记录，汇总当前题目修订的全部作答/)).toBeInTheDocument();
     expect(screen.getByText("课程任务点")).toBeInTheDocument();
     expect(screen.getByText("阅读任务点")).toBeInTheDocument();
     expect(screen.getByText("客观题答对")).toBeInTheDocument();

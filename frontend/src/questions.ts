@@ -26,13 +26,32 @@ export type ObjectiveResult = {
 export const questionRequestId = () => crypto.randomUUID();
 export function listCourseQuestions(
   courseId: string,
-  params: { expectedEditionId?: string | null; sectionId?: string; pageSize?: number } = {},
+  params: { expectedEditionId?: string | null; sectionId?: string; pageSize?: number; page?: number } = {},
   options: { signal?: AbortSignal } = {},
 ): Promise<QuestionPage> {
-  const query = new URLSearchParams({ page: "1", page_size: String(params.pageSize ?? 100) });
+  const query = new URLSearchParams({ page: String(params.page ?? 1), page_size: String(params.pageSize ?? 100) });
   if (params.expectedEditionId) query.set("expected_edition_id", params.expectedEditionId);
   if (params.sectionId) query.set("section_id", params.sectionId);
   return api<QuestionPage>(`/courses/${encodeURIComponent(courseId)}/questions?${query}`, { signal: options.signal });
+}
+export async function listAllCourseQuestions(
+  courseId: string,
+  expectedEditionId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<QuestionPage> {
+  const first = await listCourseQuestions(courseId, { expectedEditionId, pageSize: 100 }, options);
+  const items = [...first.items], seen = new Set(items.map(item => item.id));
+  if (seen.size !== items.length) throw new Error("课程题目分页重复，请重新读取。");
+  let page = first.page;
+  while (items.length < first.total) {
+    const next = await listCourseQuestions(courseId, { expectedEditionId, pageSize: 100, page: ++page }, options);
+    if (next.page !== page || next.total !== first.total || !next.items.length ||
+        new Set(next.items.map(item => item.id)).size !== next.items.length || next.items.some(item => seen.has(item.id)))
+      throw new Error("课程题目在读取时发生变化或分页不完整，请重新读取。");
+    for (const item of next.items) { seen.add(item.id); items.push(item); }
+  }
+  if (items.length !== first.total) throw new Error("课程题目分页不完整，请重新读取。");
+  return { ...first, items };
 }
 export const readPrivateQuestion = (id: string, signal?: AbortSignal) => api<PrivateQuestion>(`/teacher/questions/${encodeURIComponent(id)}`, { signal });
 export const saveObjectiveQuestion = (course: string, content: ObjectiveContent, requestId: string, previous: PrivateQuestion | null) => previous ? put<PrivateQuestion>(`/teacher/questions/${previous.id}`, { revision: previous.revision, content }) : post<PrivateQuestion>(`/teacher/courses/${encodeURIComponent(course)}/questions`, { request_id: requestId, content });

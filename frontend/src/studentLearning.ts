@@ -1,7 +1,7 @@
 // I4 学生学习中心唯一 API 封装（契约 §3/§6；URL 与响应字段不散落到组件）。
-// 学习摘要与位置写入为 I4 §6 拟新增接口：后端尚未实现（联调依赖），
-// 前端按冻结 DTO 调用真实路径并以失败状态呈现，不用本地数据冒充服务器状态。
 import { api, put } from "./api";
+import { searchProblems } from "./catalogSearch";
+import type { CatalogPage, ProblemSearchItem } from "./catalogSearchTypes";
 import type {
   CourseLearningSummary,
   CourseStructure,
@@ -48,23 +48,46 @@ export async function getLearningSummary(
   );
 }
 
-// 客观题没有"按课程汇总本人作答"的接口；学习报告只返回本人最近 100 条作答记录。
-// 因此这里的事实只能表述为"最近记录"，不能据此断言某题从未作答。
-export const OBJECTIVE_RECORD_WINDOW = 100;
-
-export type ObjectiveAttemptFact = {
+export type ObjectiveProgressFact = {
   question_id: string;
-  correct: boolean;
-  created_at: string;
+  question_revision: number;
+  attempt_count: number;
+  ever_correct: boolean;
+  last_attempt_at: string | null;
 };
-
-export async function getRecentObjectiveAttempts(
+export type CourseObjectiveProgress = {
+  version: "course-objective-progress.v1";
+  course_id: string;
+  edition_id: string | null;
+  items: ObjectiveProgressFact[];
+};
+export function getCourseObjectiveProgress(
+  courseId: string,
+  expectedEditionId: string,
   options: { signal?: AbortSignal } = {},
-): Promise<ObjectiveAttemptFact[]> {
-  const report = await api<{ objective_attempts?: ObjectiveAttemptFact[] }>("/learning/report", {
-    signal: options.signal,
-  });
-  return report.objective_attempts ?? [];
+): Promise<CourseObjectiveProgress> {
+  return api<CourseObjectiveProgress>(`/courses/${encodeURIComponent(courseId)}/objective-progress?expected_edition_id=${encodeURIComponent(expectedEditionId)}`, { signal: options.signal });
+}
+
+export async function getAllCourseProblems(
+  courseId: string,
+  expectedEditionId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<CatalogPage<ProblemSearchItem>> {
+  const params = { course_id: courseId, expected_edition_id: expectedEditionId, page_size: 100 };
+  const first = await searchProblems({ ...params, page: 1 }, options);
+  const items = [...first.items], seen = new Set(items.map(item => item.id));
+  if (seen.size !== items.length) throw new Error("课程编程题分页重复，请重新读取。");
+  let page = first.page;
+  while (items.length < first.total) {
+    const next = await searchProblems({ ...params, page: ++page }, options);
+    if (next.page !== page || next.total !== first.total || !next.items.length ||
+        new Set(next.items.map(item => item.id)).size !== next.items.length || next.items.some(item => seen.has(item.id)))
+      throw new Error("课程编程题在读取时发生变化或分页不完整，请重新读取。");
+    for (const item of next.items) { seen.add(item.id); items.push(item); }
+  }
+  if (items.length !== first.total) throw new Error("课程编程题分页不完整，请重新读取。");
+  return { ...first, items };
 }
 
 export async function putLearningPosition(

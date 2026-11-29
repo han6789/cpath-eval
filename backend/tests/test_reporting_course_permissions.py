@@ -174,3 +174,51 @@ def test_knowledge_history_requires_course_and_published_node_visibility(client,
         db.execute(delete(Enrollment).where(Enrollment.user_id == "only-a"))
         db.commit()
     assert client.get("/api/v1/learning/knowledge/ka/history", headers=h).status_code == 404
+
+
+def test_student_report_scope_matches_course_navigation_and_rejects_stale_edition(client, headers, factory):
+    """test_mock: a learner enrolled in two courses must see only the selected course."""
+    h = headers("student")
+    all_data = client.get("/api/v1/learning/report", headers=h).json()["data"]
+    assert {row["id"] for row in all_data["trend"]} == {"submission-a", "submission-b"}
+    recent = client.get("/api/v1/submissions", headers=h).json()["data"]
+    assert {row["course_id"] for row in recent} == {"a", "b"}
+    response = client.get("/api/v1/learning/report?course_id=a", headers=h)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["course_id"] == "a"
+    assert [row["id"] for row in data["trend"]] == ["submission-a"]
+    assert data["trend"][0]["course_id"] == "a"
+    assert "b_ONLY_ERROR" not in response.text and "submission-b" not in response.text
+    assert {row["knowledge_id"] for row in data["states"]} <= {"ka", "ka-private"}
+    assert client.get("/api/v1/learning/report?course_id=b", headers=headers("only-a")).status_code == 404
+    assert client.get("/api/v1/learning/report?expected_edition_id=edition-a", headers=h).status_code == 422
+    assert client.get("/api/v1/learning/report?course_id=a&expected_edition_id=stale", headers=h).status_code == 409
+    if factory.published:
+        assert client.get("/api/v1/learning/report?course_id=a&expected_edition_id=edition-a", headers=h).status_code == 200
+    with factory() as db:
+        db.execute(delete(Enrollment).where(Enrollment.user_id == "student", Enrollment.class_id == "class-b"))
+        db.commit()
+    data = client.get("/api/v1/learning/report", headers=h).json()["data"]
+    assert [row["id"] for row in data["trend"]] == ["submission-a"]
+    assert [row["course_id"] for row in client.get("/api/v1/submissions", headers=h).json()["data"]] == ["a"]
+
+
+def test_student_report_normalizes_points_and_keeps_revision_provenance(client, headers, factory):
+    """test_mock: historical results preserve their scale and are not current ability evidence."""
+    with factory() as db:
+        db.add(ObjectiveQuestion(id="report-question-a", course_id="a", created_by="teacher",
+            question_type="true_false", status="published", revision=2, create_request_id="report-create",
+            create_hash="test_mock", content=dict(title="Current revised title", points=20, knowledge_ids=["ka"])))
+        db.flush()
+        for index, (score, points) in enumerate(((5, 10), (20, 20))):
+            db.add(ObjectiveAttempt(user_id="student", question_id="report-question-a", question_revision=1,
+                request_id=f"report-attempt-{index}", request_hash="test_mock",
+                result=dict(score=score, points=points, correct=index == 1,
+                            question=dict(title="Historical title"))))
+        db.commit()
+    data = client.get("/api/v1/learning/report?course_id=a", headers=headers("student")).json()["data"]
+    assert data["objective_summary"]["average_score"] == pytest.approx(25 / 30 * 100)
+    assert all(row["current_revision"] is False and row["question_revision"] == 1
+               and row["course_id"] == "a" and row["title"] == "Historical title"
+               for row in data["objective_attempts"])

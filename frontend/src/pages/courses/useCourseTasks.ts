@@ -1,15 +1,12 @@
-// 课程任务点数据：题目、题库与最近作答记录统一在这里读取，三页共用同一份缓存键。
+// 课程任务点数据：完整课程题库与当前题目修订的全部作答汇总共用缓存键。
 // 任一来源失败时如实标注该来源不可用，不用零值冒充"没有题"。
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { searchProblems } from "../../catalogSearch";
-import { listCourseQuestions } from "../../questions";
-import { getRecentObjectiveAttempts } from "../../studentLearning";
+import { listAllCourseQuestions } from "../../questions";
+import { getAllCourseProblems, getCourseObjectiveProgress } from "../../studentLearning";
 import type { CourseLearningSummary } from "../../studentLearningTypes";
 import type { User } from "../../types";
 import { buildTaskBoard, courseTotals } from "./taskPoints";
-
-const PAGE_SIZE = 100;
 
 export function useCourseTasks(args: {
   courseId: string | undefined;
@@ -24,9 +21,9 @@ export function useCourseTasks(args: {
   const questionsQuery = useQuery({
     queryKey: ["course-task-questions", me?.id, args.courseId, args.editionId],
     queryFn: ({ signal }) =>
-      listCourseQuestions(
+      listAllCourseQuestions(
         args.courseId!,
-        { expectedEditionId: args.editionId, pageSize: PAGE_SIZE },
+        args.editionId!,
         { signal },
       ),
     enabled,
@@ -36,13 +33,9 @@ export function useCourseTasks(args: {
   const problemsQuery = useQuery({
     queryKey: ["course-task-problems", me?.id, args.courseId, args.editionId],
     queryFn: ({ signal }) =>
-      searchProblems(
-        {
-          page: 1,
-          page_size: PAGE_SIZE,
-          course_id: args.courseId,
-          expected_edition_id: args.editionId ?? undefined,
-        },
+      getAllCourseProblems(
+        args.courseId!,
+        args.editionId!,
         { signal },
       ),
     enabled,
@@ -50,8 +43,8 @@ export function useCourseTasks(args: {
     staleTime: 30000,
   });
   const attemptsQuery = useQuery({
-    queryKey: ["objective-attempt-facts", me?.id],
-    queryFn: ({ signal }) => getRecentObjectiveAttempts({ signal }),
+    queryKey: ["course-objective-progress", me?.id, args.courseId, args.editionId],
+    queryFn: ({ signal }) => getCourseObjectiveProgress(args.courseId!, args.editionId!, { signal }),
     enabled: enabled && !!me,
     retry: false,
     staleTime: 30000,
@@ -65,7 +58,7 @@ export function useCourseTasks(args: {
         summary: args.summary,
         questions: questionsQuery.data?.items ?? [],
         problems: problemsQuery.data?.items ?? [],
-        attempts: attemptsQuery.data ?? null,
+        attempts: attemptsQuery.data?.items ?? null,
       }),
     [sectionKey, args.summary, questionsQuery.data, problemsQuery.data, attemptsQuery.data],
   );
@@ -76,7 +69,7 @@ export function useCourseTasks(args: {
     totals,
     problemsById: new Map((problemsQuery.data?.items ?? []).map((p) => [p.id, p])),
     loading: questionsQuery.isLoading || problemsQuery.isLoading,
-    // 题量只覆盖首页；超出时明确说明，不静默截断。
+    // 分页未完整读取时 query 会失败，不以部分数据冒充完整题库。
     questionsTruncated: (questionsQuery.data?.total ?? 0) > (questionsQuery.data?.items.length ?? 0),
     problemsTruncated: (problemsQuery.data?.total ?? 0) > (problemsQuery.data?.items.length ?? 0),
     catalogError: questionsQuery.error ?? problemsQuery.error ?? null,

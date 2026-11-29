@@ -240,16 +240,19 @@ def self_test(
 
 @router.get("/submissions")
 def submissions(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rows = db.scalars(
-        select(Submission).where(Submission.user_id == user.id).order_by(Submission.created_at.desc()).limit(50)
+    rows = db.execute(
+        select(Submission, Problem.course_id).join(Problem, Problem.id == Submission.problem_id)
+        .where(Submission.user_id == user.id, Problem.course_id.in_(course_ids(db, user)))
+        .order_by(Submission.created_at.desc(), Submission.id.desc()).limit(50)
     )
     return ok(
         [
             {
-                k: getattr(s, k)
+                **{k: getattr(s, k)
                 for k in ("id", "problem_id", "status", "score", "pass_ratio", "judge_mode", "created_at")
+                }, "course_id": course_id,
             }
-            for s in rows
+            for s, course_id in rows
         ]
     )
 
@@ -399,11 +402,33 @@ def public_cases_by_problem(db, submissions):
 
 
 @router.get("/learning/report")
-def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def report(
+    course_id: str | None = Query(default=None, max_length=80),
+    expected_edition_id: str | None = Query(default=None, max_length=80),
+    user: User = Depends(current_user), db: Session = Depends(get_db),
+):
     from collections import Counter
+    from app.services import course_scope, curriculum
 
-    rows = list(db.scalars(select(Submission).where(Submission.user_id == user.id).order_by(Submission.created_at)))
     course_scope_ids = course_ids(db, user)
+    head = None
+    if expected_edition_id is not None and course_id is None:
+        raise HTTPException(422, "指定课程版本时必须同时指定课程")
+    if course_id is not None:
+        curriculum.access(db, user, course_id)
+        head = course_scope.published(db, course_id)
+        if expected_edition_id is not None and (head is None or head.id != expected_edition_id):
+            raise HTTPException(409, "课程发布版本已变化，请刷新学习记录")
+        course_scope_ids = [course_id]
+    rows = list(db.scalars(select(Submission).join(Problem, Problem.id == Submission.problem_id).where(
+        Submission.user_id == user.id, Problem.course_id.in_(course_scope_ids),
+    ).order_by(Submission.created_at, Submission.id)))
+    problem_courses = dict(db.execute(select(Problem.id, Problem.course_id).where(
+        Problem.id.in_({row.problem_id for row in rows}))).all())
+    states = learning.states(db, user.id, learning_scope=True)
+    if course_id is not None:
+        knowledge = course_scope.knowledge_ids(db, user, [course_id])
+        states = [state for state in states if state["knowledge_id"] in knowledge]
     objective_rows = (
         list(
             db.execute(
@@ -442,8 +467,11 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
             {
                 "id": attempt.id,
                 "question_id": question.id,
+                "course_id": question.course_id,
+                "question_revision": attempt.question_revision,
+                "current_revision": attempt.question_revision == question.revision,
                 "kind": kind,
-                "title": content.get("title") or question.id,
+                "title": (result.get("question") or {}).get("title") or content.get("title") or question.id,
                 "score": score,
                 "points": points,
                 "correct": correct,
@@ -464,8 +492,8 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
             if objective_attempts
             else None
         ),
-        "average_score": sum(score for score, _ in objective_points) / len(objective_points)
-        if objective_points
+        "average_score": sum(score for score, _ in objective_points) / sum(points for _, points in objective_points) * 100
+        if sum(points for _, points in objective_points)
         else None,
         "by_type": objective_by_type,
     }
@@ -477,15 +505,18 @@ def report(user: User = Depends(current_user), db: Session = Depends(get_db)):
     )
     return ok(
         {
-            "states": learning.states(db, user.id, learning_scope=True),
+            "course_id": course_id,
+            "edition_id": head.id if head else None,
+            "states": states,
             "trend": [
-                {"id": s.id, "at": s.created_at, "score": s.score, "status": s.status, "problem_id": s.problem_id}
+                {"id": s.id, "at": s.created_at, "score": s.score, "status": s.status, "problem_id": s.problem_id,
+                 "course_id": problem_courses[s.problem_id]}
                 for s in rows
             ],
             "errors": dict(errors),
             "objective_summary": objective_summary,
             "objective_attempts": objective_attempts[-100:],
-            "data_note": "掌握度是提交证据驱动的推断；无记录知识点显示未观测先验，不视为真实掌握成绩。",
+            "data_note": "这里保留授权课程的历史作答与提交，包括题目旧修订；能力与复习建议请查看当前课程学习规划。",
         }
     )
 

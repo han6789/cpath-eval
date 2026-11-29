@@ -1,6 +1,6 @@
 # CPathEval 当前架构
 
-代码主线为 `master`。现行产品围绕教师备课发布与学生课程学习；不再提供自动路线规划、引导式活动、项目实训评分或掌握度更新入口。
+代码主线为 `master`，3.8 重构分支为 `codex/product-refactor`。产品围绕教师备课发布、学生练习和复习形成闭环。历史研究路线、引导式活动、项目实训评分和掌握度写入口继续退休；现行自适应使用独立接口与当前公开评测事实，不恢复旧研究 API。
 
 ## 业务链路
 
@@ -38,6 +38,8 @@ flowchart LR
 | 引擎/视觉/学伴调用预算 | `services/engine_budget.py`；SQL原子预留、Token回执、未知费用保留 |
 | 显式图片与扫描PDF解析 | `services/vision_parser.py`；pypdfium2渲染、视觉模型识别、SQL来源与机器提取标记 |
 | 阅读进度、客观作答、班级统计 | `services/student_learning.py`、`api/questions.py`、`api/teacher.py` |
+| 自适应闯关/迭代、难度建议、教师督学 | `services/adaptive_learning.py`、`api/adaptive_learning.py`、`adaptive_contract.py`；`frontend/src/features/adaptive-learning/` |
+| 当前题目修订的完整作答汇总 | `services/course_task_facts.py`、`api/student_learning.py`；SQL 聚合替代最近100条推断 |
 | 页面及权限路由 | `frontend/src/App.tsx`、`frontend/src/pages/` |
 
 ## 数据与异步任务
@@ -45,6 +47,14 @@ flowchart LR
 SQLAlchemy 模型集中在 `backend/app/models.py`。主要数据包括 `courses`、`course_editions`、`course_publications`、`course_documents`、`document_chunks`、`problems`、`test_cases`、`submissions`、`test_results`、`chat_sessions`、`chat_messages`、`course_learning_progress`。客观题、教师任务、正文及课程计划模型也位于同一文件；以类的 `__tablename__` 为准。
 
 API 处理读写与任务入队；`backend/app/worker.py` 分别运行 Judge0 评测循环及全文分析/目录/正文任务循环。继续使用现有 SQL 持久化任务，不新增 Agent、消息队列或数据库。教师审核通过的发布快照控制学生可见内容，草稿不会直接成为学生课程。
+
+模型任务按正文、目录、教材与图谱公平轮询，单队列异常不会阻止其他队列。SIGTERM/SIGINT 后停止领取新任务，等待当前调用排空；Compose 为 worker 留出停止宽限期。Judge0 仍有独立通道。
+
+迁移 `0017` 添加 `adaptive_learning_plans`，保存学生、课程、发布版、模式、轮次、偏好与 CAS 修订；`0018` 仅增加 `round_started_at`。GET 是无写入的事实投影；切换和升轮由服务器验证。闯关按稳定拓扑顺序推进；迭代三轮分别核对阅读覆盖、进入本轮后的练习，以及至少两题且含难度≥3的深化检查。历史通过与本轮通过分别统计。
+
+`app/algorithms/adaptive.py` 是独立于数据库和外部服务的纯函数模块。每知识点在81个能力网格上更新名义贝叶斯后验，保留90%模型区间；教师难度、猜测率、21日半衰均为未校准策略参数。SQL层只传当前修订标量结果：同题每日首答、间隔重试降权、相同代码去重、多知识标签分摊；不将答案、源码、私有解析或隐藏用例传入模型。候选题按目标成功率、预测信息和新题覆盖排序。流程、能力估计、纠错支持与到期复习分别处理，统一由 `next_action` 供首页、路线及学习上下文使用。
+
+教师概览复用请求内课程元数据，汇总证据覆盖、需支持与复习学生、课程内容缺口，并返回现有编辑/补题/学生记录入口。旧 `learner_knowledge_states` 仅作历史兼容；当前自适应不读它做决策，不写推断掌握度。详细参数和未验收边界见 [重构报告](PRODUCT_REFACTOR_REPORT.md)。
 
 整课备课在现有 CoursePlan/CourseBody 的 JSON snapshot 保存 `requirements`、明确的整课生成意图、草稿来源身份与预算根，不增加表或改写历史迁移。原规划 worker 幂等衔接正文生成；`course_drafts.review` 复用两个审核服务并在同一事务提交，不另建发布流程。正文来源身份在未审核目录转为已确认时保持稳定，但目录实际内容或资料变化仍会失效。前端 `CourseDraftWorkspace`、`CourseDraftLesson` 统一阅读修改，目录编辑复用 `PlanEditor`。目录另存事务保留旧稿、复用未变化小节；派生正文工作区按共同预算根汇总所有分支真实费用，复用记录不冒充新模型调用。
 

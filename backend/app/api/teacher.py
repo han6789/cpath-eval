@@ -4,9 +4,11 @@ from collections import Counter, defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db import get_db
+from app.course_contract import parse_curriculum
 from app.models import (
     Classroom,
     Course,
@@ -29,7 +31,7 @@ from app.repositories.catalog import problem_public, validate_knowledge_ids
 from app.schemas import ProblemInput
 from app.security import teacher
 from app.services.learning import states
-from app.services import course_scope
+from app.services import course_scope, lesson_content
 from .routes import ok, require, user_public
 
 router = APIRouter(prefix="/api/v1/teacher", dependencies=[Depends(teacher)])
@@ -311,7 +313,26 @@ def _programming_stats(db, courses, students, limit=200):
     return result
 
 
-def _progress_stats(db, courses, students):
+def _current_readable_sections(db, courses):
+    """Request-local current-edition section metadata for report aggregation."""
+    available_by_edition = {}
+    for course_id in courses:
+        head = course_scope.published(db, course_id)
+        if head is None:
+            continue
+        try:
+            data = parse_curriculum(head.payload)
+        except (ValidationError, ValueError):
+            continue
+        available_by_edition[(course_id, head.id)] = {
+            section.id: lesson_content.section_learning_summary(db, head, data, section.id)
+            for section in data.nodes
+            if section.kind == "Section"
+        }
+    return available_by_edition
+
+
+def _progress_stats(db, courses, students, available_by_edition=None):
     if not courses or not students:
         return {"learners": 0, "courses": []}
     rows = list(
@@ -322,12 +343,29 @@ def _progress_stats(db, courses, students):
         )
     )
     by_course = defaultdict(lambda: {"students": set(), "read_sections": 0, "tracked_sections": 0})
+    # Only count a section as read when its current published edition still
+    # exposes the same readable blocks and the learner confirmed every block.
+    # Historical progress rows remain available elsewhere but cannot inflate
+    # current-course completion.
+    if available_by_edition is None:
+        available_by_edition = _current_readable_sections(db, courses)
     for row in rows:
         item = by_course[row.course_id]
         item["students"].add(row.user_id)
         sections = row.sections or {}
         item["tracked_sections"] += len(sections)
-        item["read_sections"] += sum(bool((value or {}).get("read_block_ids")) for value in sections.values())
+        available = available_by_edition.get((row.course_id, row.edition_id), {})
+        for section_id, summary in available.items():
+            if summary["availability"] != "available" or not summary["block_ids"]:
+                continue
+            stored = sections.get(section_id) or {}
+            if stored.get("content_revision") != summary["content_revision"]:
+                continue
+            confirmed = stored.get("read_block_ids") or []
+            if not isinstance(confirmed, list):
+                continue
+            confirmed = {block_id for block_id in confirmed if isinstance(block_id, str)}
+            item["read_sections"] += int(set(summary["block_ids"]) <= confirmed)
     return {
         "learners": len({row.user_id for row in rows}),
         "courses": [
@@ -358,13 +396,14 @@ def overview(
     errors = Counter(d["error_pattern"] for s in rows for d in s.diagnostics)
     objective = _objective_stats(db, courses, students)
     programming = _programming_stats(db, courses, students)
-    progress = _progress_stats(db, courses, students)
+    readable_sections = _current_readable_sections(db, courses)
+    progress = _progress_stats(db, courses, students, readable_sections)
     learners = []
     for id in sorted(students):
         observed = [s for s in report_states(db, user, id, courses) if s["observations"]]
         objective_attempts = _objective_stats(db, courses, {id})["attempt_count"]
         programming_submissions = sum(s.user_id == id for s in rows)
-        learner_progress = _progress_stats(db, courses, {id})
+        learner_progress = _progress_stats(db, courses, {id}, readable_sections)
         learner_read_sections = sum(item["read_sections"] for item in learner_progress["courses"])
         learner_tracked_sections = sum(item["tracked_sections"] for item in learner_progress["courses"])
         learners.append(
@@ -435,6 +474,7 @@ def export(
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["学生ID", "姓名", "客观题作答数", "客观题正确率", "编程提交数", "编程通过率", "已阅小节数"])
+    readable_sections = _current_readable_sections(db, courses)
 
     def safe(value):
         value = str(value)
@@ -443,7 +483,7 @@ def export(
     for id in sorted(students):
         objective = _objective_stats(db, courses, {id})
         programming = _programming_stats(db, courses, {id})
-        progress = _progress_stats(db, courses, {id})
+        progress = _progress_stats(db, courses, {id}, readable_sections)
         writer.writerow(
             [
                 safe(id),

@@ -3,7 +3,6 @@ import { BookOpen, Code2, ListChecks, Lock, RefreshCw, Target } from "lucide-rea
 import { Link } from "react-router-dom";
 import { Badge } from "../../components";
 import { QUESTION_KINDS } from "../../questions";
-import { OBJECTIVE_RECORD_WINDOW } from "../../studentLearning";
 import {
   OBJECTIVE_STATE_LABEL,
   difficultyLabel,
@@ -96,7 +95,7 @@ export function TaskBoardSummary({
     ? "题目列表暂不可用。"
     : attemptsError
       ? "作答记录暂不可用，这里只统计题量。"
-      : `${totals.objective.recorded} 题有作答记录（取最近 ${OBJECTIVE_RECORD_WINDOW} 条）。`;
+      : `${totals.objective.recorded} 题有作答记录，汇总当前题目修订的全部作答。`;
   return (
     <div className={`task-board ${layout}`}>
       <TaskMeter
@@ -136,7 +135,7 @@ export function TaskBoardSummary({
       )}
       {(tasks.questionsTruncated || tasks.problemsTruncated) && (
         <p className="task-board-warning" role="status">
-          题目较多，任务点只统计前 100 条；完整列表请在练习页查看。
+          课程题目尚未完整读取，请重新读取后查看任务点。
         </p>
       )}
       <TaskPointLegend />
@@ -352,7 +351,7 @@ export function CourseTaskShelf({
           <ProblemCard
             key={problem.id}
             title={problem.title}
-            href={`/practice/${encodeURIComponent(problem.id)}`}
+            href={`/practice/${encodeURIComponent(problem.id)}?${new URLSearchParams({ course: courseId, ...(editionId ? { edition: editionId } : {}) })}`}
             difficulty={problem.difficulty}
             excerpt={problem.description_excerpt}
             tags={problem.knowledge_tags}

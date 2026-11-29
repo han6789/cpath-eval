@@ -1,12 +1,13 @@
 {
   "name": "cpatheval-web",
   "private": true,
-  "version": "3.6.0-rc.1",
+  "version": "3.8.0-rc.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "node e2e/product-acceptance.cjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
@@ -36,7 +37,7 @@
     "echarts": "^6.0.0",
     "graphology": "^0.26.0",
     "graphology-types": "^0.24.8",
-    "i18next": "^25.7.3",
+    "i18next": "26.3.4",
     "lucide-react": "^0.468.0",
     "minisearch": "^7.2.0",
     "monaco-editor": "^0.52.2",
@@ -58,6 +59,7 @@
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.5.0",
     "jsdom": "^26.1.0",
+    "playwright": "1.58.2",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.1.0",
     "typescript": "~5.9.0",

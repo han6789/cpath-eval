@@ -59,7 +59,8 @@ class Settings(BaseSettings):
     token_hours: int = 12
     max_pending_per_user: int = 3
     # Historical research workflows are retained for data compatibility only.
-    # The 3.6 teaching product does not plan routes or infer mastery.
+    # Retired research routes remain disabled. The additive 3.7 adaptive plan
+    # uses current public assessment facts and never writes inferred mastery.
     worker_stale_seconds: int = 600
     evidence_display_policy: EvidenceDisplayPolicy = Field(default_factory=EvidenceDisplayPolicy)
 

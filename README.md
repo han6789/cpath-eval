@@ -1,8 +1,16 @@
 # CPathEval
 
-**C 语言课程教学与在线编程学习系统 · 3.6 收尾候选版**
+**C 语言课程教学与在线编程学习系统 · 3.8 自适应闭环候选版**
 
 教师整理教材、审核知识、编排并发布课程；学生阅读课程、使用 AI 学伴、完成客观题和 OJ 编程练习；教师查看真实阅读、作答与提交记录。不预置学生成绩，不以阅读或聊天推断掌握度。
+
+学生可在课程中选择 **闯关学习**（按先修与课程顺序逐点检查）或 **迭代学习**（概览 → 巩固 → 深化，各练习轮要求新作答）。系统按知识点分别估计当前表现及不确定性，用题型、教师难度和去重后的间隔证据选择任务；同题立即重试和相同代码不增加独立能力证据。流程进度、能力估计和到期复习分别保留。教师可从学情页定位缺正文、缺题、先修问题和学习困难，进入相应补课、补题或学生详情入口。
+
+能力模型是明确标注**尚未校准**的贝叶斯基线，不能当作考试成绩、真实掌握率或教学效果。只使用当前题目修订的本人客观题作答和正式 Judge0 结果；阅读、聊天、自测与服务失败不算能力证据。缺内容与先修环明确等待教师处理；复习答错不撤销历史过关。详见 [产品重构报告](docs/PRODUCT_REFACTOR_REPORT.md)、[独立验收标准](docs/PRODUCT_REFACTOR_ACCEPTANCE.md) 与 [机制调研](docs/PRODUCT_REFACTOR_RESEARCH.md)。
+
+可用[离线预测评估工具](docs/ADAPTIVE_EVALUATION.md)对明确授权、去标识化的标量数据做时间顺序评估，比较预测误差和校准。工具不读取业务库、不拟合参数，也不把合成测试或预测准确率当作教学收益。
+
+**升级现有库前先备份，再审核并执行 `python -m alembic upgrade head`。** `0017` 添加自适应计划表，`0018` 添加迭代轮次时间边界；不改冻结迁移或旧成绩。应用不会自动升级业务库；未升级时明确报告 schema 未就绪。
 
 当前部署、升级、启停、备份恢复与师生快速上手统一见 **[交付与使用手册](docs/DEPLOYMENT_36.md)**。本机已有环境继续使用 Miniconda `cpatheval`，不要重建数据库或导入演示成绩。
 
@@ -30,7 +38,7 @@ npm test
 npm run build
 ```
 
-这些检查不能替代独立教师人工签署、干净环境安装或正式服务器验收。本轮不重跑从零浏览器、固定 30 题、真实 Judge0 提交或备份恢复演练；剩余保守预算约 0.38 元，无新增付费评测。
+3.8可用 `./scripts/test-product.ps1` 复现真实Uvicorn、Vite、Chrome与Judge0的完整浏览器验收。课程和账户均标为 `test_mock`，初始没有学生成绩；结果来自实际作答和正式判题，不连接业务库。已验证SQLite副本升级与历史数据保留；没有付费AI评测、真实课堂、PostgreSQL或正式服务器验收。范围和结果见 [实施状态](docs/IMPLEMENTATION_STATUS.md)。
 
 ## 代码与证据
 
@@ -39,4 +47,4 @@ npm run build
 - [当前架构与保留边界](docs/ARCHITECTURE.md)、[知识引擎技术边界](docs/KNOWLEDGE_ENGINE.md)。
 - [实施状态与已知边界](docs/IMPLEMENTATION_STATUS.md)、[上轮真实验收记录](docs/PRODUCTIZATION_20261109.md)。
 
-当前只维护 `master` 主线；过期分支、研究执行入口和阶段文档已清理，历史可从 Git 提交查阅。演示资源与隔离初始化见 [演示指南](docs/DEMO_GUIDE.md)。遵守 [AGENTS.md](AGENTS.md)：Gitee 托管、禁止强推，不提交 `.env`、密钥、数据库或 `.workbuddy/`。
+`master` 是主线，本轮重构保存在 `codex/product-refactor`，通过阶段检查点回退；合并前核对 [实施状态](docs/IMPLEMENTATION_STATUS.md) 中未验收事项。演示资源与隔离初始化见 [演示指南](docs/DEMO_GUIDE.md)。遵守 [AGENTS.md](AGENTS.md)：Gitee 托管、禁止强推，不提交凭据、数据库或 `.workbuddy/`。

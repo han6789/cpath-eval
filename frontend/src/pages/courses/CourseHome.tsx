@@ -13,6 +13,8 @@ import type { User } from "../../types";
 import { CourseTaskShelf, TaskBoardSummary } from "./TaskPointCards";
 import { useCourseTasks } from "./useCourseTasks";
 import "./studentLearning.css";
+import LearningContext from "../../features/adaptive-learning/LearningContext";
+import { useAdaptivePlan } from "../../features/adaptive-learning/api";
 
 // 课程首页：真实课程信息 + 已发布结构概览 + 学习摘要（后端待实现时如实降级）。
 export default function CourseHome() {
@@ -48,6 +50,7 @@ export default function CourseHome() {
   });
 
   const structure = structureQuery.data ?? null;
+  const adaptive = useAdaptivePlan(courseId, structure?.edition_id);
   const sectionIds = useMemo(
     () =>
       (structure?.nodes ?? [])
@@ -110,6 +113,7 @@ export default function CourseHome() {
   const chapters = structure.nodes.filter(n => n.kind === "Chapter").sort((a, b) => a.position - b.position);
   const reading = new Map(summary?.sections.map(s => [s.section_id, s]) ?? []);
   const scope = { courseId, editionId: structure.edition_id || undefined };
+  const nextAction = !adaptive.isError && adaptive.data?.edition_id === structure.edition_id ? adaptive.data?.next_action : undefined;
   const sectionName = (id: string | null) => structure.nodes.find(n => n.id === id)?.name ?? "";
   const resumeSection = resume?.section_id ? sectionName(resume.section_id) : "";
   const chapterRead = (chapterId: string) => {
@@ -124,12 +128,13 @@ export default function CourseHome() {
           <h1>{structure.title}</h1><p>{courseQuery.data?.description || structure.message}</p>
           <div className="studio-course-facts"><span><BookOpen size={16} />{chapters.length} 个章节 · {sections.length} 个小节</span><span><Network size={16} />{knowledgeCount} 个知识点</span><span><ListChecks size={16} />{tasks.totals.objective.total + tasks.totals.programming.total} 道练习题</span></div>
           <div className="studio-hero-actions">
-            {resumeUsable && resume ? <Link className="primary" to={resume.href!}>{resumeNotice[resume.status] ?? "继续学习"} →</Link> : sections[0] && <Link className="primary" to={sectionHref(courseId, sections[0].id, structure.edition_id)}>开始学习 <ArrowRight size={16} /></Link>}
+            {nextAction?.href && !["advance", "complete", "content_issue"].includes(nextAction.kind) ? <Link className="primary" to={nextAction.href}>{nextAction.title}<ArrowRight size={16} /></Link> : nextAction?.kind === "advance" ? <Link className="primary" to={`/courses/${courseId}/plan?edition=${structure.edition_id}`}>核对下一轮学习<ArrowRight size={16} /></Link> : resumeUsable && resume ? <Link className="primary" to={resume.href!}>{resumeNotice[resume.status] ?? "继续学习"} →</Link> : sections[0] && <Link className="primary" to={sectionHref(courseId, sections[0].id, structure.edition_id)}>开始学习 <ArrowRight size={16} /></Link>}
             <Link className="secondary" to={scopedHref(`/courses/${courseId}/chapters`, scope)}>进入章节目录 →</Link>
           </div>
           {resumeUsable && resumeSection && <p className="studio-resume-note"><MapPin size={13} />上次读到《{resumeSection}》{summary?.position?.block_id ? "，正文内的位置已保存" : ""}；已阅状态以服务器记录为准。</p>}
         </div><CourseCover />
       </section>
+      <LearningContext courseId={courseId} editionId={structure.edition_id} />
       <div className="studio-course-overview-grid"><section className="studio-course-syllabus">
         <StudioHeading label="学习内容" title="课程目录"><span>按章节展开小节，循序理解与练习。</span></StudioHeading>
         {!sections.length ? <Empty>本版还没有小节；请等待教师补充课程结构。</Empty> : chapters.map((chapter, i) => { const progress = chapterRead(chapter.id); return <details className="studio-chapter" key={chapter.id} open={i < 2}>

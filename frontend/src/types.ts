@@ -267,6 +267,7 @@ export type Diagnostic = {
 export type Submission = {
   id: string;
   problem_id: string;
+  course_id?: string | null;
   code: string;
   status: string;
   score: number | null;

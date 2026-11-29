@@ -1,18 +1,21 @@
 import { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
 import { api, statusLabel } from "../api";
 import { Badge, Chart, Empty, ErrorBox, Loading, PageTitle, Panel } from "../components";
+import { planHref } from "../features/adaptive-learning/api";
 
 
 type ReportData = {
+  course_id?: string | null; edition_id?: string | null;
   trend: {
     id: string;
     at: string;
     score: number | null;
     status: string;
     problem_id: string;
+    course_id?: string | null;
   }[];
   errors: Record<string, number>;
   data_note: string;
@@ -25,6 +28,7 @@ type ReportData = {
   objective_attempts?: {
     id: string;
     question_id: string;
+    course_id?: string | null; current_revision?: boolean;
     kind: string;
     title: string;
     score: number;
@@ -36,9 +40,14 @@ type ReportData = {
 };
 
 export default function Report() {
+  const [params] = useSearchParams();
+  const course = params.get("course"), edition = course ? params.get("edition") : null;
+  const query = new URLSearchParams();
+  if (course) query.set("course_id", course);
+  if (edition) query.set("expected_edition_id", edition);
   const report = useQuery({
-    queryKey: ["report"],
-    queryFn: () => api<ReportData>("/learning/report"),
+    queryKey: ["report", course, edition],
+    queryFn: () => api<ReportData>(`/learning/report${query.size ? `?${query}` : ""}`),
   });
   const problems = useQuery({
     queryKey: ["problems"],
@@ -68,8 +77,15 @@ export default function Report() {
     };
   }, [scored]);
   if (report.isLoading) return <Loading />;
-  if (report.error) return <ErrorBox error={report.error} />;
+  if (report.error) return <><ErrorBox error={report.error} />{course && <Link className="secondary" to={`/report?course=${encodeURIComponent(course)}`}>读取本课当前版本</Link>}</>;
   const data = report.data!;
+  if (course && data.course_id !== course) return <ErrorBox error="学习记录返回的课程范围与当前选择不一致，请重新读取。" />;
+  const submissionHref = (item: ReportData["trend"][number]) => {
+    const query = new URLSearchParams({ submission: item.id });
+    if (item.course_id || course) query.set("course", item.course_id || course!);
+    if (edition && item.course_id === course) query.set("edition", edition);
+    return `/practice/${encodeURIComponent(item.problem_id)}?${query}`;
+  };
   const names = new Map(
     (Array.isArray(problems.data) ? problems.data : []).map((p) => [p.id, p.title]),
   );
@@ -77,9 +93,11 @@ export default function Report() {
     <>
       <PageTitle
         eyebrow="学习记录"
-        title="我的学习记录"
-        description="查看真实提交、成绩与客观题作答记录。"
+        title={course ? "本课程学习记录" : "我的学习记录"}
+        description={course ? "当前课程范围内的真实提交与作答记录；历史修订单独标记。" : "全部可访问课程的真实提交、成绩与客观题作答记录。"}
+        action={course ? <Link className="secondary" to="/report">查看全部课程记录</Link> : undefined}
       />
+      {course && <p className="notice">当前只统计本课程。<Link className="text-link" to={planHref(course, data.edition_id)}>回到本课学习路线 →</Link></p>}
       <div className="stats-grid">
         <div className="stat-card">
           <div><span>正式提交</span></div>
@@ -127,7 +145,7 @@ export default function Report() {
                 {(data.objective_attempts || []).slice().reverse().slice(0, 10).map((attempt) => (
                   <tr key={attempt.id}>
                     <td>{new Date(attempt.created_at).toLocaleString("zh-CN")}</td>
-                    <td>{attempt.title}</td>
+                    <td>{attempt.title}{attempt.current_revision === false && <Badge>历史题目修订</Badge>}</td>
                     <td>
                       <Badge tone={attempt.correct ? "mint" : "amber"}>
                         {attempt.correct ? "正确" : "需复习"}
@@ -153,7 +171,7 @@ export default function Report() {
                   <tr key={t.id}>
                     <td>{new Date(t.at).toLocaleString("zh-CN")}</td>
                     <td>
-                      <Link to={`/practice/${t.problem_id}?submission=${t.id}`}>
+                      <Link to={submissionHref(t)}>
                         {names.get(t.problem_id) || "查看题目"} →
                       </Link>
                     </td>

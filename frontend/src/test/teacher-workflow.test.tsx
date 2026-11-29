@@ -56,7 +56,7 @@ it("test_mock: opens an existing draft without dropping section/release context"
   await waitFor(() => expect(screen.getByLabelText("test_mock URL")).toHaveTextContent("edition=draft"));
   expect(screen.getByLabelText("test_mock URL")).toHaveTextContent("editor=release");
   expect(screen.getByLabelText("test_mock URL")).toHaveTextContent("section=s");
-  expect(screen.getByLabelText("test_mock 内容编辑")).toHaveTextContent("版本 draft / release");
+  expect(await screen.findByLabelText("test_mock 内容编辑")).toHaveTextContent("版本 draft / release");
 });
 
 it("test_mock: a course entry resumes existing progress rather than opening a second authoring tool", async () => {
@@ -72,17 +72,17 @@ it("test_mock: mounts only the selected tool and back/forward restores it", asyn
   const tools = within(screen.getByRole("navigation", { name: "课程编辑工具" }));
   expect(screen.queryByText("test_mock 目录生成工具")).not.toBeInTheDocument();
   await userEvent.click(tools.getByRole("link", { name: "生成课程目录" }));
-  expect(screen.getByText("test_mock 目录生成工具")).toBeVisible();
+  expect(await screen.findByText("test_mock 目录生成工具")).toBeVisible();
   expect(screen.queryByLabelText("test_mock 内容编辑")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "后退" }));
-  expect(screen.getByLabelText("test_mock 内容编辑")).toBeVisible();
+  expect(await screen.findByLabelText("test_mock 内容编辑")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "前进" }));
-  expect(screen.getByText("test_mock 目录生成工具")).toBeVisible();
+  expect(await screen.findByText("test_mock 目录生成工具")).toBeVisible();
 });
 
 it("test_mock: a legacy body task link stays open without edition-selection redirect", async () => {
   mount("/teacher/curriculum?course=c&body_plan=plan-id&body_section=s");
-  expect(screen.getByText("test_mock 正文生成工具")).toBeVisible();
+  expect(await screen.findByText("test_mock 正文生成工具")).toBeVisible();
   expect(screen.queryByLabelText("test_mock 内容编辑")).not.toBeInTheDocument();
   await userEvent.click(screen.getByText("更多备课工具"));
   await userEvent.click(screen.getByRole("link", { name: "直接编写课程" }));
@@ -93,7 +93,7 @@ it("test_mock: a legacy body task link stays open without edition-selection redi
 it("test_mock: cancels leaving unsaved edits even with the same course and edition", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   mount("/teacher/curriculum?course=c&edition=live");
-  await userEvent.click(screen.getByRole("button", { name: "test_mock 未保存编辑" }));
+  await userEvent.click(await screen.findByRole("button", { name: "test_mock 未保存编辑" }));
   await userEvent.click(screen.getByText("更多备课工具"));
   await userEvent.click(screen.getByRole("link", { name: "生成课程目录" }));
   expect(confirm).toHaveBeenCalledOnce();

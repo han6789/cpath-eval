@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -6,10 +6,6 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Editor, { loader } from "@monaco-editor/react";
-import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
-import "monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution";
-import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import {
   Check,
   Clock,
@@ -51,15 +47,13 @@ import QuestionTypeNav from "../components/QuestionTypeNav";
 import ObjectivePractice from "./ObjectivePractice";
 import { QUESTION_KINDS, type ExerciseKind, type QuestionKind } from "../questions";
 import type { TutorAnalysis } from "./WorkbenchTutor";
+import { planHref } from "../features/adaptive-learning/api";
 import {
   pollAssessment,
   recordAssessmentRender,
   submitAssessment,
 } from "../ojTiming";
-(self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
-  getWorker: () => new EditorWorker(),
-};
-loader.config({ monaco });
+const CodeEditor = lazy(() => import("../components/CodeEditor"));
 
 export default function Practice() {
   const { id } = useParams(),
@@ -200,6 +194,7 @@ export default function Practice() {
       setParams(next);
       setActiveTab("result");
       client.invalidateQueries({ queryKey: ["submissions"] });
+      client.invalidateQueries({ queryKey: ["adaptive-plan"] });
     },
   });
   const selfTest = useMutation({
@@ -224,7 +219,7 @@ export default function Practice() {
       result.data.problem_id === id &&
       !["queued", "judging"].includes(result.data.status)
     ) {
-      for (const key of ["states", "path", "report", "submissions"])
+      for (const key of ["states", "path", "report", "submissions", "adaptive-plan", "course-learning"])
         client.invalidateQueries({ queryKey: [key] });
     }
   }, [result.data?.status, result.data?.problem_id, id, client]);
@@ -281,6 +276,7 @@ export default function Practice() {
         description="独立思考、运行测试、依据证据改进。"
         action={
           <div className="flex-row">
+            {(sourceAssociated || params.get("course")) && <Link className="secondary" to={planHref(sourceAssociated ? courseSource!.from_course : params.get("course")!, sourceAssociated ? courseSource!.from_edition : params.get("edition"))}>返回学习路线</Link>}
             {courseSource && sourceAssociated && (
               <Link
                 className="secondary"
@@ -442,7 +438,8 @@ export default function Practice() {
                 <RotateCcw size={16} />
               </button>
             </div>
-            <Editor
+            <Suspense fallback={<div style={{ height: 550 }}><Loading /></div>}>
+            <CodeEditor
               height="550px"
               // Monaco registers the shared C/C++ syntax grammar as "cpp"; execution language remains C.
               language="cpp"
@@ -479,6 +476,7 @@ export default function Practice() {
                 tabSize: 4,
               }}
             />
+            </Suspense>
             <div className="self-test-input">
               <label htmlFor="custom-stdin">自定义输入（stdin）</label>
               <textarea

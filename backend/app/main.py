@@ -23,6 +23,7 @@ from app.api.questions import router as questions_router
 from app.api.book_analysis import router as book_analysis_router
 from app.api.course_plans import router as course_plans_router
 from app.api.course_bodies import router as course_bodies_router
+from app.api.adaptive_learning import router as adaptive_learning_router
 from app.services.oj_timing import elapsed_ms, emit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -33,7 +34,7 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 logging.getLogger("httpx2").setLevel(logging.WARNING)
 logging.getLogger("httpcore2").setLevel(logging.WARNING)
 app = FastAPI(
-    title="CPathEval API", version="3.6.0-rc.1", description="C语言课程教学、在线编程评测与AI学伴；API 前缀 /api/v1"
+    title="CPathEval API", version="3.8.0-rc.1", description="C语言课程教学、自适应学习规划、在线编程评测与AI学伴；API 前缀 /api/v1"
 )
 app.add_middleware(
     CORSMiddleware,
@@ -56,6 +57,7 @@ app.include_router(questions_router)
 app.include_router(book_analysis_router)
 app.include_router(course_plans_router)
 app.include_router(course_bodies_router)
+app.include_router(adaptive_learning_router)
 
 
 @app.middleware("http")

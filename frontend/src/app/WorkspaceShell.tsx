@@ -78,10 +78,15 @@ export function WorkspaceShell({
             <Network size={24} />
           </span>
           <span>
-            CPathEval<small>课程学习 · 在线编程</small>
+            CPathEval<small>把知识变成能力</small>
           </span>
         </NavLink>
-        <details className="mobile-account" ref={account}>
+        <details className="mobile-account" ref={account} onKeyDown={event => {
+          if (event.key === "Escape") {
+            account.current?.removeAttribute("open");
+            account.current?.querySelector("summary")?.focus();
+          }
+        }}>
           <summary aria-label="账户菜单">
             <span className="avatar">{user.display_name.slice(0, 1)}</span>
             <Settings2 size={16} />
@@ -111,7 +116,7 @@ export function WorkspaceShell({
                 (scope.courseId ? "当前课程" : "C 语言教学与学习")}
               <small>
                 {scope.courseId
-                  ? "课程上下文已保留"
+                  ? kind === "teacher" ? "继续完善这门课程" : "按自己的节奏继续"
                   : kind === "teacher"
                     ? "备课 · 发布 · 教学"
                     : "学习 · 实践 · 成长"}
@@ -144,8 +149,8 @@ export function WorkspaceShell({
             <NavLink to={home}>{title}</NavLink>
             <span>/</span>
             {practice
-              ? "OJ 编程工作台"
-              : course?.title || (scope.courseId ? "课程空间" : "课程与学习")}
+              ? "编程练习"
+              : course?.title || (scope.courseId ? "课程空间" : kind === "teacher" ? "教学工作台" : "学习中心")}
           </div>
           <NavLink
             className="workspace-help"
@@ -181,7 +186,7 @@ export function WorkspaceShell({
               </select>
             </label>
             <span className="workspace-edition">
-              {currentScope.editionId ? "课程版本已固定" : "当前发布版本"}
+              {scope.editionId ? "正在查看指定版本" : published.data?.number ? `当前第 ${published.data.number} 版` : "当前发布版本"}
             </span>
             {kind === "teacher" ? (
               <NavLink to={teacherHref("courses", currentScope)}>
@@ -200,15 +205,15 @@ export function WorkspaceShell({
           </div>
         )}
         <main id="workspace-main" tabIndex={-1}>
-        <ErrorBoundary resetKey={location.pathname}>
+          <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<Loading />}>
               <Outlet />
             </Suspense>
           </ErrorBoundary>
         </main>
         <footer>
-          CPATH EVAL <span>让每一次练习，都成为可解释的进步。</span>
-          <span>智能编程教学平台</span>
+          CPathEval <span>每一步，都在接近学会。</span>
+          <span>C 语言课程与编程学习</span>
         </footer>
       </div>
     </div>

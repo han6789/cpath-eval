@@ -70,6 +70,50 @@ function mount(client = new QueryClient({ defaultOptions: { queries: { retry: fa
   }), { wrapper, initialProps: { sectionId: "s1" } });
 }
 
+it("test_mock: rapid read marks serialize with acknowledged revisions and retain the latest intent", async () => {
+  const response = deferred<LearningPositionResult>();
+  vi.mocked(putLearningPosition).mockImplementationOnce(async (_course, body) => {
+    requests.push(structuredClone(body));
+    return response.promise;
+  });
+  const { result } = mount();
+  await waitFor(() => expect(result.current.view.progressRevision).toBe(11));
+  act(() => result.current.markRead("b2"));
+  act(() => result.current.markRead("b3"));
+  expect(requests).toHaveLength(1);
+  expect(result.current.view.readBlockIds).toEqual(["b1", "b2", "b3"]);
+  await act(async () => response.resolve(applyWrite(requests[0])));
+  await waitFor(() => expect(result.current.view.progressRevision).toBe(13));
+  expect(requests.map(body => body.revision)).toEqual([11, 12]);
+  expect(result.current.view.status).toBe("synced");
+  expect(result.current.view.readBlockIds).toEqual(["b1", "b2", "b3"]);
+});
+
+it("test_mock: lesson writes invalidate the same identity-scoped summaries used by course pages", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["me"], { id: "reader" });
+  client.setQueryData(["course-learning", "reader", "course", null], structuredClone(server));
+  client.setQueryData(["course-learning", "other", "course", null], structuredClone(server));
+  const { result } = mount(client);
+  await waitFor(() => expect(result.current.view.progressRevision).toBe(11));
+  act(() => result.current.markRead("b2"));
+  await waitFor(() => expect(result.current.view.progressRevision).toBe(12));
+  await waitFor(() => expect(client.getQueryState(["course-learning", "reader", "course", null])?.isInvalidated).toBe(true));
+  expect(client.getQueryState(["course-learning", "other", "course", null])?.isInvalidated).toBe(false);
+});
+
+it("test_mock: failed recovery reads cannot adopt retained cache data as confirmed server state", async () => {
+  const { result } = await conflict();
+  vi.mocked(getLearningSummary).mockRejectedValue(new Error("test_mock offline"));
+  await act(async () => { await result.current.adoptServer(); });
+  expect(result.current.view.status).toBe("conflict");
+  expect(result.current.view.readBlockIds).toContain("b2");
+  expect(result.current.view.reconcileNotice).toBe("读取服务器进度失败，本地勾选仍保留，请重试。");
+  await act(async () => { expect(await result.current.reconcile()).toBe("failed"); });
+  expect(result.current.view.status).toBe("conflict");
+  expect(requests).toHaveLength(1);
+});
+
 it("test_mock: leaving and reopening a lesson restores acknowledged reads within the summary cache freshness window", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 60000 } } });
   const first = mount(client);
