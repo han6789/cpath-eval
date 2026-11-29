@@ -1,6 +1,6 @@
 param(
     [string]$EvidenceRoot,
-    [ValidateSet('all', 'worker')][string]$Suite = 'all'
+    [ValidateSet('all', 'worker', 'validation')][string]$Suite = 'all'
 )
 # Only creates a new, labelled test_mock container. Never reads .env or reuses a database.
 $ErrorActionPreference = 'Stop'
@@ -28,7 +28,11 @@ $credentialCleanup = 'pending'
 $stage = 'preflight'
 $imageIdentity = $null
 $serverVersion = $null
-$testTarget = if ($Suite -eq 'worker') { 'postgres_acceptance/test_worker_claims.py' } else { 'postgres_acceptance' }
+$testTarget = switch ($Suite) {
+    'worker' { 'postgres_acceptance/test_worker_claims.py' }
+    'validation' { 'postgres_acceptance/test_problem_validation.py' }
+    default { 'postgres_acceptance' }
+}
 
 function Invoke-FixtureDocker([string[]]$Arguments) {
     $oldPreference = $ErrorActionPreference
@@ -104,7 +108,11 @@ try {
         ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding utf8
     $env:CPATHEVAL_POSTGRES_ACCEPTANCE_CONFIG = $configPath
     $env:PYTHONIOENCODING = 'utf-8'
-    $stage = if ($Suite -eq 'worker') { 'worker_claims' } else { 'migrations_and_concurrency' }
+    $stage = switch ($Suite) {
+        'worker' { 'worker_claims' }
+        'validation' { 'problem_validation' }
+        default { 'migrations_and_concurrency' }
+    }
     Write-Result 'running'
     $xmlPath = Join-Path $evidence 'pytest.xml'
     $pytest = Start-Process -FilePath $python -ArgumentList @('-m', 'pytest', $testTarget, '-q', '-ra',
@@ -117,10 +125,10 @@ try {
     }
     $pytest.Refresh()
     $testExit = $pytest.ExitCode
-    if ($testExit -ne 0) { throw 'PostgreSQL acceptance failed; inspect pytest logs and JUnit.' }
     [xml]$report = Get-Content -LiteralPath $xmlPath -Raw
     $cases = @($report.SelectNodes('//testcase'))
     $testCount = $cases.Count
+    if ($testExit -ne 0) { throw 'PostgreSQL acceptance failed; inspect pytest logs and JUnit.' }
     if ($testCount -eq 0 -or @($report.SelectNodes('//testcase[failure or error or skipped]')).Count -ne 0) {
         throw 'PostgreSQL acceptance requires executed tests with zero failures, errors or skips.'
     }

@@ -187,12 +187,49 @@ def _lease_until(remaining):
     return now() + timedelta(seconds=seconds)
 
 
-def _interrupt(row, draft):
-    row.status = "service_error"
-    row.error_code = "validation_interrupted"
-    row.lease_until = None
-    if draft is not None and draft.status == "validating" and draft.last_validation_id == row.id:
-        draft.status = "draft"
+def _refresh_validation_draft(db, row, *, release):
+    # Lock order is Validation -> Draft. A cached draft may already refer to an
+    # older revision/report, so refresh it before deciding whether to release it.
+    statement = select(ProblemDraft).where(ProblemDraft.id == row.draft_id)
+    if release:
+        statement = statement.with_for_update()
+    draft = db.scalar(statement.execution_options(populate_existing=True))
+    if (
+        release
+        and draft is not None
+        and draft.status == "validating"
+        and draft.last_validation_id == row.id
+    ):
+        db.execute(
+            update(ProblemDraft)
+            .where(
+                ProblemDraft.id == draft.id,
+                ProblemDraft.status == "validating",
+                ProblemDraft.last_validation_id == row.id,
+                ProblemDraft.revision == draft.revision,
+            )
+            .values(status="draft")
+            .execution_options(synchronize_session=False)
+        )
+        db.refresh(draft)
+
+
+def _interrupt(db, row):
+    # The candidate SELECT is advisory: a worker may renew or finish before this
+    # UPDATE. Recheck both status and lease while acquiring the validation lock.
+    changed = db.execute(
+        update(ProblemValidation)
+        .where(
+            ProblemValidation.id == row.id,
+            ProblemValidation.status.in_(["queued", "running"]),
+            _expired_lease(),
+        )
+        .values(status="service_error", error_code="validation_interrupted", lease_until=None)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    db.refresh(row)
+    _refresh_validation_draft(db, row, release=bool(changed))
+    return bool(changed)
 
 
 def _expired_lease():
@@ -202,31 +239,37 @@ def _expired_lease():
 def _expire_for_draft(db, draft):
     rows = list(
         db.scalars(
-            select(ProblemValidation).where(
+            select(ProblemValidation)
+            .where(
                 ProblemValidation.draft_id == draft.id,
                 ProblemValidation.status.in_(["queued", "running"]),
                 _expired_lease(),
             )
+            .order_by(ProblemValidation.id)
         )
     )
+    interrupted = []
     for row in rows:
-        _interrupt(row, draft)
+        if _interrupt(db, row):
+            interrupted.append(row)
     if rows:
         db.commit()
-    return rows
+    return interrupted
 
 
 def _expire_all(db):
     rows = list(
         db.scalars(
-            select(ProblemValidation).where(
+            select(ProblemValidation)
+            .where(
                 ProblemValidation.status.in_(["queued", "running"]),
                 _expired_lease(),
             )
+            .order_by(ProblemValidation.id)
         )
     )
     for row in rows:
-        _interrupt(row, db.get(ProblemDraft, row.draft_id))
+        _interrupt(db, row)
     if rows:
         db.commit()
 
@@ -565,13 +608,27 @@ def _finish_interrupted(db, validation_id, status, error_code):
     row = db.get(ProblemValidation, validation_id)
     if not row:
         return
-    row.status = status
-    row.error_code = error_code
-    row.lease_until = None
-    draft = db.get(ProblemDraft, row.draft_id)
-    if draft is not None and draft.status == "validating" and draft.last_validation_id == row.id:
-        draft.status = "draft"
+    changed = db.execute(
+        update(ProblemValidation)
+        .where(ProblemValidation.id == validation_id, ProblemValidation.status == "running")
+        .values(status=status, error_code=error_code, lease_until=None)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    db.refresh(row)
+    _refresh_validation_draft(db, row, release=bool(changed))
     db.commit()
+
+
+def _running_checkpoint(db, validation_id, remaining, **values):
+    # Commit every fence before remote I/O; recovery may win during that call.
+    changed = db.execute(
+        update(ProblemValidation)
+        .where(ProblemValidation.id == validation_id, ProblemValidation.status == "running")
+        .values(lease_until=_lease_until(remaining), **values)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    db.commit()
+    return bool(changed)
 
 
 def make_judge():
@@ -613,25 +670,26 @@ def process_validation(factory, validation_id):
                 problem_input, _ = _materialize(content, draft.course_id)
                 _check_knowledge(db, user, draft.course_id, content.knowledge_ids)
                 judge = make_judge()
+                if not _running_checkpoint(db, validation_id, total):
+                    return
                 runtime = judge.ensure_c()
                 if runtime_fingerprint(runtime) != validation.runtime_fingerprint:
                     raise _Stale
-                db.execute(
-                    update(ProblemValidation)
-                    .where(ProblemValidation.id == validation.id, ProblemValidation.status == "running")
-                    .values(judge_mode=judge.mode)
-                )
-                db.commit()
+                if not _running_checkpoint(db, validation_id, total, judge_mode=judge.mode):
+                    return
                 db.expire_all()
                 validation = db.get(ProblemValidation, validation_id)
                 results = [dict(item) for item in (validation.results or [])]
-                if [item.get("case_id") for item in results] != [test.id for test in content.tests]:
+                case_ids = [test.id for test in content.tests]
+                if [item.get("case_id") for item in results] != case_ids:
                     raise _Stale
                 compile_failed = False
                 for index, test in enumerate(problem_input.tests):
                     if compile_failed:
-                        results[index] = _not_run_entry(validation.results[index]["case_id"])
+                        results[index] = _not_run_entry(case_ids[index])
                         continue
+                    if not _running_checkpoint(db, validation_id, len(results) - index):
+                        return
                     token = judge.submit(
                         content.reference_code,
                         test.stdin,
@@ -639,13 +697,16 @@ def process_validation(factory, validation_id):
                         problem_input.time_limit,
                         problem_input.memory_limit,
                     )
+                    if not _running_checkpoint(db, validation_id, len(results) - index):
+                        return
                     outcome = judge.poll(token)
-                    results[index] = _result_entry(validation.results[index]["case_id"], outcome)
+                    results[index] = _result_entry(case_ids[index], outcome)
                     if outcome.status == "Compilation Error":
                         compile_failed = True
-                    validation.results = list(results)
-                    validation.lease_until = _lease_until(len(results) - index - 1)
-                    db.commit()
+                    if not _running_checkpoint(
+                        db, validation_id, len(results) - index - 1, results=list(results)
+                    ):
+                        return
                 db.expire_all()
                 validation = db.get(ProblemValidation, validation_id)
                 draft = db.get(ProblemDraft, validation.draft_id)

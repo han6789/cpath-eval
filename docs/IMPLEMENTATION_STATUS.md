@@ -1,12 +1,24 @@
 # CPathEval 实施状态
 
-更新：2026-11-29（3.8.0-rc.7 多 worker 领取、恢复与迟到结果保护候选版）。主线为 `master`，当前重构交付分支为 `codex/product-refactor`；本文件是当前状态入口，部署与师生操作统一见 [交付与使用手册](DEPLOYMENT_36.md)。下方按日期保留历史记录，当时的“本轮”“待验证”和测试数量不代表当前版本。
+更新：2026-11-29（3.8.0-rc.8 题目验证并发回收与迟到结果保护候选版）。主线为 `master`，当前重构交付分支为 `codex/product-refactor`；本文件是当前状态入口，部署与师生操作统一见 [交付与使用手册](DEPLOYMENT_36.md)。下方按日期保留历史记录，当时的“本轮”“待验证”和测试数量不代表当前版本。
 
 ## 当前产品范围
 
 教师建课、上传/解析资料、全文分析与知识审核、生成并编辑目录/正文、题库维护、审核发布；学生阅读与位置保存、客观题、Judge0 编程自测及正式提交、AI 学伴；教师查看真实作答、阅读、提交记录并导出。
 
 正式检索只有 `materials.retrieve → engine_retrieval → RAG-Anything/LightRAG → SQL 原文和引用复核`。默认启用引擎，显式停用时报告不可用；没有 dense/rag2/rag_lexical 回退。资料/发布版变化后，教师界面提示更新课程检索索引；更新须显式执行，状态刷新不触发付费请求。
+
+## 3.8.0-rc.8 题目验证并发回收与迟到结果保护（2026-11-29）
+
+- API `BackgroundTasks` 的题目发布验证不属于五个 SQL worker 通道，本批单独修复。按草稿和全局回收均在实际 UPDATE 时复核 active 状态和过期租约；扫描后已续租或完成的报告不会被覆盖。按 Validation→Draft 锁序刷新当前草稿，再以其当前 revision、last_validation_id 及 validating 状态解除等待；同报告内容变更仍可解卡，新报告和新修订不被旧缓存覆盖。
+- 后台验证在运行检查前、runtime 写回、每例 submit 前后和 poll 返回后以 running 条件续租及保存结果，每次外部调用前提交短事务；恢复后停止后续调用和结果写入。迟到错误仅能从 running 转移，不改已提交终态。保留最终状态/草稿 CAS、授权与内容指纹复核以及编译失败后的 Not Run；没有改自适应参数、证据口径或过关标准。外部请求在途与结果提交之间仍可能已经执行，不能承诺 exactly-once。
+- 新增默认隔离 SQL 回归 **32 项**；修复前实际 **28 失败 / 4 通过**，修复后与原验证文件合计 **47/47 通过**，扩展题目编写与迁移检查 **54/54 通过**。这些专项不与最终全量重复相加。证据 `output/verification/validation-fencing-rc8-20261129T094057Z/` 保留修前失败、修后 JUnit、Ruff 与一次未运行测试的命令参数解析错误；没有改写首次结果。
+- 后端 Miniconda `cpatheval` 最终全量 Pytest **826 项通过，0 failures/errors/skipped**；JUnit 套件时间 **283.634 秒**，整条命令含收集及退出耗时 **300.289 秒**，exit 0。Ruff 对 `app/seed/tests/tools/postgres_acceptance` 全部通过，exit 0。stdout/stderr、JUnit、退出码及源码/回归输入指纹在 `output/verification/validation-rc8-backend-20261129T094538832Z/`；测试期间输入未变。此后只修正独立 PostgreSQL 的 `test_mock` 夹具，默认全量的生产和回归输入未变；新夹具的 PG/Ruff 证据另记，不把原 PG 文件指纹冒作最终值。独立 PostgreSQL 专项不混入该默认 SQLite 全量。
+- 新增真实 PostgreSQL 的 `-Suite validation` 固定选择 16 项，覆盖候选后续租/终态、旧报告与新草稿、双清理者、迟到异常、运行检查/轮询期间恢复以及双连接单领取。连接跨 commit 显式持有并核对不同 PID，Event/Barrier 控制交错；外部适配器和草稿/响应为 `test_mock`。rc.6 的 15 项及 rc.7 的 32 项本轮不重跑；默认 all 当前收集 63 项，不宣称本轮执行了全部。
+- PostgreSQL 前两轮分别 **13 通过 / 3 失败，0 errors/skipped，JUnit 23.953 秒 / 24.063 秒**；证据 `output/verification/postgres-isolation/20261129T094538858Z-19bbc918/`、`20261129T095151094Z-84e1a4c0/`。失败均为三个 worker 场景在预定外部边界前退出。先补齐新增夹具的正式输入约束，第二轮仍失败，继而以 DTO 往返诊断定位默认 int 与重载 float 导致内容指纹不一致；不把前一静态诊断冒作已解决全部原因。两轮自有容器均已删除，临时凭据均不存在，失败原始证据保留。
+- 仅规范化新增 PG 夹具的数值、入库后回读断言指纹一致并补强早退诊断，保留全部并发断言。最终在真实 PostgreSQL **16.16** 中 **16/16 通过，0 failures/errors/skipped，JUnit 3.875 秒**、pytest exit 0；证据 `output/verification/postgres-isolation/20261129T095617600Z-527b9fdb/`。三轮自有容器均已删除、临时凭据均不存在，镜像 digest 相同。最终 PG 文件指纹 `A09C0F43D0CB03059BC1B8E660243D674FE8914994B0C7F34477FB927E0A8733`，修正后全库 Ruff 再次通过，记录在 `output/verification/validation-rc8-final-ruff-20261129T095617593Z/`；生产及默认全量回归输入未再变，不重复跑默认全量。纯 DTO 往返诊断在 `output/verification/validation-dto-fingerprint-20261129T095546658Z/diagnosis.json`，不当作 PostgreSQL 或课堂效果证据。
+- 前端全量 Vitest **66 文件 / 590 项通过，18.90 秒，0 failed/pending**，命令 exit 0、耗时 **20.544 秒**；TypeScript/Vite build exit 0、命令 **15.815 秒**、Vite 阶段 **8.58 秒**。原生 JSON、stdout/stderr、版本与包文件指纹在 `output/verification/validation-rc8-frontend-20261129T093750005Z/`。本批前端仅升版本，保留既有重复 key、OJ 夹具 undefined query、jsdom 与大分包提示，不宣称零告警。
+- 本批没有迁移，未改冻结快照或普通 SQLite 连接保护，未升级业务库，未调用外部模型、Embedding、Judge0 或执行学生代码。**仍未验收**：授权课堂的参数校准、预测比较及教学收益；目标班级容量、长时间压力、多实例与持久卷故障、完整 Compose、干净安装、正式服务器及外部 AI 全故障演练；备份恢复本轮不重跑。长讲义导入、就地 AI 辅助和更多教师分析仍属后续批次。
 
 ## 3.8.0-rc.7 多 worker 领取、恢复与迟到结果保护（2026-11-29）
 

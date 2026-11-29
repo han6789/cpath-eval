@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cpatheval"
-version = "3.8.0rc7"
+version = "3.8.0rc8"
 requires-python = ">=3.11"
 dependencies = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "sqlalchemy>=2.0,<2.1", "alembic>=1.13,<2", "psycopg[binary]>=3.2,<4", "pydantic-settings>=2.6,<3", "httpx>=0.27,<1", "neo4j>=5.25,<6", "pypdf>=5,<7", "python-pptx>=1,<2", "python-multipart>=0.0.20,<1"]
 

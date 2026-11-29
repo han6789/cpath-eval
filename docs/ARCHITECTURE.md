@@ -30,7 +30,7 @@ flowchart LR
 | 全文分析、知识审核 | `services/book_analysis.py` 的 `create/process_next/review`，局部抽取见 `api/course_extraction.py` |
 | 目录、正文生成与人工确认 | `services/course_plans.py`、`services/course_bodies.py`、`services/lesson_content.py`；`services/course_drafts.py` 协调未审核整课草稿、目录副本复用及原子审核 |
 | 草稿、审核、发布与历史快照 | `services/curriculum.py` 的 `create/change/apply_publication/student_structure` |
-| 题库、标准答案、用例与发布验证 | `api/questions.py`、`api/problem_authoring.py`、`services/problem_validation.py` |
+| 题库、标准答案、用例与发布验证 | `api/questions.py`、`api/problem_authoring.py`、`services/problem_authoring.py` |
 | 正式提交与自测 | `api/routes.py`、`services/judging.py`、`services/execution.py`、`adapters/judge0.py` |
 | 学伴、会话重放与引用安全 | `services/chat.py`、`services/tutor_contract.py`、`services/citation_policy.py` |
 | 正式知识引擎 | `services/engine_retrieval.py`、`adapters/knowledge_engine.py` |
@@ -52,7 +52,9 @@ API 处理读写与任务入队；`backend/app/worker.py` 运行 Judge0 评测�
 
 领取通过数据库条件更新或课程锁后的状态复核决定，同一任务只允许一个当前领取者；正文与教材还限制同一工作区同时运行一项任务。恢复须复核最新状态和租约，新鲜 running 任务不回收。教材、目录和正文仅复用已保存响应的检查点；没有响应的在途调用保留未知结果与费用预留。正文每个代码示例执行前后核对领取身份并续租、保存结果，恢复时按指纹补未完成的示例，已完成失败与历史审核证据保留。暂停阻止领取新 generation，当前 generation 可完成；Judge0 与图谱恢复为终态后，迟到 worker 不得改写该终态，图谱旧 worker 也不得继续发起新的预算预留。
 
-rc.7 的真实 PostgreSQL 双连接专项已在 16.16 通过 32 项，覆盖五通道领取、两任务推进、状态复核、新鲜任务保护、工作区互斥和恢复。外部 preflight 与执行边界使用 `test_mock`，不完成真实模型或 Judge0 调用，不证明生产容量或外部任务 exactly-once；外部调用与结果检查点提交之间仍存在在途未知窗口。题目验证的 API `BackgroundTasks` 不属于这五个通道，其并发恢复保护后续单独处理。复现命令与实际结果入口见[PostgreSQL 验收](POSTGRES_ACCEPTANCE.md)。
+rc.7 的真实 PostgreSQL 双连接专项已在 16.16 通过 32 项，覆盖五通道领取、两任务推进、状态复核、新鲜任务保护、工作区互斥和恢复。题目验证使用 API 的 `BackgroundTasks`，不属于这五个通道；rc.8 为其单独补充 active/租约条件回收、running 结果写入与迟到异常保护。回收按 Validation→Draft 锁序，刷新当前草稿后以其 revision、验证身份和状态解除等待；新报告及新修订不能被旧身份覆盖。外部运行检查、逐例 submit/poll 前后使用短事务检查并续租，失去 running 状态则停止后续调用及结果写入。
+
+外部 preflight 与执行边界使用 `test_mock`，不完成真实模型或 Judge0 调用，不证明生产容量或外部任务 exactly-once；外部调用与结果检查点提交之间仍存在在途未知窗口。题目验证的真实 PostgreSQL 专项由 `-Suite validation` 单独选择，历史 worker 套件不重复记账。复现命令与实际结果入口见[PostgreSQL 验收](POSTGRES_ACCEPTANCE.md)。
 
 迁移 `0017` 添加 `adaptive_learning_plans`，保存学生、课程、发布版、模式、轮次、偏好与 CAS 修订；`0018` 仅增加 `round_started_at`。GET 是无写入的事实投影；切换和升轮由服务器验证。闯关按稳定拓扑顺序推进；迭代三轮分别核对阅读覆盖、进入本轮后的练习，以及至少两题且含难度≥3的深化检查。历史通过与本轮通过分别统计。
 
