@@ -43,7 +43,7 @@ export default function LectureMarkdownImport({ edition, actor, applyBlocked, on
     if (mounted.current && current.current.scope === requestScope && current.current.key === requestKey) { setResult({ key: requestKey, markdown: payload.markdown, data }); setNotice(""); }
   } });
   const fresh = result?.key === key;
-  const apply = useMutation({ retry: false, networkMode: "always", mutationFn: async () => {
+  const apply = useMutation({ retry: false, networkMode: "always", mutationFn: async (_requestKey: string) => {
     if (applying.current || !actor || current.current.blocked || !result || result.key !== current.current.key || !result.data.can_apply || !acknowledged) throw new Error("请保存当前编辑并重新核对导入预览。");
     applying.current = true;
     const requestInputKey = inputKey, requestScope = scope, baseline = edition, candidate = result.data, request = { ...payload, fingerprint: result.data.fingerprint };
@@ -84,7 +84,7 @@ export default function LectureMarkdownImport({ edition, actor, applyBlocked, on
       <button type="button" className="secondary" disabled={pending || !actor || edition.status !== "draft" || !validInput} onClick={() => preview.mutate()}>预览讲义结构</button>
       {preview.isPending && <p role="status">正在生成只读预览……</p>}
       {preview.error && <ErrorBox error={preview.error} />}
-      {apply.error && <ErrorBox error={apply.error} />}
+      {apply.error && apply.variables === key && <ErrorBox error={apply.error} />}
       {applyBlocked && <p className="notice">请先保存当前正文、节点和目录编辑，并处理恢复副本或待核对写入结果，再应用导入。</p>}
       {result && <div className="lecture-import-result" aria-label="讲义导入预览">
         {!fresh && <p className="notice" role="status">输入、选择或草稿修订已改变，以下预览已失效；请重新预览后应用。</p>}
@@ -100,7 +100,7 @@ export default function LectureMarkdownImport({ edition, actor, applyBlocked, on
           </div>)}
         </section>)}
         <label className="lecture-import-confirm"><input type="checkbox" checked={acknowledged} disabled={!fresh || !result.data.can_apply || pending || applyBlocked} onChange={event => setAcknowledged(event.target.checked)} />我已核对标题、知识点、来源和将新增的内容</label>
-        <button type="button" className="primary" disabled={!fresh || !result.data.can_apply || !acknowledged || pending || applyBlocked || !actor || edition.status !== "draft"} onClick={() => apply.mutate()}>确认追加到课程草稿</button>
+        <button type="button" className="primary" disabled={!fresh || !result.data.can_apply || !acknowledged || pending || applyBlocked || !actor || edition.status !== "draft"} onClick={() => apply.mutate(key)}>确认追加到课程草稿</button>
       </div>}
     </div>
   </section>;

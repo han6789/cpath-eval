@@ -1,6 +1,6 @@
 param(
     [string]$EvidenceRoot,
-    [ValidateSet('all', 'worker', 'validation')][string]$Suite = 'all'
+    [ValidateSet('all', 'worker', 'validation', 'markdown-import')][string]$Suite = 'all'
 )
 # Only creates a new, labelled test_mock container. Never reads .env or reuses a database.
 $ErrorActionPreference = 'Stop'
@@ -31,6 +31,7 @@ $serverVersion = $null
 $testTarget = switch ($Suite) {
     'worker' { 'postgres_acceptance/test_worker_claims.py' }
     'validation' { 'postgres_acceptance/test_problem_validation.py' }
+    'markdown-import' { 'postgres_acceptance/test_markdown_import.py' }
     default { 'postgres_acceptance' }
 }
 
@@ -111,6 +112,7 @@ try {
     $stage = switch ($Suite) {
         'worker' { 'worker_claims' }
         'validation' { 'problem_validation' }
+        'markdown-import' { 'markdown_import' }
         default { 'migrations_and_concurrency' }
     }
     Write-Result 'running'

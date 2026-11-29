@@ -1,6 +1,6 @@
 # 隔离 PostgreSQL 迁移与并发验收
 
-本入口验证部署所用 PostgreSQL 16 上的迁移、真实双连接 CAS、SQL worker 与 API 题目验证的领取/恢复及数据隔离。全部数据明确标记为 `test_mock`，不使用开发库、业务库或真实课堂记录。普通 `backend/tests/` 的临时 SQLite 连接保护保持原样。
+本入口验证部署所用 PostgreSQL 16 上的迁移、真实双连接 CAS、SQL worker 与 API 题目验证的领取/恢复，以及 Markdown 讲义导入的事务与数据隔离。全部数据明确标记为 `test_mock`，不使用开发库、业务库或真实课堂记录。普通 `backend/tests/` 的临时 SQLite 连接保护保持原样。
 
 ## 运行
 
@@ -11,7 +11,9 @@
 ./scripts/test-postgres-isolation.ps1 -Suite worker
 # rc.8 API 题目验证专项，固定选择 16 项：
 ./scripts/test-postgres-isolation.ps1 -Suite validation
-# 默认 all，当前共 63 项迁移、CAS、worker 与题目验证测试：
+# rc.10 Markdown 导入专项，固定选择 11 项：
+./scripts/test-postgres-isolation.ps1 -Suite markdown-import
+# 默认 all，当前收集 74 项；不代表本轮执行了历史全部测试：
 ./scripts/test-postgres-isolation.ps1
 ```
 
@@ -52,6 +54,16 @@ rc.8 的 16 项题目验证专项位于 `backend/postgres_acceptance/test_proble
 
 并发线程显式持有 Connection，跨 commit 仍占用各自后端，核对不同 `pg_backend_pid()`；用 Event/Barrier 控制交错。外部适配器及所有输入/响应是明确的 `test_mock`，单领取在首个运行检查边界截停，不把它当作真实判题完成。
 
+rc.10 的 11 项 Markdown 导入专项位于 `backend/postgres_acceptance/test_markdown_import.py`，直接调用生产预览、导入、普通编辑及审核发布服务，不替换课程锁、修订检查或 commit：
+
+- 预览核对无 DML；无效指纹、旧修订和缺失知识点的应用被拒绝，回滚后全表与基线相同。拒绝的应用可以取得真实课程锁，不把它描述成从未发出 SQL UPDATE。
+- 同预览与同修订不同预览分别双连接竞争，只允许一次完整追加、修订只增一；再次重放返回 409。
+- 普通编辑、提交审核与完整审核发布路径分别与导入按两种锁顺序竞争，共 6 项。发布路径真实执行提交、审核及发布；发布胜出时修订为 4、正式指针更新，导入胜出时草稿修订为 2、正式指针不变。这不表示另一个版本发布后，本草稿的导入必然冲突。
+- 真实 PostgreSQL 延迟约束触发器在 commit 阶段注入明确的 `test_mock` 故障，检查其他连接看不到未提交内容，回滚后没有半份目录、正文或修订。
+- 导入真实 commit 后，另一连接将草稿推进到修订 3；本次导入回执仍为自身修订 2，不把后续编辑误报成本次结果。
+
+两个业务连接显式持有并核对不同 PID；Event/Barrier 规定交错，另一个只读观察连接用 `pg_blocking_pids()` 确认实际锁等待。非空资源卡片、旧正文与关系、两位作者的私人工作稿均纳入保留检查；学生当前正式正文在指定交错中保持一致。这里只验证列出的事务边界。
+
 ## 证据和清理
 
 证据保存在 `output/verification/postgres-isolation/<run-id>/`：命令结果、JUnit、pytest stdout/stderr、数据库日志及镜像身份。失败轮次保留，不能用后续成功覆盖。
@@ -62,10 +74,12 @@ rc.8 前两轮各 **13 通过 / 3 失败，0 error/skip**，JUnit 分别为 **23
 
 新增夹具在存储及计算指纹前使用真实 DTO 校验路径规范化数值，并在入库后回读 `_content()` 断言指纹一致；失败诊断透传原中断函数，不改变生产控制流或并发断言。最终在 PostgreSQL **16.16** 执行 **16/16 通过，0 failure/error/skip，JUnit 3.875 秒**，pytest exit 0，证据 `20261129T095617600Z-527b9fdb/`；自有容器为 `removed`、临时凭据为 `absent`。三轮镜像 digest 相同。最终测试文件 SHA256 为 `A09C0F43D0CB03059BC1B8E660243D674FE8914994B0C7F34477FB927E0A8733`；修正后的全库 Ruff 通过，记录在 `output/verification/validation-rc8-final-ruff-20261129T095617593Z/`。纯 DTO 诊断另存于 `output/verification/validation-dto-fingerprint-20261129T095546658Z/diagnosis.json`，不将它当作 PG 或教学效果证据。
 
+rc.10 新导入专项首次在 PostgreSQL **16.16** 执行 **11/11 通过，0 failure/error/skip，JUnit 4.541 秒**，runner 与 pytest 均 exit 0。原始运行在 `output/verification/pg-markdown-runtime-20261129T1200272780393Z/suite/20261129T120031885Z-74f75286/`；验收根目录 `output/verification/pg-markdown-runtime-20261129T1200272780393Z/` 的 `verification.final.json`、`junit.checked.json` 保存核验结论。完整输入前后指纹在 `inputs.before.json`、`inputs.after.json`，双归属标签原值在 `ownership.observed.json`，独立容器不存在核验在 `container.absence.json`。容器清理为 `removed`，两份临时凭据均为 `absent`；镜像 digest 与上述 rc.8 相同。静态检查在 `output/verification/pg-markdown-static-20261129T115655960044Z/`。本轮默认 all 只执行 collect-only，实际收集 **74 项**，没有重跑历史 63 项。新测试文件 SHA256 为 `106bb576a9daed556b8922862d296bbd43f96eb79c49634de52d9924d5cc334d`，runner 为 `28e79d6bb9435aca06599530d7f9f32049094be90bc791f43a51f5619bba77e0`。
+
 容器带本轮运行 ID 和 `test_mock` 双标签；清理只作用于匹配归属的容器。即使容器检查或日志保存异常，也独立尝试删除临时凭据并恢复进程环境。容器删除、凭据删除或清理核验失败都会使整轮失败，结果中保留阶段和清理状态。日志与报告不保存连接密码。
 
 ## 验收边界
 
-这套入口调用生产 SQL 领取/恢复服务；资料检查和外部调用边界显式注入 `test_mock`，不启动完整 worker 服务，不调用 Judge0、模型、Embedding 或索引，不执行学生代码，不导入学生成绩。它不证明外部任务 exactly-once，也不覆盖生产容量、多实例压力、大班集中提交、PostgreSQL 备份恢复、持久卷断电恢复、完整 Compose、正式服务器安装或完整外部 AI 故障演练。题目验证使用 API 的 `BackgroundTasks`，不属于五个 worker 通道，rc.8 由独立 validation 专项覆盖指定的并发恢复和迟到写入交错。
+这套入口调用生产事务及 SQL 领取/恢复服务；资料检查、外部调用边界和故障注入显式标记 `test_mock`，不启动完整 worker 服务，不调用 Judge0、模型、Embedding 或索引，不执行学生代码，不导入学生成绩。它不证明外部任务 exactly-once，也不覆盖生产容量、多实例压力、大班集中提交、PostgreSQL 备份恢复、持久卷断电恢复、完整 Compose、正式服务器安装或完整外部 AI 故障演练。题目验证使用 API 的 `BackgroundTasks`，不属于五个 worker 通道，rc.8 由独立 validation 专项覆盖指定的并发恢复和迟到写入交错；rc.10 的 Markdown 专项不重跑其他通道。
 
 测试通过表示这些 PostgreSQL 工程场景有实际证据；自适应参数校准、预测比较及教学收益仍需授权课堂数据和单独研究。当前版本的实际执行结果与未验收范围见[实施状态](IMPLEMENTATION_STATUS.md)。

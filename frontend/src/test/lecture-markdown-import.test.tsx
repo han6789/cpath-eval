@@ -153,6 +153,67 @@ function workspaceServer(initial = testMockImportEdition()) {
   });
 }
 const workspace = <CurriculumManager studio initialCourseId="c" initialEditionId="v9" initialWorkspace="lessons" initialSectionId="old-section" />;
+it("test_mock: apply error context clears only after adopting the server revision and keeps explicit preview and acknowledgement", async () => {
+  const before = testMockImportEdition(), adopted = { ...structuredClone(before), revision: before.revision + 1 };
+  workspaceServer(before); let serverEdition = before;
+  const original = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => path === "/teacher/course-editions/v9" ? structuredClone(serverEdition) as never : original(path, options));
+  render(workspace, { wrapper: wrapper() }); await screen.findByTestId("test_mock_editor_old-section"); await ready();
+  fireEvent.change(screen.getByLabelText("第 1 行章的导入方式"), { target: { value: "old-chapter" } });
+  fireEvent.click(screen.getByRole("button", { name: "预览讲义结构" }));
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "我已核对标题、知识点、来源和将新增的内容" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("checkbox", { name: "我已核对标题、知识点、来源和将新增的内容" }));
+  const conflict = "test_mock 课程草稿已变化，请刷新";
+  serverEdition = adopted; vi.mocked(post).mockRejectedValueOnce(new ApiError(conflict, 409));
+  fireEvent.click(screen.getByRole("button", { name: "确认追加到课程草稿" })); await screen.findAllByText(conflict);
+  const writes = () => vi.mocked(post).mock.calls.filter(([path]) => path.endsWith("/apply"));
+  expect(writes()).toHaveLength(1); expect(screen.getByRole("button", { name: "确认追加到课程草稿" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "核对服务器版本" }));
+  await screen.findByRole("button", { name: "采用服务器版本（替换本地草稿）" });
+  expect(screen.getAllByText(conflict).length).toBeGreaterThan(0); expect(screen.getByText("版本冲突", { exact: false })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认追加到课程草稿" })).toBeDisabled(); expect(writes()).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "采用服务器版本（替换本地草稿）" }));
+  await waitFor(() => expect(screen.queryByText(conflict)).not.toBeInTheDocument());
+  expect(screen.getByLabelText("Markdown 讲义原文")).toHaveValue(testMockMarkdown); expect(screen.getByLabelText("第 1 行章的导入方式")).toHaveValue("old-chapter");
+  expect(screen.getByText(/关联本版知识点.*test_mock 真实知识点/)).toBeInTheDocument();
+  expect(screen.getByText(/以下预览已失效/)).toBeInTheDocument();
+  const acknowledge = screen.getByRole("checkbox", { name: "我已核对标题、知识点、来源和将新增的内容" });
+  expect(acknowledge).not.toBeChecked(); expect(acknowledge).toBeDisabled(); expect(screen.getByRole("button", { name: "确认追加到课程草稿" })).toBeDisabled();
+  server(adopted); fireEvent.click(screen.getByRole("button", { name: "预览讲义结构" }));
+  await waitFor(() => expect(acknowledge).toBeEnabled());
+  expect(acknowledge).not.toBeChecked(); expect(screen.getByRole("button", { name: "确认追加到课程草稿" })).toBeDisabled();
+  const request = vi.mocked(post).mock.calls.at(-1)![1] as MarkdownImportRequest;
+  expect(request).toMatchObject({ revision: adopted.revision, markdown: testMockMarkdown, chapter_mappings: [{ line: 1, target_chapter_id: "old-chapter" }], section_knowledge: [{ line: 2, knowledge_ids: ["k"] }] });
+  await act(async () => { onlineManager.setOnline(false); onlineManager.setOnline(true); });
+  expect(writes()).toHaveLength(1); fireEvent.click(acknowledge); fireEvent.click(screen.getByRole("button", { name: "确认追加到课程草稿" }));
+  await screen.findByTestId("test_mock_editor_md-section-test"); expect(writes()).toHaveLength(2);
+  expect(writes().map(([, payload]) => (payload as MarkdownImportRequest).revision)).toEqual([before.revision, adopted.revision]);
+});
+it("test_mock: apply error context stays visible after a same-revision read-only preview and keeps parent protection", async () => {
+  server(); const p = props(), view = render(<LectureMarkdownImport {...p} />, { wrapper: wrapper() }); await ready();
+  const failure = "test_mock 尚未采用新服务器版本，请刷新"; vi.mocked(post).mockRejectedValueOnce(new ApiError(failure, 409));
+  fireEvent.click(screen.getByRole("button", { name: "确认追加到课程草稿" })); await screen.findByText(failure);
+  view.rerender(<LectureMarkdownImport {...p} applyBlocked />); fireEvent.click(screen.getByRole("button", { name: "预览讲义结构" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(4));
+  expect(screen.getByText(failure)).toBeInTheDocument(); expect(screen.getByText(/处理恢复副本或待核对写入结果/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认追加到课程草稿" })).toBeDisabled();
+  expect(vi.mocked(post).mock.calls.filter(([path]) => path.endsWith("/apply"))).toHaveLength(1); expect(p.onImported).not.toHaveBeenCalled();
+});
+it("test_mock: apply error context changes never hide an in-flight import or enqueue another write", async () => {
+  server(); const p = props(), view = render(<LectureMarkdownImport {...p} />, { wrapper: wrapper() }); await ready();
+  let reject!: (error: Error) => void; vi.mocked(post).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }) as never);
+  fireEvent.click(screen.getByRole("button", { name: "确认追加到课程草稿" })); await waitFor(() => expect(p.onWrite).toHaveBeenCalledOnce());
+  view.rerender(<LectureMarkdownImport {...p} edition={{ ...p.edition, revision: p.edition.revision + 1 }} applyBlocked />);
+  expect(screen.getByLabelText("Markdown 讲义原文")).toBeDisabled(); expect(screen.getByRole("button", { name: "预览讲义结构" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "确认追加到课程草稿" })).toBeDisabled();
+  await act(async () => { onlineManager.setOnline(false); onlineManager.setOnline(true); });
+  expect(p.onWrite).toHaveBeenCalledOnce(); expect(screen.getByLabelText("Markdown 讲义原文")).toBeDisabled();
+  await act(async () => reject(new ApiError("test_mock 旧修订写入失败", 409)));
+  await waitFor(() => expect(screen.getByLabelText("Markdown 讲义原文")).toBeEnabled());
+  expect(screen.getByText(/处理恢复副本或待核对写入结果/)).toBeInTheDocument(); expect(screen.getByText(/以下预览已失效/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "确认追加到课程草稿" })).toBeDisabled();
+  expect(vi.mocked(post).mock.calls.filter(([path]) => path.endsWith("/apply"))).toHaveLength(1); expect(p.onImported).not.toHaveBeenCalled();
+});
 it("test_mock: parent preserves mounted old editors and selects the first imported section", async () => {
   workspaceServer(); render(workspace, { wrapper: wrapper() }); await screen.findByTestId("test_mock_editor_old-section"); const oldEditor = screen.getByTestId("test_mock_editor_old-section"); await ready();
   fireEvent.click(screen.getByRole("button", { name: "确认追加到课程草稿" })); await screen.findByTestId("test_mock_editor_md-section-test");
