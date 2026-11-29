@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, put } from "../../api";
 import { isUncertainWrite } from "../../writeOutcome";
@@ -10,6 +10,7 @@ import CandidateReview from "./CandidateReview";
 import LessonContentEditor from "./LessonContentEditor";
 import AuthoringOutline, { canRemoveOutlineNode } from "./AuthoringOutline";
 import PublicationCheck, { PublishConfirmation } from "./PublicationCheck";
+import PublicationDiff from "./PublicationDiff";
 import KnowledgeIndexPanel from "./KnowledgeIndexPanel";
 import CoursePreview from "./CoursePreview";
 import useDraftAutosave from "./useDraftAutosave";
@@ -97,7 +98,15 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
   const currentFormNode = content?.nodes.find(n => n.id === nodeId);
   const nodeFormDirty = studio && (currentFormNode ? name !== currentFormNode.name || description !== currentFormNode.description || parent !== (currentFormNode.parent_id || "") || position !== currentFormNode.position || (currentFormNode.source.kind === "manual" && note !== currentFormNode.source.locator) : !!name.trim() || !!description.trim());
   const unsaved = structureDirty || nodeFormDirty || Object.values(lessonDirty).some(Boolean);
+  const comparisonKey = JSON.stringify([edition?.course_id, edition?.id, edition?.revision, edition?.status]);
+  const [comparison, setComparison] = useState<{ key: string; ready: boolean } | null>(null);
+  const comparisonReady = useCallback((ready: boolean) => {
+    setComparison(previous => previous?.key === comparisonKey && previous.ready === ready ? previous : { key: comparisonKey, ready });
+  }, [comparisonKey]);
+  const publicationChecked = comparison?.key === comparisonKey && comparison.ready && !unsaved;
+  useEffect(() => { if (!publicationChecked) setReviewAcknowledged(false); }, [publicationChecked]);
   useEffect(() => { setReviewAcknowledged(false); }, [edition?.id, edition?.revision]);
+  useEffect(() => { setConfirmPublish(false); }, [edition?.id, edition?.revision, edition?.status]);
   useAuthoringLeaveProtection(studio && unsaved);
   useEffect(() => { if (initialWorkspace && ["structure", "lessons", "resources", "release"].includes(initialWorkspace)) setWorkspace(initialWorkspace); }, [initialWorkspace]);
   useEffect(() => { if (initialSectionId) setLessonSectionId(initialSectionId); }, [initialSectionId]);
@@ -215,6 +224,9 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
     mutationFn: async (
       command: "save" | "submit" | "approve" | "reject" | "publish" | "prepare",
     ) => {
+      if (studio && (command === "prepare" || command === "publish") && !publicationChecked) {
+        throw new Error("请先保存全部编辑，并成功比较当前正式版与本版改动后再确认。");
+      }
       let row = edition!;
       const context: Recovery = { scope, course, id: row.id, stage: command, revision: row.revision };
       return write(context, async () => {
@@ -463,9 +475,10 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
             )}
             {studio && ["draft", "in_review"].includes(edition.status) && <div className="author-review-confirm">
               <h3>确认课程审核</h3><p className="fine">核对本页内容后，一次完成送审与审核。正式发布仍需最后确认。</p>
-              <label className="author-checkbox"><input type="checkbox" checked={reviewAcknowledged} disabled={busy || unsaved} onChange={e => setReviewAcknowledged(e.target.checked)} />我已核对目录、正文、教材来源和检查提示，确认本课程审核通过。</label>
+              {!publicationChecked && <p className="notice">请先保存全部编辑，并完成本页的版本比较；读取失败或正式版已变化时需要重新核对。</p>}
+              <label className="author-checkbox"><input type="checkbox" checked={reviewAcknowledged} disabled={busy || !publicationChecked} onChange={e => setReviewAcknowledged(e.target.checked)} />我已核对目录、正文、教材来源和检查提示，确认本课程审核通过。</label>
               <label>审核备注（可选）<textarea aria-label="课程审核意见" maxLength={1500} value={reviewReason} disabled={busy} onChange={e => setReviewReason(e.target.value)} /></label>
-              <button className="primary" disabled={busy || unsaved || !reviewAcknowledged} onClick={() => action.mutate("prepare")}>确认审核并准备发布</button>
+              <button className="primary" disabled={busy || !publicationChecked || !reviewAcknowledged} onClick={() => action.mutate("prepare")}>确认审核并准备发布</button>
               {edition.status === "in_review" && <button className="secondary" disabled={busy || !reviewReason.trim()} onClick={() => action.mutate("reject")}>驳回此版本</button>}
             </div>}
             {edition.status === "approved" && (
@@ -475,7 +488,7 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
                 </p>
                 </details><button
                   className="primary"
-                  disabled={busy || (studio && unsaved)}
+                  disabled={busy || (studio && !publicationChecked)}
                   onClick={() => studio ? setConfirmPublish(true) : action.mutate("publish")}
                 >
                   发布审核通过的版本
@@ -1106,14 +1119,14 @@ export default function CurriculumManager({ initialEditionId, initialCourseId, o
             )}
           </Panel>
           </div>
-          {studio && workspace === "release" && edition && <><details className="author-preview-panel"><summary>查看学生视角预览</summary><CoursePreview key={edition.id} edition={edition} catalog={catalog.data || []} /></details><PublicationCheck edition={edition} dirty={unsaved} onFix={(area, sectionId) => sectionId ? selectSection(sectionId) : moveWorkspace(area)} />{transitions}<details className="author-candidates"><summary>审核意见与版本历史</summary><p>版本来源：{originLabels[edition.origin] || edition.origin} · 基于 {edition.base_id || "初始目录"} · 修订 r{edition.revision}{edition.source_body_id ? ` · 正文工作区 ${edition.source_body_id.slice(0, 8)}` : ""}</p>{edition.reviews.map((r, i) => <p key={i}>{r.approved ? "审核通过" : "驳回"}：{r.reason}</p>)}<p className="fine">学生资料需要索引、发布资料及课程学生资源绑定分别通过；当前版本的正式来源与资源指纹由发布 API 再次校验。</p></details></>}
+          {studio && workspace === "release" && edition && <><PublicationDiff edition={edition} dirty={unsaved} onReadinessChange={comparisonReady} onFix={(area, sectionId) => sectionId ? selectSection(sectionId) : moveWorkspace(area)} /><details className="author-preview-panel"><summary>查看学生视角预览</summary><CoursePreview key={edition.id} edition={edition} catalog={catalog.data || []} /></details><PublicationCheck edition={edition} dirty={unsaved} onFix={(area, sectionId) => sectionId ? selectSection(sectionId) : moveWorkspace(area)} />{transitions}<details className="author-candidates"><summary>审核意见与版本历史</summary><p>版本来源：{originLabels[edition.origin] || edition.origin} · 基于 {edition.base_id || "初始目录"} · 修订 r{edition.revision}{edition.source_body_id ? ` · 正文工作区 ${edition.source_body_id.slice(0, 8)}` : ""}</p>{edition.reviews.map((r, i) => <p key={i}>{r.approved ? "审核通过" : "驳回"}：{r.reason}</p>)}<p className="fine">学生资料需要索引、发布资料及课程学生资源绑定分别通过；当前版本的正式来源与资源指纹由发布 API 再次校验。</p></details></>}
           </div>
           {studio && workspace === "structure" && <aside className="author-properties"><span className="studio-overline">节点属性</span><h3>{selectedNode?.name || "课程编排"}</h3><p className="fine">{selectedNode?.description || "从目录选择章或知识点编辑属性；选择小节进入正文工作台。"}</p><h4>来源依据</h4><p className="fine">{selectedNode ? `${selectedNode.source.kind} · ${selectedNode.source.locator}` : "节点和关系保留原始来源，不因改名自动改写。"}</p>{selectedNode?.source.quote && <blockquote>{selectedNode.source.quote}</blockquote>}<h4>保存与审核</h4><p className="fine">{structureDirty ? "当前结构有未保存修改。" : "结构与服务器读取版本一致。"} 保存不等于审核通过，审核通过不等于正式发布。</p><button className="secondary" onClick={() => moveWorkspace("release")}><CheckCircle2 size={15} />查看发布核对</button></aside>}
           </div>
         </>
       )}
       {course && (!studio || workspace === "release") && <KnowledgeIndexPanel key={`index:${course}`} course={course} />}
-      {studio && confirmPublish && edition && <PublishConfirmation edition={edition} busy={busy} onCancel={() => setConfirmPublish(false)} onConfirm={() => { setConfirmPublish(false); action.mutate("publish"); }} />}
+      {studio && confirmPublish && edition && <PublishConfirmation edition={edition} busy={busy} canConfirm={publicationChecked} onCancel={() => setConfirmPublish(false)} onConfirm={() => { setConfirmPublish(false); action.mutate("publish"); }} />}
     </div>
   );
 }

@@ -15,7 +15,7 @@ from app.lesson_contract import (
 from app.models import Course, CourseEdition, User
 from app.repositories.catalog import knowledge_ids
 from app.security import current_user, teacher
-from app.services import curriculum
+from app.services import curriculum, publication_diff
 from app.services import course_scope
 from .routes import ok
 
@@ -116,6 +116,12 @@ def read(id: str, user: User = Depends(teacher), db: Session = Depends(get_db)):
 @router.put("/teacher/course-editions/{id}")
 def edit(id: str, payload: EditDraft, user: User = Depends(teacher), db: Session = Depends(get_db)):
     return ok(curriculum.change(db, user, curriculum.own(db, user, id), payload, "edit"))
+
+
+@router.get("/teacher/course-editions/{id}/publication-diff")
+def publication_difference(id: str, expected_revision: int = Query(..., ge=0),
+                           user: User = Depends(teacher), db: Session = Depends(get_db)):
+    return ok(publication_diff.read(db, curriculum.own(db, user, id), expected_revision))
 
 
 @router.post("/teacher/course-editions/{id}/submit")

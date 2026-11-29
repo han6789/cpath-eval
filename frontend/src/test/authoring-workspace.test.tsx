@@ -53,6 +53,11 @@ function server(initial: CourseEdition) {
     if (path === "/teacher/curriculum/courses") return [{ id: "c", title: "真实课程 test_mock", published_id: "v8" }] as never;
     if (path === "/teacher/courses/c/editions") return [{ id: "v8", number: 8, status: "published" }, { id: current.id, number: 9, status: current.status }] as never;
     if (path === "/teacher/course-editions/v9") return structuredClone(current) as never;
+    if (path.startsWith("/teacher/course-editions/v9/publication-diff?")) return { schema_version: "publication-diff.v1", course_id: current.course_id,
+      candidate: { id: current.id, number: current.number, revision: current.revision, status: current.status },
+      published: { id: "v8", number: 8, revision: 1, status: "published" }, base_matches_published: true, is_current: false,
+      summary: { total: 0, added: 0, removed: 0, renamed: 0, moved: 0, updated: 0, affected_sections: 0 }, changes: [],
+      notices: ["test_mock：保存快照比较，不代表资源当前内容或教学效果已验证。"] } as never;
     if (path === "/teacher/courses/c/resource-catalog") return [{ kind: "problem", id: "p", title: "关联编程题", knowledge_ids: ["k"] }] as never;
     if (path.startsWith("/teacher/courses/c/questions?")) return { items: [], total: 0 } as never;
     if (path.startsWith("/teacher/materials?")) return [] as never;
@@ -306,11 +311,61 @@ it("test_mock: one explicit review prepares publication without publishing the c
   const button = await screen.findByRole("button", { name: "确认审核并准备发布" });
   expect(button).toBeDisabled();
   expect(post).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("checkbox", { name: /我已核对目录、正文、教材来源/ }));
+  const acknowledge = screen.getByRole("checkbox", { name: /我已核对目录、正文、教材来源/ });
+  await waitFor(() => expect(acknowledge).toBeEnabled());
+  await userEvent.click(acknowledge);
   await userEvent.click(button);
   await screen.findByRole("button", { name: "发布审核通过的版本" });
   expect(post).toHaveBeenCalledExactlyOnceWith("/teacher/course-editions/v9/prepare-publication", expect.objectContaining({ revision: 3, acknowledge_review: true }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("test_mock: review acknowledgment waits for the saved publication comparison", async () => {
+  const row = edition(); server(row);
+  const read = vi.mocked(api).getMockImplementation()!;
+  let complete!: () => void;
+  vi.mocked(api).mockImplementation((path, options) => path.includes("/publication-diff?")
+    ? new Promise(resolve => { complete = () => { Promise.resolve(read(path, options)).then(resolve); }; })
+    : read(path, options));
+  mount(workspace("release"));
+  const acknowledge = await screen.findByRole("checkbox", { name: /我已核对目录、正文、教材来源/ });
+  const review = screen.getByRole("button", { name: "确认审核并准备发布" });
+  expect(acknowledge).toBeDisabled(); expect(review).toBeDisabled();
+  await userEvent.click(acknowledge);
+  expect(post).not.toHaveBeenCalled(); expect(put).not.toHaveBeenCalled();
+  await waitFor(() => expect(complete).toBeDefined());
+  await act(async () => { complete(); });
+  await waitFor(() => expect(acknowledge).toBeEnabled());
+  expect(review).toBeDisabled();
+  await userEvent.click(acknowledge);
+  expect(review).toBeEnabled();
+  expect(post).not.toHaveBeenCalled(); expect(put).not.toHaveBeenCalled();
+});
+
+it("test_mock: comparison failure or a stale publication baseline blocks approval and publishing", async () => {
+  const row = edition("approved"); server(row);
+  const read = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    if (path.includes("/publication-diff?")) throw new Error("test_mock 比较暂不可用");
+    return read(path, options);
+  });
+  const view = mount(workspace("release"));
+  const publish = await screen.findByRole("button", { name: "发布审核通过的版本" });
+  await screen.findByText("test_mock 比较暂不可用");
+  expect(publish).toBeDisabled();
+  await userEvent.click(publish);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  view.unmount();
+  vi.mocked(api).mockImplementation(async (path, options) => {
+    const result = await read(path, options);
+    return path.includes("/publication-diff?") ? { ...(result as object), base_matches_published: false } as never : result;
+  });
+  mount(workspace("release"));
+  const stalePublish = await screen.findByRole("button", { name: "发布审核通过的版本" });
+  await waitFor(() => expect(api).toHaveBeenCalledWith(expect.stringContaining("/publication-diff?"), expect.anything()));
+  expect(stalePublish).toBeDisabled();
+  expect(post).not.toHaveBeenCalled(); expect(put).not.toHaveBeenCalled();
 });
 
 it("test_mock: reordering sections saves only their order and keeps lesson contents intact", async () => {
@@ -357,7 +412,9 @@ it("test_mock: publish cancel sends nothing, explicit acknowledgment sends the e
   const row = edition("approved"); server(row);
   vi.mocked(post).mockResolvedValue({ ...row, revision: 4, status: "published", current: true } as never);
   mount(workspace("release"));
-  await userEvent.click(await screen.findByRole("button", { name: "发布审核通过的版本" }));
+  const publish = await screen.findByRole("button", { name: "发布审核通过的版本" });
+  await waitFor(() => expect(publish).toBeEnabled());
+  await userEvent.click(publish);
   let dialog = screen.getByRole("dialog");
   expect(within(dialog).getByRole("button", { name: "确认发布第 9 版" })).toBeDisabled();
   expect(post).not.toHaveBeenCalled();
@@ -370,6 +427,38 @@ it("test_mock: publish cancel sends nothing, explicit acknowledgment sends the e
   await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith("/teacher/course-editions/v9/publish", { revision: 3 }));
 });
 
+it("test_mock: a pending comparison refresh disables an open publish confirmation but keeps cancel available", async () => {
+  server(edition("approved"));
+  const read = vi.mocked(api).getMockImplementation()!;
+  let refreshing = false;
+  let rejectComparison!: (error: Error) => void;
+  vi.mocked(api).mockImplementation((path, options) => refreshing && path.includes("/publication-diff?")
+    ? new Promise((_resolve, reject) => { rejectComparison = reject; })
+    : read(path, options));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<MemoryRouter><QueryClientProvider client={client}>{workspace("release")}</QueryClientProvider></MemoryRouter>);
+  const publish = await screen.findByRole("button", { name: "发布审核通过的版本" });
+  await waitFor(() => expect(publish).toBeEnabled());
+  await userEvent.click(publish);
+  const dialog = screen.getByRole("dialog");
+  const confirm = within(dialog).getByRole("button", { name: "确认发布第 9 版" });
+  const cancel = within(dialog).getByRole("button", { name: "取消，保持当前正式版" });
+  await userEvent.click(within(dialog).getByRole("checkbox"));
+  expect(confirm).toBeEnabled();
+  refreshing = true;
+  act(() => { void client.invalidateQueries({ queryKey: ["publication-diff"] }); });
+  await waitFor(() => expect(rejectComparison).toBeDefined());
+  await waitFor(() => expect(confirm).toBeDisabled());
+  expect(cancel).toBeEnabled();
+  expect(within(dialog).getByRole("status")).toHaveTextContent("版本比较尚未就绪");
+  await userEvent.click(cancel);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled(); expect(put).not.toHaveBeenCalled();
+  await act(async () => { rejectComparison(new Error("test_mock refresh failed")); });
+  await screen.findByText("test_mock refresh failed");
+  expect(publish).toBeDisabled();
+});
+
 it("test_mock: switching versions clears stale write notices and node property fields", async () => {
   const row = edition("approved"); server(row);
   const eight = structuredClone(row); eight.id = "v8"; eight.number = 8; eight.revision = 7; eight.status = "published"; eight.current = true; eight.curriculum.nodes[0].description = "V8 原始章节说明";
@@ -378,7 +467,9 @@ it("test_mock: switching versions clears stale write notices and node property f
   vi.mocked(post).mockResolvedValue({ ...row, revision: 4, status: "published", current: true } as never);
   mount(workspace());
   await userEvent.click(await screen.findByRole("button", { name: "预览与发布" }));
-  await userEvent.click(await screen.findByRole("button", { name: "发布审核通过的版本" }));
+  const publish = await screen.findByRole("button", { name: "发布审核通过的版本" });
+  await waitFor(() => expect(publish).toBeEnabled());
+  await userEvent.click(publish);
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("checkbox"));
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认发布第 9 版" }));
   await screen.findByText(/上次操作已保存到服务器：第 9 版/);
@@ -562,6 +653,70 @@ it("test_mock: failed live checks are unknown and never claim zero students or r
   const access = screen.getByRole("heading", { name: "学生访问权限" }).closest("li")!;
   expect(materials).toHaveTextContent("无法确认"); expect(materials).not.toHaveTextContent("已核对");
   expect(access).toHaveTextContent("无法确认"); expect(access).not.toHaveTextContent("0 位");
+});
+
+it("test_mock: rechecking every live source hides cached versions counts ready findings and problem facts while pending or failed", async () => {
+  const row = edition("approved");
+  row.curriculum.nodes.push({ ...row.curriculum.nodes[3], id: "k2", parent_id: "two" });
+  server(row);
+  const read = vi.mocked(api).getMockImplementation()!;
+  const pending = new Map<string, (error: Error) => void>();
+  let checking = false;
+  let recovered = false;
+  vi.mocked(api).mockImplementation((path, options) => {
+    if (checking) return new Promise((_resolve, reject) => { pending.set(path, reject); });
+    if (recovered && path === "/teacher/course-management") return Promise.resolve([{ id: "c", student_count: 4, number: 10, published_id: "test_mock_v10" }]) as never;
+    if (path.includes("/questions?")) return Promise.resolve({ items: [{ id: "test_mock_q", knowledge_points: [{ id: "k" }, { id: "k2" }] }], total: 1 }) as never;
+    return read(path, options);
+  });
+  mount(<PublicationCheck edition={row} dirty={false} />);
+  const findings = ["练习覆盖", "学生资料可用性", "资源绑定与知识映射", "题目真实评测验证", "学生访问权限"].map(title => screen.getByRole("heading", { name: title }).closest("li")!);
+  const current = screen.getByRole("status");
+  await waitFor(() => expect(findings[0]).toHaveTextContent("已核对"));
+  expect(findings[1]).toHaveTextContent("已核对"); expect(findings[2]).toHaveTextContent("已核对");
+  expect(current).toHaveTextContent("学生当前可见：第 8 版");
+  expect(findings[4]).toHaveTextContent("2 位已选课学生");
+  await screen.findByText("查看关联题目的真实验证标记");
+  const recheck = screen.getByRole("button", { name: "重新检查" });
+  await waitFor(() => expect(recheck).toBeEnabled());
+  checking = true;
+  await userEvent.click(recheck);
+  await waitFor(() => expect(pending.size).toBe(5));
+  expect([...pending.keys()]).toEqual(expect.arrayContaining([
+    "/teacher/materials?course_id=c", "/teacher/course-management", "/teacher/courses/c/resource-catalog",
+    expect.stringContaining("/teacher/courses/c/questions?"), expect.stringMatching(/^\/problems\?.*ids=p/),
+  ]));
+  expect(recheck).toBeDisabled();
+  expect(current).toHaveTextContent("正在读取，暂时无法确认");
+  expect(current).not.toHaveTextContent("第 8 版");
+  for (const finding of findings) {
+    expect(finding).toHaveTextContent("正在读取");
+    expect(finding).toHaveTextContent("无法确认");
+    expect(finding).not.toHaveTextContent("已核对");
+  }
+  expect(findings[4]).not.toHaveTextContent("2 位");
+  expect(screen.queryByText("查看关联题目的真实验证标记")).not.toBeInTheDocument();
+  expect(screen.queryByText(/循环练习题/)).not.toBeInTheDocument();
+  await act(async () => { for (const reject of pending.values()) reject(new Error("test_mock live refresh failed")); });
+  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(5));
+  expect(current).toHaveTextContent("学生当前可见：无法确认");
+  expect(current).not.toHaveTextContent("第 8 版");
+  for (const finding of findings) {
+    expect(finding).toHaveTextContent("无法确认");
+    expect(finding).not.toHaveTextContent("已核对");
+    expect(finding).not.toHaveTextContent("正在读取");
+  }
+  expect(findings[4]).not.toHaveTextContent("2 位");
+  expect(screen.queryByText("查看关联题目的真实验证标记")).not.toBeInTheDocument();
+  expect(recheck).toBeEnabled();
+  checking = false; recovered = true;
+  await userEvent.click(recheck);
+  await waitFor(() => expect(current).toHaveTextContent("学生当前可见：第 10 版"));
+  expect(findings[4]).toHaveTextContent("4 位已选课学生");
+  await waitFor(() => expect(findings[0]).toHaveTextContent("已核对"));
+  await screen.findByText("查看关联题目的真实验证标记");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled(); expect(put).not.toHaveBeenCalled();
 });
 
 it("test_mock: missing body is blocked rather than reported complete", () => {

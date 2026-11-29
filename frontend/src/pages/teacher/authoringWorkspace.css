@@ -175,7 +175,7 @@
 .author-publication-check li > div { flex: 1; min-width: 0; }
 .author-publication-check li h3 { font-size: 13px; margin: 0 0 6px; }
 .author-publication-check li p { font-size: 12px; color: var(--studio-subtle); margin: 0; line-height: 1.9; }
-.author-publish-dialog { border: 1px solid var(--line); border-radius: var(--studio-radius); padding: 28px; max-width: 580px; color: var(--studio-ink); }
+.author-publish-dialog { margin: auto; inset: 0; width: calc(100vw - 32px); max-width: 580px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--line); border-radius: var(--studio-radius); padding: 28px; color: var(--studio-ink); }
 .author-publish-dialog::backdrop { background: #17252b66; }
 .author-publish-dialog h2 { font-size: 22px; }
 .author-publish-dialog > p { font-size: 13px; line-height: 1.9; }

@@ -57,6 +57,7 @@ def main():
                             GraphNode, ObjectiveQuestion, Problem, ProblemKnowledge, TestCase, User, now)
     from app.security import hash_password
     from app.course_contract import parse_curriculum
+    from app.services.lesson_content import compute_gaps
 
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
@@ -91,7 +92,12 @@ def main():
         payload = dict(version="course-ontology.v2", nodes=nodes, lessons=lessons, relations=relations, resources=[
             dict(kind="problem", target_id="test_mock_sum", knowledge_ids=["test_mock_k3"], visibility="student", source=source)])
         payload["lessons"][2]["resource_links"] = [dict(kind="problem", target_id="test_mock_sum")]
-        payload = parse_curriculum(payload).model_dump()
+        curriculum = parse_curriculum(payload)
+        # Direct fixture insertion must match the resource-gap facts a normal
+        # lesson save computes; otherwise a typo-only edit changes those too.
+        for lesson in curriculum.lessons:
+            lesson.resource_gaps = compute_gaps(curriculum, lesson.resource_links)
+        payload = curriculum.model_dump()
         with SessionLocal() as db:
             for role in credentials:
                 db.add(User(id=f"test_mock_{role}", username=credentials[role]["username"],

@@ -52,9 +52,12 @@ export default function PublicationCheck({ edition, dirty, onFix }: { edition: C
     },
     retry: false,
   });
+  const documents = !docs.isFetching && !docs.isError ? docs.data : undefined;
+  const resourceCatalog = !catalog.isFetching && !catalog.isError ? catalog.data : undefined;
+  const publishedQuestions = !questions.isFetching && !questions.isError ? questions.data : undefined;
   const bindings = edition.curriculum.resources;
   const docBindings = bindings.filter(r => r.kind === "document" && r.visibility === "student");
-  const badDocs = docs.data ? docBindings.filter(b => { const d = docs.data.find(d => d.id === b.target_id); return !d || !d.published || d.error || d.status !== "indexed" || d.processing?.index !== "complete"; }) : [];
+  const badDocs = documents ? docBindings.filter(b => { const d = documents.find(d => d.id === b.target_id); return !d || !d.published || d.error || d.status !== "indexed" || d.processing?.index !== "complete"; }) : [];
   const problems = bindings.filter(r => r.kind === "problem");
   const problemIds = problems.map(p => p.target_id);
   const problemFacts = useQuery({
@@ -65,9 +68,12 @@ export default function PublicationCheck({ edition, dirty, onFix }: { edition: C
       return pages.flatMap(p => p.items);
     },
   });
-  const historicalVerified = problemFacts.data?.filter(p => p.authoring_verification === "passed_at_publish").length ?? 0;
-  const mismatched = catalog.data ? bindings.filter(b => { const real = catalog.data.find(r => r.kind === b.kind && r.id === b.target_id); return !real || (["problem", "project", "card"].includes(b.kind) && [...b.knowledge_ids].sort().join() !== [...real.knowledge_ids].sort().join()); }) : [];
-  const managed = management.data?.find(c => c.id === edition.course_id);
+  const verifiedProblems = !problemFacts.isFetching && !problemFacts.isError ? problemFacts.data : undefined;
+  const historicalVerified = verifiedProblems?.filter(p => p.authoring_verification === "passed_at_publish").length ?? 0;
+  const mismatched = resourceCatalog ? bindings.filter(b => { const real = resourceCatalog.find(r => r.kind === b.kind && r.id === b.target_id); return !real || (["problem", "project", "card"].includes(b.kind) && [...b.knowledge_ids].sort().join() !== [...real.knowledge_ids].sort().join()); }) : [];
+  const managed = !management.isFetching && !management.isError ? management.data?.find(c => c.id === edition.course_id) : undefined;
+  const refreshing = docs.isFetching || management.isFetching || catalog.isFetching || questions.isFetching || problemFacts.isFetching;
+  const currentPublication = management.isFetching ? "正在读取，暂时无法确认" : !managed || (managed.published_id && managed.number === null) ? "无法确认" : managed.published_id ? `第 ${managed.number} 版` : "尚无正式发布版";
   const sections = edition.curriculum.nodes.filter(n => n.kind === "Section");
   const sectionOf = (nodeId: string): string | null => {
     let cur = edition.curriculum.nodes.find(n => n.id === nodeId);
@@ -80,7 +86,7 @@ export default function PublicationCheck({ edition, dirty, onFix }: { edition: C
   };
   const problemSections = new Set<string>();
   for (const p of problems.filter(p => p.visibility === "student")) {
-    const real = catalog.data?.find(r => r.kind === "problem" && r.id === p.target_id);
+    const real = resourceCatalog?.find(r => r.kind === "problem" && r.id === p.target_id);
     if (!real || mismatched.includes(p)) continue;
     for (const k of p.knowledge_ids) {
       const s = sectionOf(k);
@@ -88,7 +94,7 @@ export default function PublicationCheck({ edition, dirty, onFix }: { edition: C
     }
   }
   const questionSections = new Set<string>();
-  for (const q of questions.data ?? []) {
+  for (const q of publishedQuestions ?? []) {
     const knowledge = q.knowledge_points ?? [];
     if (!knowledge.length || knowledge.some(k => !edition.curriculum.nodes.some(n => n.id === k.id && n.kind === "KnowledgePoint"))) continue;
     if (q.section_id) {
@@ -101,7 +107,7 @@ export default function PublicationCheck({ edition, dirty, onFix }: { edition: C
     }
   }
   const uncovered = sections.filter(s => !problemSections.has(s.id) && !questionSections.has(s.id));
-  const coverageUnknown = !sections.length || !catalog.data || catalog.isError || !questions.data || questions.isError;
+  const coverageUnknown = !sections.length || !resourceCatalog || !publishedQuestions;
   const findings: Finding[] = [
     { title: "保存状态", state: dirty ? "blocked" : "ready", detail: dirty ? "存在本地未保存内容；以下检查以服务器已保存版本为准。" : `服务器已保存（第 ${edition.revision} 次修订）；未发现本地未保存输入。` },
     ...localPublicationFindings(edition),
@@ -111,33 +117,33 @@ export default function PublicationCheck({ edition, dirty, onFix }: { edition: C
       detail: !sections.length
         ? "当前版本没有小节，无法统计练习覆盖。"
         : coverageUnknown
-          ? "无法确认：题目目录或客观题列表尚未成功读取。"
+          ? catalog.isFetching || questions.isFetching ? "正在读取题目目录与客观题列表，暂时无法确认练习覆盖。" : "无法确认：题目目录或客观题列表尚未成功读取。"
           : `${sections.length} 节中 ${sections.length - uncovered.length} 节至少有一道关联练习（客观题覆盖 ${questionSections.size} 节，编程题覆盖 ${problemSections.size} 节）。${uncovered.length ? `${uncovered.length} 节暂无练习：${uncovered.slice(0, 5).map(s => s.name).join("、")}${uncovered.length > 5 ? " 等" : ""}。建议按教学需要补充，不强制每节配题。` : "每节都有练习。"} 按当前查看版本统计已发布题目及学生可见绑定，不替代学生端访问检查。`,
     },
-    { title: "学生资料可用性", state: !docs.data || docs.error || badDocs.some(b => !docs.data.find(d => d.id === b.target_id)?.processing) ? "unknown" : badDocs.length ? "blocked" : "ready", detail: !docs.data || docs.error ? "无法确认：资料接口尚未成功返回。" : badDocs.length ? `${badDocs.length} 份绑定资料未满足发布/索引条件，或未提供当前处理状态。` : `${docBindings.length} 份学生资料绑定已发布且当前索引完成；最终来源指纹由发布 API 复核。` },
-    { title: "资源绑定与知识映射", state: !catalog.data || catalog.error ? "unknown" : mismatched.length ? "blocked" : "ready", detail: !catalog.data || catalog.error ? "无法确认：真实资源目录尚未成功读取。" : `${bindings.length} 条资源绑定；${mismatched.length} 条不存在或知识映射不一致。` },
-    { title: "题目真实评测验证", state: problems.length ? "unknown" : "ready", detail: !problems.length ? "当前版本没有编程题绑定。" : !problemFacts.data || problemFacts.error ? "无法确认：题目验证标记尚未成功读取。" : `${problems.length} 道关联题中，${historicalVerified} 道有发布时验证标记，${problems.length - historicalVerified} 道未提供该标记。接口不提供当前内容与验证记录的可比对指纹，当前评测验证无法确认；学生曾通过不等于题目当前已验证。` },
-    { title: "学生访问权限", state: !managed || management.error || managed.student_count > 0 ? "unknown" : "warning", detail: !managed ? "无法确认：课程及选课统计尚未成功读取。" : managed.student_count === 0 ? "目前没有已选课学生。学生加入教学班后才能访问课程。" : `本教师管理范围内 ${managed.student_count} 位已选课学生。选课统计不能确认每位学生对本版全部原件及练习的实际准入，仍需学生读取接口实时判定。` },
+    { title: "学生资料可用性", state: !documents || badDocs.some(b => !documents.find(d => d.id === b.target_id)?.processing) ? "unknown" : badDocs.length ? "blocked" : "ready", detail: !documents ? docs.isFetching ? "正在读取学生资料，暂时无法确认资料可用性。" : "无法确认：资料接口尚未成功返回。" : badDocs.length ? `${badDocs.length} 份绑定资料未满足发布/索引条件，或未提供当前处理状态。` : `${docBindings.length} 份学生资料绑定已发布且当前索引完成；最终来源指纹由发布 API 复核。` },
+    { title: "资源绑定与知识映射", state: !resourceCatalog ? "unknown" : mismatched.length ? "blocked" : "ready", detail: !resourceCatalog ? catalog.isFetching ? "正在读取真实资源目录，暂时无法确认资源绑定与知识映射。" : "无法确认：真实资源目录尚未成功读取。" : `${bindings.length} 条资源绑定；${mismatched.length} 条不存在或知识映射不一致。` },
+    { title: "题目真实评测验证", state: problems.length ? "unknown" : "ready", detail: !problems.length ? "当前版本没有编程题绑定。" : !verifiedProblems ? problemFacts.isFetching ? "正在读取题目验证标记，暂时无法确认题目验证情况。" : "无法确认：题目验证标记尚未成功读取。" : `${problems.length} 道关联题中，${historicalVerified} 道有发布时验证标记，${problems.length - historicalVerified} 道未提供该标记。接口不提供当前内容与验证记录的可比对指纹，当前评测验证无法确认；学生曾通过不等于题目当前已验证。` },
+    { title: "学生访问权限", state: !managed || managed.student_count > 0 ? "unknown" : "warning", detail: !managed ? management.isFetching ? "正在读取课程及选课统计，暂时无法确认学生访问权限。" : "无法确认：课程及选课统计尚未成功读取。" : managed.student_count === 0 ? "目前没有已选课学生。学生加入教学班后才能访问课程。" : `本教师管理范围内 ${managed.student_count} 位已选课学生。选课统计不能确认每位学生对本版全部原件及练习的实际准入，仍需学生读取接口实时判定。` },
   ];
   const fixAreas: Record<string, string> = { "保存状态": "lessons", "课程结构": "structure", "小节正文": "lessons", "资源绑定与知识映射": "resources" };
   const renderFinding = (f: Finding) => <li key={f.title} className={f.state}>{f.state === "ready" ? <CheckCircle2 size={19} /> : f.state === "blocked" || f.state === "warning" ? <AlertCircle size={19} /> : <CircleHelp size={19} />}<div><h3>{f.title}</h3><p>{f.detail}</p>
     {onFix && !!f.sections?.length && <ul>{f.sections.map(s => <li key={s.id}><button type="button" className="text-link" onClick={() => onFix("lessons", s.id)}>{s.label} →</button></li>)}</ul>}
     {onFix && f.state === "blocked" && !f.sections?.length && fixAreas[f.title] && <button type="button" className="text-link" onClick={() => onFix(fixAreas[f.title])}>去处理 →</button>}
-    {f.title === "学生资料可用性" && f.state !== "ready" && (badDocs.length ? <ul>{badDocs.map(binding => <li key={binding.target_id}><Link to={teacherHref("materials", { courseId: edition.course_id, editionId: edition.id }, new URLSearchParams({ document: binding.target_id }))}>检查资料《{docs.data?.find(doc => doc.id === binding.target_id)?.filename ?? binding.target_id}》 →</Link></li>)}</ul> : <Link to={teacherHref("materials", { courseId: edition.course_id })}>检查教学资料 →</Link>)}
+    {f.title === "学生资料可用性" && f.state !== "ready" && (badDocs.length ? <ul>{badDocs.map(binding => <li key={binding.target_id}><Link to={teacherHref("materials", { courseId: edition.course_id, editionId: edition.id }, new URLSearchParams({ document: binding.target_id }))}>检查资料《{documents?.find(doc => doc.id === binding.target_id)?.filename ?? binding.target_id}》 →</Link></li>)}</ul> : <Link to={teacherHref("materials", { courseId: edition.course_id })}>检查教学资料 →</Link>)}
     {f.title === "练习覆盖" && <Link to={teacherHref("problems", { courseId: edition.course_id })}>管理本课题目 →</Link>}
     </div><Badge tone={f.state === "ready" ? "mint" : "amber"}>{f.state === "ready" ? "已核对" : f.state === "blocked" ? "需处理" : f.state === "warning" ? "建议补充" : "无法确认"}</Badge></li>;
-  return <section className="author-publication-check" aria-label="发布前核对"><header><div><span className="studio-overline">课程发布</span><h2>发布前核对</h2><p className="fine">来自当前服务器版本及实时接口。前端核对不能替代服务端版本、来源、正文上下文与发布指纹校验。</p></div><button className="secondary" onClick={() => { void docs.refetch(); void management.refetch(); void catalog.refetch(); void questions.refetch(); }}><RefreshCw size={15} />重新检查</button></header>
-    <p className="author-publication-current"><ShieldCheck size={17} />学生当前可见：{managed?.published_id ? `第 ${managed.number} 版` : management.isSuccess ? "尚无正式发布版" : "无法确认"}；当前查看：第 {edition.number} 版。</p>
-    {[docs.error, catalog.error, management.error, problemFacts.error, questions.error].filter(Boolean).map((e, i) => <ErrorBox key={i} error={e} />)}
+  return <section className="author-publication-check" aria-label="发布前核对" aria-busy={refreshing}><header><div><span className="studio-overline">课程发布</span><h2>发布前核对</h2><p className="fine">来自当前服务器版本及实时接口。前端核对不能替代服务端版本、来源、正文上下文与发布指纹校验。</p></div><button className="secondary" disabled={refreshing} onClick={() => { void docs.refetch(); void management.refetch(); void catalog.refetch(); void questions.refetch(); void problemFacts.refetch(); }}><RefreshCw size={15} />{refreshing ? "正在检查…" : "重新检查"}</button></header>
+    <p className="author-publication-current" role="status"><ShieldCheck size={17} />学生当前可见：{currentPublication}；当前查看：第 {edition.number} 版。</p>
+    {[docs, catalog, management, problemFacts, questions].filter(q => !q.isFetching && q.error).map((q, i) => <ErrorBox key={i} error={q.error} />)}
     <ul className="publication-findings">{(onFix ? findings.filter(f => f.state !== "ready") : findings).map(renderFinding)}</ul>
     {onFix && <details className="publication-ready"><summary>已核对项目（{findings.filter(f => f.state === "ready").length}）</summary><ul className="publication-findings">{findings.filter(f => f.state === "ready").map(renderFinding)}</ul></details>}
-    {!!problemFacts.data?.length && <details><summary>查看关联题目的真实验证标记</summary><ul>{problemFacts.data.map(p => <li key={p.id}>{p.title} · {p.authoring_verification === "passed_at_publish" ? "有历史发布验证标记" : "未提供发布验证记录"} · {p.publication_scope === "published" ? "已绑定当前正式课程" : "非当前正式课程绑定"}</li>)}</ul></details>}
+    {!!verifiedProblems?.length && <details><summary>查看关联题目的真实验证标记</summary><ul>{verifiedProblems.map(p => <li key={p.id}>{p.title} · {p.authoring_verification === "passed_at_publish" ? "有历史发布验证标记" : "未提供发布验证记录"} · {p.publication_scope === "published" ? "已绑定当前正式课程" : "非当前正式课程绑定"}</li>)}</ul></details>}
   </section>;
 }
 
-export function PublishConfirmation({ edition, busy, onCancel, onConfirm }: { edition: CourseEdition; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+export function PublishConfirmation({ edition, busy, canConfirm = true, onCancel, onConfirm }: { edition: CourseEdition; busy: boolean; canConfirm?: boolean; onCancel: () => void; onConfirm: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [accepted, setAccepted] = useState(false);
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; const dialog = ref.current; dialog?.showModal(); return () => { dialog?.close(); previous?.focus(); }; }, []);
-  return <dialog ref={ref} className="author-publish-dialog" aria-labelledby="publish-confirm-title" onCancel={onCancel}><h2 id="publish-confirm-title">确认发布第 {edition.number} 版？</h2><p>发布后，学生与 AI 将读取本版。旧版本与学习记录保留。本操作仍由服务器重新校验；任何冲突都必须回读核对。</p><p className="notice">发布检查中“无法确认”的项目需要人工核实，不能当作已通过。审核通过也不表示已经发布。</p><label className="author-checkbox"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />我已核对目录、正文、资料、题目和访问权限，并确认切换正式版本。</label><div className="author-dialog-actions"><button className="secondary" disabled={busy} onClick={onCancel}>取消，保持当前正式版</button><button className="primary" disabled={!accepted || busy} onClick={onConfirm}>确认发布第 {edition.number} 版</button></div></dialog>;
+  return <dialog ref={ref} className="author-publish-dialog" aria-labelledby="publish-confirm-title" onCancel={onCancel}><h2 id="publish-confirm-title">确认发布第 {edition.number} 版？</h2><p>发布后，学生与 AI 将读取本版。旧版本与学习记录保留。本操作仍由服务器重新校验；任何冲突都必须回读核对。</p><p className="notice">发布检查中“无法确认”的项目需要人工核实，不能当作已通过。审核通过也不表示已经发布。</p>{!canConfirm && <p role="status">版本比较尚未就绪，请取消后重新核对。</p>}<label className="author-checkbox"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />我已核对目录、正文、资料、题目和访问权限，并确认切换正式版本。</label><div className="author-dialog-actions"><button className="secondary" disabled={busy} onClick={onCancel}>取消，保持当前正式版</button><button className="primary" disabled={!accepted || busy || !canConfirm} onClick={onConfirm}>确认发布第 {edition.number} 版</button></div></dialog>;
 }
