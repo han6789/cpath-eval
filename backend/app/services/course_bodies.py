@@ -495,6 +495,8 @@ def recover(db):
         job = db.get(BodyJob, generation.job_id)
         row = db.get(CourseBody, job.body_id)
         curriculum.lock(db, row.course_id)
+        db.refresh(row)
+        db.refresh(job)
         db.refresh(generation)
         if generation.status != "running" or generation.lease_until.replace(tzinfo=None) >= now().replace(tzinfo=None):
             continue
@@ -504,6 +506,44 @@ def recover(db):
         settle(db, job)
         row.revision += 1
     db.commit()
+
+
+def _save_example_checkpoint(factory, bid, gid, token, candidate):
+    with factory() as db:
+        row, generation = db.get(CourseBody, bid), db.get(BodyGeneration, gid)
+        curriculum.lock(db, row.course_id)
+        db.refresh(row)
+        db.refresh(generation)
+        if generation.claim_token != token or generation.status != "running":
+            return False
+        verify(db, row)
+        generation.candidate = deepcopy(candidate)
+        generation.lease_until = now() + timedelta(seconds=480)
+        row.revision += 1
+        db.commit()
+    return True
+
+
+def _check_generation_examples(factory, bid, gid, token, candidate):
+    content, tests, checks = candidate["content"], candidate["example_tests"], candidate["code_checks"]
+    completed = {
+        check.get("fingerprint") for check in checks
+        if check.get("mode") == "judge0" and check.get("status") != "unavailable"
+    }
+    for test in tests:
+        if test_fingerprint(content, test) in completed:
+            continue
+        # Each bounded Judge0 call starts with current ownership and a renewed lease.
+        # A paused job still permits its already-running generation to finish.
+        if not _save_example_checkpoint(factory, bid, gid, token, candidate):
+            return False
+        results = check_examples(content, [test])
+        checks.extend(results)
+        if not _save_example_checkpoint(factory, bid, gid, token, candidate):
+            return False
+        if any(check.get("status") == "unavailable" for check in results):
+            break
+    return True
 
 
 def process_next(factory):
@@ -521,6 +561,7 @@ def process_next(factory):
             section = db.get(BodySection, generation.section_row_id)
             row = db.get(CourseBody, section.body_id)
             curriculum.lock(db, row.course_id)
+            db.refresh(row)
             db.refresh(generation)
             job = db.get(BodyJob, generation.job_id)
             db.refresh(job)
@@ -594,10 +635,11 @@ def process_next(factory):
             with factory() as db:
                 row, generation = db.get(CourseBody, bid), db.get(BodyGeneration, gid)
                 curriculum.lock(db, row.course_id)
+                db.refresh(row)
                 db.refresh(generation)
                 if getattr(exc, "receipt", None):
                     book_analysis.apply_receipt(generation, exc.receipt, pricing)
-                if generation.claim_token == token:
+                if generation.claim_token == token and generation.status == "running":
                     generation.status = (
                         "failed"
                         if generation.usage_status == "reported" or getattr(exc, "http_status", None)
@@ -607,7 +649,9 @@ def process_next(factory):
                         "provider_unavailable" if generation.status == "failed" else "provider_result_unknown"
                     )
                     generation.claim_token, generation.lease_until = None, None
-                    settle(db, db.get(BodyJob, generation.job_id))
+                    job = db.get(BodyJob, generation.job_id)
+                    db.refresh(job)
+                    settle(db, job)
                     row.revision += 1
                 db.commit()
             return True
@@ -625,25 +669,30 @@ def process_next(factory):
             if generation.candidate and generation.candidate.get("code_checks"):
                 candidate["code_checks"] = generation.candidate["code_checks"]
         if not examples_pass(candidate["content"], candidate["example_tests"], candidate["code_checks"]):
-            candidate["code_checks"] = check_examples(candidate["content"], candidate["example_tests"])
+            if not _check_generation_examples(factory, bid, gid, token, candidate):
+                return True
         with factory() as db:
             row, generation = db.get(CourseBody, bid), db.get(BodyGeneration, gid)
             curriculum.lock(db, row.course_id)
+            db.refresh(row)
             db.refresh(generation)
             if generation.claim_token != token or generation.status != "running":
                 return True
             verify(db, row)
             generation.candidate, generation.status, generation.error_code = candidate, "succeeded", ""
             generation.claim_token, generation.lease_until = None, None
-            settle(db, db.get(BodyJob, generation.job_id))
+            job = db.get(BodyJob, generation.job_id)
+            db.refresh(job)
+            settle(db, job)
             row.revision += 1
             db.commit()
     except (ValidationError, ValueError, HTTPException) as exc:
         with factory() as db:
             generation, row = db.get(BodyGeneration, gid), db.get(CourseBody, bid)
             curriculum.lock(db, row.course_id)
+            db.refresh(row)
             db.refresh(generation)
-            if generation.claim_token == token:
+            if generation.claim_token == token and generation.status == "running":
                 if isinstance(exc, ValidationError):
                     first = exc.errors(include_input=False, include_url=False)[0]
                     error = f"{first['type']}:{'.'.join(map(str, first['loc']))}:{first['msg']}"
@@ -651,7 +700,9 @@ def process_next(factory):
                     error = str(exc.detail) if isinstance(exc, HTTPException) else str(exc)
                 generation.status, generation.error_code = "failed", ("invalid_content: " + error)[:100]
                 generation.claim_token, generation.lease_until = None, None
-                settle(db, db.get(BodyJob, generation.job_id))
+                job = db.get(BodyJob, generation.job_id)
+                db.refresh(job)
+                settle(db, job)
                 row.revision += 1
             db.commit()
     return True

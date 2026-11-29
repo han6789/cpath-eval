@@ -1,4 +1,7 @@
-param([string]$EvidenceRoot)
+param(
+    [string]$EvidenceRoot,
+    [ValidateSet('all', 'worker')][string]$Suite = 'all'
+)
 # Only creates a new, labelled test_mock container. Never reads .env or reuses a database.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -25,6 +28,7 @@ $credentialCleanup = 'pending'
 $stage = 'preflight'
 $imageIdentity = $null
 $serverVersion = $null
+$testTarget = if ($Suite -eq 'worker') { 'postgres_acceptance/test_worker_claims.py' } else { 'postgres_acceptance' }
 
 function Invoke-FixtureDocker([string[]]$Arguments) {
     $oldPreference = $ErrorActionPreference
@@ -38,7 +42,8 @@ function Invoke-FixtureDocker([string[]]$Arguments) {
 function Write-Result([string]$Status) {
     [pscustomobject]@{
         run_id = $runId; status = $Status; stage = $script:stage; fixture = 'test_mock';
-        kind = 'real_postgresql'; image = $image; image_identity = $script:imageIdentity;
+        kind = 'real_postgresql'; suite = $Suite; test_target = $testTarget;
+        image = $image; image_identity = $script:imageIdentity;
         container_name = $name; container_id = $script:containerId; database = $database;
         postgres_version = $script:serverVersion; pytest_exit = $script:testExit; tests = $script:testCount;
         cleanup = $script:cleanup; credential_cleanup = $script:credentialCleanup;
@@ -99,10 +104,10 @@ try {
         ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding utf8
     $env:CPATHEVAL_POSTGRES_ACCEPTANCE_CONFIG = $configPath
     $env:PYTHONIOENCODING = 'utf-8'
-    $stage = 'migrations_and_concurrency'
+    $stage = if ($Suite -eq 'worker') { 'worker_claims' } else { 'migrations_and_concurrency' }
     Write-Result 'running'
     $xmlPath = Join-Path $evidence 'pytest.xml'
-    $pytest = Start-Process -FilePath $python -ArgumentList @('-m', 'pytest', 'postgres_acceptance', '-q', '-ra',
+    $pytest = Start-Process -FilePath $python -ArgumentList @('-m', 'pytest', $testTarget, '-q', '-ra',
         '--tb=short', ('--junitxml="' + $xmlPath + '"')) -WorkingDirectory (Join-Path $root 'backend') `
         -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $evidence 'pytest.stdout.log') `
         -RedirectStandardError (Join-Path $evidence 'pytest.stderr.log')

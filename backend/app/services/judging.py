@@ -15,6 +15,17 @@ from .oj_timing import elapsed_ms, emit, measure
 TERMINAL = {"accepted", "wrong_answer", "compile_error", "runtime_error", "service_error"}
 
 
+def _active_claim(db, submission_id):
+    # A recovered submission is terminal; retries always have a new identity.
+    # Refresh the identity map and hold the row only through the next SQL commit.
+    return db.scalar(
+        select(Submission)
+        .where(Submission.id == submission_id, Submission.status == "judging")
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
 def enqueue(db, user, problem, code):
     db.scalar(select(User).where(User.id == user.id).with_for_update())
     count = len(
@@ -84,9 +95,18 @@ def process_one(session_factory, judge) -> bool:
             judge.reset_metrics()
         runtime = None
         try:
+            s = _active_claim(db, submission_id)
+            if s is None:
+                return True
+            s.updated_at = now()
+            db.commit()
             # Recheck in the worker: configuration can change while a submission is queued.
             with measure(timings, "language_check_ms"):
                 runtime = judge.ensure_c()
+            s = _active_claim(db, submission_id)
+            if s is None:
+                return True
+            db.commit()
             p = db.get(Problem, s.problem_id)
             tests = list(db.scalars(select(TestCase).where(TestCase.problem_id == p.id).order_by(TestCase.id)))
             if not tests:
@@ -100,11 +120,19 @@ def process_one(session_factory, judge) -> bool:
                 while next_test < len(tests) or pending:
                     while next_test < len(tests) and len(pending) < window:
                         t = tests[next_test]
+                        s = _active_claim(db, submission_id)
+                        if s is None:
+                            return True
+                        s.updated_at = now()
+                        db.commit()  # Never hold the ownership lock during Judge0 HTTP.
                         token = judge.submit(s.code, t.stdin, t.expected_output, p.time_limit, p.memory_limit)
                         result = TestResult(
                             submission_id=s.id, test_case_id=t.id, token=token, status="Processing", passed=False
                         )
                         with measure(timings, "results_db_ms"):
+                            s = _active_claim(db, submission_id)
+                            if s is None:
+                                return True
                             db.add(result)
                             s.updated_at = now()
                             db.commit()  # Tokens stay durable before we wait for any remote result.
@@ -113,6 +141,9 @@ def process_one(session_factory, judge) -> bool:
                     t, result, token = pending.popleft()
                     output = judge.poll(token)
                     with measure(timings, "results_db_ms"):
+                        s = _active_claim(db, submission_id)
+                        if s is None:
+                            return True
                         for key, value in asdict(output).items():
                             setattr(result, key, value[:65536] if isinstance(value, str) else value)
                         s.updated_at = now()
@@ -123,6 +154,9 @@ def process_one(session_factory, judge) -> bool:
             # Lock learner row: simultaneous different submissions serialize mastery/path updates.
             learner_started = time.perf_counter()
             db.scalar(select(User).where(User.id == s.user_id).with_for_update())
+            s = _active_claim(db, submission_id)
+            if s is None:
+                return True
             s.score, s.pass_ratio = score_submission(evidence, p.weights, s.code, p.time_limit)
             s.status = (
                 "accepted"
@@ -151,7 +185,9 @@ def process_one(session_factory, judge) -> bool:
             timings["final_commit_ms"] = elapsed_ms(final_commit_started)
         except Exception as exc:
             db.rollback()
-            s = db.get(Submission, submission_id)
+            s = _active_claim(db, submission_id)
+            if s is None:
+                return True
             s.status = "service_error"
             from app.adapters.judge0 import JudgeUnavailable
 

@@ -1,6 +1,6 @@
 # CPathEval 交付与使用手册
 
-更新：2026-11-29（3.8.0-rc.6 隔离 PostgreSQL 验收候选版）。本文统一部署、升级、启停、备份恢复及教师/学生快速上手；技术细节见 [知识引擎](KNOWLEDGE_ENGINE.md)，本轮检查见 [实施状态](IMPLEMENTATION_STATUS.md)。历史阶段报告不替代本手册。
+更新：2026-11-29（3.8.0-rc.7 SQL worker 领取与恢复验收候选版）。本文统一部署、升级、启停、备份恢复及教师/学生快速上手；技术细节见 [知识引擎](KNOWLEDGE_ENGINE.md)，本轮检查见 [实施状态](IMPLEMENTATION_STATUS.md)。历史阶段报告不替代本手册。
 
 这是收尾候选版。已有本机工程与限定真实流程记录；**独立人工签署、干净环境安装、许可证核对、完整真实故障演练、PostgreSQL 生产容量/恢复与正式服务器验收尚未完成**。下列命令是运维步骤，不表示本轮执行过安装、部署或恢复演练。
 
@@ -137,7 +137,7 @@ docker compose start
 
 首次启动按 PostgreSQL 健康 → Alembic init → API/worker/web 顺序；使用 `docker compose exec api python -m tools.accounts ...` 管理真实账户。宿主端口绑定回环地址；不要使用 `down -v` 删除已有数据卷。Neo4j 的 `legacy-graph` profile 只为历史投影兼容。
 
-rc.6 的本地隔离 PostgreSQL 16 已通过完整迁移和自适应/工作稿的双连接 CAS 核对。SQL worker 并发领取任务、PostgreSQL 备份/恢复、应用容器依赖与持久卷权限、整套 Compose、HTTPS 及正式服务器仍为 **NOT_RUN**，部署人员需在目标环境逐项验收后再作上线判断。
+rc.6 的本地隔离 PostgreSQL 16 已通过 15 项完整迁移和自适应/工作稿双连接 CAS 核对，本轮不重跑。rc.7 五通道 SQL worker 领取与恢复专项已在 PostgreSQL 16.16 通过 32/32 项；在仓库根执行 `./scripts/test-postgres-isolation.ps1 -Suite worker` 固定选择该专项，默认 `-Suite all` 当前共 47 项。实际执行结果见[实施状态](IMPLEMENTATION_STATUS.md)，覆盖细节见[PostgreSQL 验收](POSTGRES_ACCEPTANCE.md)。专项使用真实数据库连接，外部 preflight 和执行边界是 `test_mock`，不调用模型、Judge0 或执行代码，不能当作生产压力或 exactly-once 证明。PostgreSQL 备份/恢复、应用容器依赖与持久卷权限、整套 Compose、HTTPS、目标课堂容量及正式服务器仍为 **NOT_RUN**，部署人员需在目标环境逐项验收后再作上线判断。
 
 ## 5. 备份与恢复步骤
 
@@ -222,7 +222,7 @@ python -m tools.database_backup --source D:\CPathEval-backups\before-upgrade-唯
 | 干净安装 | 两套锁文件的全新环境安装、完整依赖闭包及 Linux 镜像构建未验收；MinerU 是上游声明但首版未装的解析路径依赖。 |
 | 许可证/授权 | 依赖、模型/权重、教材及再分发条件的完整核对未完成；已有资源来源/演示标记保留，不宣称许可证审计通过。 |
 | 真实故障演练 | 有个别历史失败记录和本地 test_mock 故障回归；完整真实认证失败、超时、断网、恢复演练未完成。 |
-| PostgreSQL/服务器 | 本地隔离 PostgreSQL 16 的 15 项迁移/双连接验收已通过；正式数据库升级、SQL worker 并发领取、恢复、HTTPS、目标班级容量与正式服务器仍未验收。 |
+| PostgreSQL/服务器 | rc.6 的本地隔离 PostgreSQL 16 共 15 项迁移/双连接验收已通过，本轮不重跑；rc.7 的 SQL worker 领取/恢复专项已在 16.16 通过 32/32 项。正式数据库升级、备份恢复、完整 Compose、HTTPS、目标班级容量与正式服务器仍未验收。 |
 | 备份恢复 | 保留以前限定 SQLite 记录；本轮按要求不重跑，不宣称正式灾备通过。 |
 | 内容与产品范围 | 显式视觉解析与实体图已增加；OCR准确性、完整原生多模态、SSO、教学质量实验及正式容量保证未验收。旧路径、引导式活动和掌握度更新执行入口已删除。 |
 

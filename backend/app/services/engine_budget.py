@@ -41,12 +41,29 @@ def amount(settings, kind, inputs, outputs=0):
     return max(1, ceil(inputs * rate + outputs * output_rate))
 
 
+def _require_active_job(db, job_id):
+    if job_id is None:
+        return
+    renewed = db.execute(update(EngineGraphJob).where(
+        EngineGraphJob.id == job_id, EngineGraphJob.status == "running",
+    ).values(updated_at=now()))
+    if renewed.rowcount != 1:
+        db.rollback()
+        from app.adapters.knowledge_engine import EngineUnavailable
+        raise EngineUnavailable("图谱任务已中断，已停止后续调用；请核对原任务与费用记录。", code="engine_job_inactive")
+
+
 def reserve(settings, kind, model, inputs, outputs=0):
-    if not settings.knowledge_engine_budget_enabled:
+    job_id = _job.get()
+    if not settings.knowledge_engine_budget_enabled and job_id is None:
         return None
     cost = amount(settings, kind, inputs, outputs)
     make = factory()
     with make() as db:
+        _require_active_job(db, job_id)
+        if not settings.knowledge_engine_budget_enabled:
+            db.commit()
+            return None
         if not db.get(EngineBudget, settings.knowledge_engine_budget_id):
             db.add(EngineBudget(id=settings.knowledge_engine_budget_id,
                                limit_micro=int(settings.knowledge_engine_budget_cny * 1_000_000)))
@@ -54,6 +71,8 @@ def reserve(settings, kind, model, inputs, outputs=0):
                 db.commit()
             except IntegrityError:
                 db.rollback()
+            # Pool bootstrap commits (or rolls back); reacquire the job fence.
+            _require_active_job(db, job_id)
         limit = min(10_000_000, int(settings.knowledge_engine_budget_cny * 1_000_000))
         result = db.execute(update(EngineBudget).where(
             EngineBudget.id == settings.knowledge_engine_budget_id,
@@ -67,8 +86,6 @@ def reserve(settings, kind, model, inputs, outputs=0):
         call_id = uid()
         db.add(EngineCall(id=call_id, budget_id=settings.knowledge_engine_budget_id, kind=kind, model=model,
                           reserved_micro=cost))
-        if _job.get():
-            db.execute(update(EngineGraphJob).where(EngineGraphJob.id == _job.get()).values(updated_at=now()))
         db.commit()
     return make, call_id
 

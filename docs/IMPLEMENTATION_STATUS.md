@@ -1,12 +1,23 @@
 # CPathEval 实施状态
 
-更新：2026-11-29（3.8.0-rc.6 隔离 PostgreSQL 迁移与并发候选版，专用真实数据库验收通过）。主线为 `master`，当前重构交付分支为 `codex/product-refactor`；本文件是当前状态入口，部署与师生操作统一见 [交付与使用手册](DEPLOYMENT_36.md)。下方按日期保留历史记录，当时的“本轮”“待验证”和测试数量不代表当前版本。
+更新：2026-11-29（3.8.0-rc.7 多 worker 领取、恢复与迟到结果保护候选版）。主线为 `master`，当前重构交付分支为 `codex/product-refactor`；本文件是当前状态入口，部署与师生操作统一见 [交付与使用手册](DEPLOYMENT_36.md)。下方按日期保留历史记录，当时的“本轮”“待验证”和测试数量不代表当前版本。
 
 ## 当前产品范围
 
 教师建课、上传/解析资料、全文分析与知识审核、生成并编辑目录/正文、题库维护、审核发布；学生阅读与位置保存、客观题、Judge0 编程自测及正式提交、AI 学伴；教师查看真实作答、阅读、提交记录并导出。
 
 正式检索只有 `materials.retrieve → engine_retrieval → RAG-Anything/LightRAG → SQL 原文和引用复核`。默认启用引擎，显式停用时报告不可用；没有 dense/rag2/rag_lexical 回退。资料/发布版变化后，教师界面提示更新课程检索索引；更新须显式执行，状态刷新不触发付费请求。
+
+## 3.8.0-rc.7 多 worker 领取、恢复与迟到结果保护（2026-11-29）
+
+- 正式评测在语言检查、提交、轮询和最终评分边界重新锁定并刷新仍为 `judging` 的提交；HTTP 调用前提交短事务。另一 worker 已恢复为 `service_error` 时，旧 worker 停止后续结果、评分和错误写入。图谱任务以 `running` 条件更新终态；恢复后不能继续申请新调用预算，预算关闭时仍检查任务身份并续时。预算池初始化的 commit/rollback 后再次检查身份，已经发出的调用回执仍可幂等结算。没有修改自适应参数、过关标准或证据口径。
+- 正文任务在恢复、领取及结果落盘时于课程锁后刷新正文修订、任务与 generation，避免覆盖教师暂停或丢失修订增量。每例 Judge0 校验前检查 token/status 并续租，返回后持久化 `candidate.code_checks`；重启按内容/用例指纹复用已完成结果，包括失败结果。`unavailable` 不计为完成，停止后续例并保留历史；当前 generation 仍可在教师暂停后保存结果。480 秒租约不是绝对调用时限，进程在外部执行与检查点保存之间中断时，未知例仍可能重做，不能宣称 exactly-once。
+- 默认隔离 SQL 新回归最终 **22 项通过**：评测/图谱/预算 12 项、正文 10 项，不与下方全量重复相加。评测/图谱最初 8 项均复现失败，修复后首次相邻检查为 33 通过/2 失败；后两项是新测试比较 SQLite 持久化时区表示的问题，改为 refresh 后建立基线，保留业务断言，最终定向 10 项通过。记录在 `output/verification/worker-fencing-rc7-20261129T091821201Z/`。预算池初始化成功及实际唯一约束失败后失去 owner 的补强，使该文件最终为 12 项；记录在 `output/worker-bootstrap-fence-20261129-172737-125/`。正文修复前 8 项全失败，相关四文件专项 37 项通过，补强后新增文件 10 项通过；记录在 `output/verification/body-worker-fencing-rc7-20261129/`。所有失败原始记录保留。
+- 新增独立 PostgreSQL worker 专项，使用 `./scripts/test-postgres-isolation.ps1 -Suite worker` 固定选择 32 项。五通道（评测、正文、目录、教材分析、图谱）覆盖同候选双连接领取、其他任务推进、候选选择/领取边界的状态复核及新鲜运行任务不回收；另覆盖正文/教材同工作区互斥、三模型通道双恢复者与缓存/未知预留，以及评测/图谱恢复后迟到异常。实际运行的是服务中的 SQL 领取与恢复逻辑；来源准备和外部边界明确为 `test_mock`，不伪造模型完成、正式判题或学习证据。默认 `-Suite all` 保留完整入口；rc.6 的 15 项本轮没有重复运行。
+- PostgreSQL 首轮 **32 项中 31 通过、1 失败，JUnit 7.053 秒**，证据 `output/verification/postgres-isolation/20261129T092721201Z-6687f5a6/`。失败为图谱测试提交后连接归还池，恢复线程复用其 PID，不能证明独立连接；仅让后台测试 worker 在两分支均显式持有 Connection，未放宽 PID 或业务断言。最终在真实 PostgreSQL **16.16** 中 **32 项通过，0 failures/errors/skipped，JUnit 6.818 秒**，证据 `output/verification/postgres-isolation/20261129T092854511Z-c1c3448d/`。两轮自有容器均已删除、临时凭据均不存在；镜像 digest 与 rc.6 相同。独立 JUnit、精确容器身份/双标签、临时凭据、版本与冻结文件核对在 `output/verification/worker-rc7-audit-20261129T093320924Z/audit.json`。规定交错的成功不代表任意强度的生产压力验收。
+- 后端 Miniconda `cpatheval` 最终全量 Pytest **794 项通过，0 failures/errors/skipped**；JUnit 用例套件时间 **279.620 秒**，整条命令含收集及退出耗时 **295.782 秒**，exit 0。Ruff 对 `app/seed/tests/tools/postgres_acceptance` 全部通过，exit 0。原始 stdout/stderr、JUnit、命令退出码及生产/回归输入指纹在 `output/verification/worker-rc7-backend-20261129T092854516Z/`，读回确认这些输入在测试期间未变。PostgreSQL 32 项来自独立入口，不与默认 SQLite 全量混记。
+- 前端最终全量 Vitest **66 文件 / 590 项通过，20.66 秒，0 failed/pending/todo**，命令 exit 0、耗时 22.284 秒；TypeScript/Vite build exit 0、命令 **18.318 秒**、Vite 阶段 **10.27 秒**。原生 JSON、stdout/stderr、版本及包文件指纹在 `output/verification/worker-rc7-frontend-20261129T092523089Z/`。本批前端仅升版本，既有重复 key、OJ 测试夹具 undefined query、jsdom 与大分包提示仍保留。
+- 本批无迁移、未改冻结快照或普通 SQLite 连接保护，未升级业务库，未调用外部模型、Embedding、Judge0 或执行学生代码。**仍未验收/待处理**：授权课堂校准、预测比较及教学收益；目标班级容量、长时间压力、多实例与持久卷故障、完整 Compose、干净安装、正式服务器和外部 AI 全故障演练；备份恢复本轮不重跑。题目发布验证的 API `BackgroundTask` 不属上述五个 worker 通道，其并发恢复与迟到结果保护仍待下一批处理。长讲义导入、就地 AI 辅助和更多教师分析仍属后续批次。
 
 ## 3.8.0-rc.6 隔离 PostgreSQL 迁移与并发（2026-11-29）
 

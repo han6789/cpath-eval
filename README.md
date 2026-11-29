@@ -40,7 +40,7 @@ npm test
 npm run build
 ```
 
-3.8可用 `./scripts/test-product.ps1` 复现真实Uvicorn、Vite、Chrome与Judge0的完整浏览器验收。课程和账户均标为 `test_mock`，初始没有学生成绩；结果来自实际作答和正式判题，不连接业务库。已验证SQLite副本升级与历史数据保留；没有付费AI评测、真实课堂、PostgreSQL或正式服务器验收。范围和结果见 [实施状态](docs/IMPLEMENTATION_STATUS.md)。
+3.8可用 `./scripts/test-product.ps1` 复现真实Uvicorn、Vite、Chrome与Judge0的完整浏览器验收。课程和账户均标为 `test_mock`，初始没有学生成绩；结果来自实际作答和正式判题，不连接业务库。已验证SQLite副本升级与历史数据保留；没有付费AI评测、真实课堂或正式服务器验收。PostgreSQL 使用下述独立专项，不由浏览器验收替代。范围和结果见 [实施状态](docs/IMPLEMENTATION_STATUS.md)。
 
 发布对照单独使用 `./scripts/test-publication.ps1`，在新建的 `test_mock` 库连接真实 API 和浏览器；此脚本禁用模型和代码执行。每轮证据独立保存于本机 `output/playwright/publication-diff/`。
 
@@ -48,7 +48,7 @@ npm run build
 
 自适应操作可靠性单独使用 `./scripts/test-adaptive-reliability.ps1`，新建隔离 `test_mock` 库，真实断网检查学习方式、支持偏好和轮次推进，验证失败重读、双设备冲突及普通换号；不执行代码。证据位于本机 `output/playwright/adaptive-reliability/`，迟到响应保护另由前端回归覆盖。
 
-PostgreSQL 迁移和双连接并发单独使用 `./scripts/test-postgres-isolation.ps1`，自动创建并清理全新隔离 `test_mock` 容器，记录真实镜像、服务器版本和 JUnit；不使用现有数据库或数据卷。范围与边界见[隔离 PostgreSQL 验收](docs/POSTGRES_ACCEPTANCE.md)。
+PostgreSQL 单独使用 `./scripts/test-postgres-isolation.ps1`，自动创建并清理全新隔离 `test_mock` 容器，记录真实镜像、服务器版本和 JUnit；不使用现有数据库或数据卷。rc.6 已通过的 15 项迁移/双连接验收保留为历史记录，本轮不重跑；rc.7 的 `-Suite worker` 固定选择 32 项五通道领取与恢复专项，已在 PostgreSQL 16.16 全部通过，默认 `-Suite all` 当前选择全部 47 项。该专项使用真实 PostgreSQL 连接和生产领取/恢复函数，外部 preflight 为 `test_mock`，不调用模型、Judge0 或执行代码；不代表生产压力、备份恢复、完整 Compose、正式部署或课堂效果已验收。范围、首轮失败与重跑证据见[隔离 PostgreSQL 验收](docs/POSTGRES_ACCEPTANCE.md)和[实施状态](docs/IMPLEMENTATION_STATUS.md)。
 
 ## 代码与证据
 

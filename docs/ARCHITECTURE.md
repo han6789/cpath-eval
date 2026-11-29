@@ -46,9 +46,13 @@ flowchart LR
 
 SQLAlchemy 模型集中在 `backend/app/models.py`。主要数据包括 `courses`、`course_editions`、`course_publications`、`course_documents`、`document_chunks`、`problems`、`test_cases`、`submissions`、`test_results`、`chat_sessions`、`chat_messages`、`course_learning_progress`。客观题、教师任务、正文及课程计划模型也位于同一文件；以类的 `__tablename__` 为准。
 
-API 处理读写与任务入队；`backend/app/worker.py` 分别运行 Judge0 评测循环及全文分析/目录/正文任务循环。继续使用现有 SQL 持久化任务，不新增 Agent、消息队列或数据库。教师审核通过的发布快照控制学生可见内容，草稿不会直接成为学生课程。
+API 处理读写与任务入队；`backend/app/worker.py` 运行 Judge0 评测独立循环及正文、目录、教材全文分析、图谱构建的模型任务循环，共五个 SQL worker 通道。继续使用现有 SQL 持久化任务，不新增 Agent、消息队列或数据库。教师审核通过的发布快照控制学生可见内容，草稿不会直接成为学生课程。
 
 模型任务按正文、目录、教材与图谱公平轮询，单队列异常不会阻止其他队列。SIGTERM/SIGINT 后停止领取新任务，等待当前调用排空；Compose 为 worker 留出停止宽限期。Judge0 仍有独立通道。
+
+领取通过数据库条件更新或课程锁后的状态复核决定，同一任务只允许一个当前领取者；正文与教材还限制同一工作区同时运行一项任务。恢复须复核最新状态和租约，新鲜 running 任务不回收。教材、目录和正文仅复用已保存响应的检查点；没有响应的在途调用保留未知结果与费用预留。正文每个代码示例执行前后核对领取身份并续租、保存结果，恢复时按指纹补未完成的示例，已完成失败与历史审核证据保留。暂停阻止领取新 generation，当前 generation 可完成；Judge0 与图谱恢复为终态后，迟到 worker 不得改写该终态，图谱旧 worker 也不得继续发起新的预算预留。
+
+rc.7 的真实 PostgreSQL 双连接专项已在 16.16 通过 32 项，覆盖五通道领取、两任务推进、状态复核、新鲜任务保护、工作区互斥和恢复。外部 preflight 与执行边界使用 `test_mock`，不完成真实模型或 Judge0 调用，不证明生产容量或外部任务 exactly-once；外部调用与结果检查点提交之间仍存在在途未知窗口。题目验证的 API `BackgroundTasks` 不属于这五个通道，其并发恢复保护后续单独处理。复现命令与实际结果入口见[PostgreSQL 验收](POSTGRES_ACCEPTANCE.md)。
 
 迁移 `0017` 添加 `adaptive_learning_plans`，保存学生、课程、发布版、模式、轮次、偏好与 CAS 修订；`0018` 仅增加 `round_started_at`。GET 是无写入的事实投影；切换和升轮由服务器验证。闯关按稳定拓扑顺序推进；迭代三轮分别核对阅读覆盖、进入本轮后的练习，以及至少两题且含难度≥3的深化检查。历史通过与本轮通过分别统计。
 

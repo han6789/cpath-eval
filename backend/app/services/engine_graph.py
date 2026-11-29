@@ -103,10 +103,15 @@ def process_next(factory):
                 raise EngineUnavailable("资料或发布版已变化，请基于当前范围重新排队。", code="engine_scope_changed")
             with engine_budget.bind(db, job_id):
                 er.build_course_index(db, job.course_id, docs, graph=True)
-            job.status, job.error = "succeeded", ""
+            status, error = "succeeded", ""
         except Exception as exc:
-            job.status = "failed"
-            job.error = str(exc)[:280] if isinstance(exc, (EngineUnavailable, HTTPException)) else "图谱任务失败，请检查服务日志与费用记录。"
+            db.rollback()
+            status = "failed"
+            error = str(exc)[:280] if isinstance(exc, (EngineUnavailable, HTTPException)) else "图谱任务失败，请检查服务日志与费用记录。"
+        # The same job is never requeued after recovery; a retry has a new id.
+        # Late success or failure cannot overwrite another worker's terminal state.
+        db.execute(update(EngineGraphJob).where(EngineGraphJob.id == job_id, EngineGraphJob.status == "running")
+                   .values(status=status, error=error))
         db.commit()
     return True
 
