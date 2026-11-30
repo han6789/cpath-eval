@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, LogOut, Network, Settings2 } from "lucide-react";
+import { ArrowRight, BookOpen, LogOut, Settings2 } from "lucide-react";
 import { api } from "../api";
 import { Loading } from "../components";
 import ErrorBoundary from "../ErrorBoundary";
@@ -74,11 +74,15 @@ export function WorkspaceShell({
       </a>
       <aside className="sidebar">
         <NavLink className="brand" to={home}>
-          <span className="brand-icon">
-            <Network size={24} />
+          <span className="brand-icon" aria-hidden="true">
+            <svg className="brand-mark" viewBox="0 0 32 32" fill="none">
+              <path d="M23.8 8.2a10.8 10.8 0 1 0 .1 15.5M10 19.2l4.1-7 7.8 13M11.5 14h7.8M8 24.2h6.7" />
+              <circle cx="22" cy="7.8" r="2.1" />
+              <circle cx="9.2" cy="24.4" r="2.1" />
+            </svg>
           </span>
           <span>
-            CPathEval<small>把知识变成能力</small>
+            CPathEval<small>课程 · 代码 · 理解</small>
           </span>
         </NavLink>
         <details className="mobile-account" ref={account} onKeyDown={event => {
@@ -107,7 +111,7 @@ export function WorkspaceShell({
           </div>
         </details>
         <div className="workspace-label">{title}</div>
-        <nav>{navigation(currentScope)}</nav>
+        <nav aria-label={kind === "teacher" ? "教学工作区导航" : "学习空间导航"}>{navigation(currentScope)}</nav>
         <div className="sidebar-bottom">
           <div className="course-mini">
             <BookOpen size={20} />
@@ -145,12 +149,14 @@ export function WorkspaceShell({
       </aside>
       <div className="main-shell">
         <header className="topbar">
-          <div className="breadcrumb">
+          <div className="breadcrumb" role="group" aria-label="当前位置">
             <NavLink to={home}>{title}</NavLink>
-            <span>/</span>
-            {practice
-              ? "编程练习"
-              : course?.title || (scope.courseId ? "课程空间" : kind === "teacher" ? "教学工作台" : "学习中心")}
+            <span className="breadcrumb-divider" aria-hidden="true">/</span>
+            <span className="breadcrumb-current" aria-current="page">
+              {practice
+                ? "编程练习"
+                : course?.title || (scope.courseId ? "课程空间" : kind === "teacher" ? "教学工作台" : "学习中心")}
+            </span>
           </div>
           <NavLink
             className="workspace-help"
@@ -167,7 +173,7 @@ export function WorkspaceShell({
         {scope.courseId && (
           <div className="workspace-coursebar">
             <label>
-              当前课程
+              <span className="workspace-course-label">当前课程</span>
               <select
                 aria-label="切换工作区课程"
                 value={scope.courseId}

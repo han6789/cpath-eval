@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 650" fill="none">
+  <defs>
+    <pattern id="grain" width="48" height="48" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="12" r=".7" fill="#e7d8b7" opacity=".34"/>
+      <circle cx="34" cy="38" r=".55" fill="#e7d8b7" opacity=".22"/>
+      <path d="M15 4h2M39 19h1M8 43h2" stroke="#e7d8b7" stroke-width=".55" opacity=".24"/>
+    </pattern>
+    <pattern id="hatch" width="10" height="10" patternTransform="rotate(42)" patternUnits="userSpaceOnUse">
+      <path d="M0 0v10" stroke="#d6bf87" stroke-width=".5" opacity=".32"/>
+    </pattern>
+  </defs>
+  <path d="M0 0h780v650H0z" fill="url(#grain)"/>
+  <g stroke="#d3c59c" stroke-width="1" opacity=".2">
+    <path d="M79 323c64-104 151-151 264-140 97 10 131 87 232 59 78-21 118-79 185-72"/>
+    <path d="M43 343c78-124 177-177 300-163 101 12 137 81 235 56 78-20 122-71 191-64"/>
+    <path d="M7 363c91-145 202-203 335-187 106 13 144 74 238 52 77-18 126-62 193-56"/>
+    <path d="M-26 383c104-165 227-229 370-211 111 14 150 68 242 48 75-16 131-54 196-47"/>
+    <path d="M-55 403C62 217 197 146 350 166c116 15 156 62 245 44 72-14 135-45 197-38"/>
+  </g>
+  <path d="M171 410c54-1 74-105 150-111 81-7 88 111 161 121 68 9 92-66 147-65 43 0 61 31 86 35" stroke="#dfa25d" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 8"/>
+  <path d="M171 410c54-1 74-105 150-111 81-7 88 111 161 121 68 9 92-66 147-65 43 0 61 31 86 35" stroke="url(#hatch)" stroke-width="7" opacity=".27"/>
+  <g>
+    <circle cx="171" cy="410" r="23" fill="#c85d43"/>
+    <circle cx="171" cy="410" r="29" stroke="#e0b47a" stroke-width="1" opacity=".8"/>
+    <path d="M164 410h14M171 403v14" stroke="#f6ead1" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="321" cy="299" r="18" fill="#d3ad62"/>
+    <circle cx="321" cy="299" r="24" stroke="#f2dca9" stroke-width="1" opacity=".76"/>
+    <path d="M314 303c3-7 8-8 14-7M319 290h7" stroke="#244d41" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="482" cy="420" r="25" fill="#eee4ce"/>
+    <circle cx="482" cy="420" r="31" stroke="#d4b878" stroke-width="1" opacity=".82"/>
+    <path d="M473 422v-6l9-6 9 6v6M477 422v-5h10v5" stroke="#35584a" stroke-width="1.4" stroke-linejoin="round"/>
+    <circle cx="635" cy="355" r="17" fill="#c85d43"/>
+    <circle cx="635" cy="355" r="23" stroke="#e3bf86" stroke-width="1" opacity=".8"/>
+    <path d="m629 355 4 4 8-9" stroke="#fff1dc" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g font-family="Georgia, serif" fill="#e0c99a">
+    <text x="136" y="464" font-size="12" letter-spacing="1.4">OBSERVE</text>
+    <text x="292" y="253" font-size="12" letter-spacing="1.4">TRY</text>
+    <text x="453" y="476" font-size="12" letter-spacing="1.4">PRACTISE</text>
+    <text x="605" y="318" font-size="12" letter-spacing="1.4">RETURN</text>
+  </g>
+  <g opacity=".48" stroke="#d4c69d" stroke-width="1">
+    <path d="M548 134h131M548 143h88M548 152h112"/>
+    <path d="M77 530h130M77 539h90M77 548h118"/>
+    <path d="M698 561h22M709 550v22"/>
+  </g>
+  <g font-family="monospace" font-size="13" fill="#cf9773" opacity=".82">
+    <text x="554" y="186">if (curious) {</text>
+    <text x="570" y="205">learn_again();</text>
+    <text x="554" y="224">}</text>
+  </g>
+</svg>

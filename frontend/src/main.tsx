@@ -6,6 +6,8 @@ import App from "./App";
 import "./styles.css";
 import "./product.css";
 import "./design-system.css";
+import "./atelier.css";
+import "./shell-atelier.css";
 const client = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, staleTime: 20000, refetchOnWindowFocus: false },

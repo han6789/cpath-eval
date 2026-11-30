@@ -1,0 +1,305 @@
+/* The fieldbook shell: a legible frame around the learning work itself. */
+.workspace-shell .sidebar .brand {
+  min-height: 44px;
+  font-family: "Aptos", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+}
+
+.workspace-shell .sidebar .brand-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  color: #edc579;
+  border: 1px solid #d0aa68;
+  border-radius: 50%;
+  background: transparent;
+  transform: none;
+}
+
+.workspace-shell .sidebar .brand-mark {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workspace-shell .sidebar .brand-mark :is(path, circle) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+}
+
+.workspace-shell .sidebar .brand small {
+  display: block;
+  margin-top: 5px;
+  color: #c8d0bb;
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: .055em;
+}
+
+.workspace-shell .sidebar .workspace-label {
+  margin: 32px 12px 12px;
+  color: #bdc8b3;
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: .055em;
+}
+
+.workspace-shell .sidebar nav {
+  display: grid;
+  gap: 4px;
+}
+
+.workspace-shell .sidebar nav > a {
+  min-height: 46px;
+  padding: 10px 11px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.workspace-shell .sidebar .nav-extras :is(summary, a) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workspace-shell .sidebar .course-mini {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.workspace-shell .sidebar :is(.course-mini, .user-block) small {
+  margin-top: 4px;
+  color: #c0c9b5;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.workspace-shell .sidebar .user-block {
+  min-height: 52px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.workspace-shell .sidebar .user-block > span:not(.avatar) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-shell .sidebar .avatar { flex-shrink: 0; }
+
+.workspace-shell .sidebar .logout {
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 8px 5px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workspace-shell .sidebar :is(a, button, summary):focus-visible {
+  outline-color: #edc579;
+}
+
+.workspace-shell .topbar {
+  min-height: 68px;
+  padding-block: 10px;
+}
+
+.workspace-shell .breadcrumb {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  color: #596457;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.workspace-shell .breadcrumb > a {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 44px;
+}
+
+.workspace-shell .breadcrumb > span { margin: 0; }
+.workspace-shell .breadcrumb .breadcrumb-divider { color: #68735f; }
+.workspace-shell .breadcrumb .breadcrumb-current { min-width: 0; overflow-wrap: anywhere; color: #596457; }
+
+.workspace-shell .workspace-help {
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workspace-shell .workspace-coursebar { gap: 8px 20px; }
+
+.workspace-shell .workspace-coursebar label {
+  flex: 1 1 320px;
+  max-width: 620px;
+  color: #53604f;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.workspace-shell .workspace-course-label { flex-shrink: 0; }
+
+.workspace-shell .workspace-coursebar select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-width: 420px;
+  padding-block: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.workspace-shell .workspace-edition {
+  color: #5d6757;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.workspace-shell .workspace-coursebar > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workspace-shell .main-shell > footer {
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: #5d6757;
+  font-size: 12px;
+  line-height: 1.7;
+  letter-spacing: 0;
+}
+
+.workspace-shell .main-shell > footer span { color: #69725f; }
+
+@media (max-width: 650px) {
+  .workspace-shell .sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0 12px;
+    position: relative;
+    inset: auto;
+    padding: 16px 18px 10px;
+  }
+
+  .workspace-shell .sidebar > .brand {
+    grid-area: 1 / 1;
+    align-self: start;
+    width: fit-content;
+    margin-bottom: 0;
+    gap: 10px;
+    font-size: 20px;
+  }
+
+  .workspace-shell .sidebar .brand small { font-size: 12px; }
+
+  /* The summary stays in the header; its expanded menu adds real page height. */
+  .workspace-shell .sidebar .mobile-account {
+    grid-area: 1 / 1 / 2 / -1;
+    display: block;
+    position: static;
+    align-self: start;
+    min-width: 0;
+    width: 100%;
+    pointer-events: none;
+  }
+
+  .workspace-shell .sidebar .mobile-account summary {
+    justify-content: center;
+    width: 64px;
+    min-height: 44px;
+    margin-left: auto;
+    padding: 4px;
+    color: #f3edda;
+    border-radius: 2px;
+    pointer-events: auto;
+  }
+
+  .workspace-shell .sidebar .mobile-account-menu {
+    position: static;
+    width: 100%;
+    margin-top: 12px;
+    padding: 10px;
+    color: #f3edda;
+    border: 1px solid #61735e;
+    border-radius: 2px;
+    background: #29483b;
+    box-shadow: none;
+    pointer-events: auto;
+  }
+
+  .workspace-shell .sidebar .mobile-account-menu p {
+    color: #f3edda;
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .workspace-shell .sidebar .mobile-account-menu p span {
+    color: #c5cdb8;
+    font-size: 12px;
+  }
+
+  .workspace-shell .sidebar .mobile-account-menu :is(a, button) {
+    min-height: 44px;
+    color: #f8f2e2;
+    border-radius: 2px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .workspace-shell .sidebar .mobile-account-menu :is(a, button):hover {
+    background: #365647;
+  }
+
+  .workspace-shell .sidebar > nav {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin: 0 -4px;
+    padding: 12px 4px 6px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #819174 transparent;
+  }
+
+  .workspace-shell .sidebar nav > a {
+    flex: 0 0 auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 9px 12px;
+    gap: 7px;
+    font-size: 13px;
+  }
+
+  .workspace-shell .sidebar nav > a:hover { transform: none; }
+
+  .workspace-shell .topbar { min-height: 64px; padding-block: 8px; }
+  .workspace-shell .topbar .breadcrumb { display: flex; font-size: 13px; }
+  .workspace-shell .workspace-help { font-size: 13px; }
+
+  .workspace-shell .workspace-coursebar { gap: 4px 14px; }
+  .workspace-shell .workspace-coursebar label { flex-basis: 100%; max-width: none; }
+  .workspace-shell .workspace-coursebar select { width: 0; max-width: none; }
+
+  .workspace-shell .main-shell > footer { margin-inline: 19px; }
+}

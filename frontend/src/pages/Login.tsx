@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Network, ArrowRight, ShieldCheck, Code2, Route, BookOpen, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, ShieldCheck, Code2, Route, BookOpen, Eye, EyeOff } from "lucide-react";
 import { post } from "../api";
 import { ErrorBox } from "../components";
 import type { User } from "../types";
+import "./login-visual.css";
 export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
@@ -28,24 +29,28 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
     }
   }
   return (
-    <div className="login-page">
+    <div className="login-page login-fieldbook">
       <div className="login-story">
-        <div className="brand">
-          <span className="brand-icon">
-            <Network />
+        <div className="brand login-brand">
+          <span className="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M23.8 8.2a10.8 10.8 0 1 0 .1 15.5M10 19.2l4.1-7 7.8 13M11.5 14h7.8M8 24.2h6.7" />
+              <circle cx="22" cy="7.8" r="2.1" />
+              <circle cx="9.2" cy="24.4" r="2.1" />
+            </svg>
           </span>
-          CPathEval
+          <span>CPathEval<small>课程 · 代码 · 理解</small></span>
         </div>
-        <p className="eyebrow">LEARN · PRACTICE · GROW</p>
+        <p className="eyebrow"><span>学习札记</span><i /> FIELD NOTES · 01</p>
         <h1>
-          从理解一个知识点，
+          把所学的，
           <br />
-          到写好每一行代码。
+          写进自己的路径里。
         </h1>
         <p>
-          课程、练习与 AI 学伴，在一个学习空间里连接。
+          从课程中找到线索，在代码里验证理解。
           <br />
-          找到适合自己的节奏，一步一步把知识变成能力。
+          下一步，也由你自己选择。
         </p>
         <div className="login-features">
           <span>
@@ -62,15 +67,17 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
           </span>
         </div>
         <div className="login-learning-path" aria-label="学习体验">
-          <span className="studio-overline">从这里，开启下一步</span>
+          <span className="studio-overline">一段学习，三种记法</span>
           <div><span><BookOpen size={19} /></span><p><strong>学有方向</strong><small>跟着课程循序学习，随时接着上次的进度。</small></p></div>
           <div><span><Code2 size={19} /></span><p><strong>练有反馈</strong><small>动手写代码，在真实练习中检查理解。</small></p></div>
           <div><span><Route size={19} /></span><p><strong>回顾有节奏</strong><small>逐步闯关或螺旋巩固，选择适合自己的方式。</small></p></div>
         </div>
+        <img className="login-atlas-art" src="/art/login-atlas.svg" alt="" aria-hidden="true" />
+        <span className="login-folio" aria-hidden="true">C / 01</span>
       </div>
       <div className="login-form-wrap">
         <form className="login-card" onSubmit={submit} aria-busy={busy}>
-          <span className="eyebrow">欢迎回到学习空间</span>
+          <span className="eyebrow"><i />欢迎回来</span>
           <h2>登录 CPathEval</h2>
           <p className="muted">教师与学生使用自己的账户登录</p>
           <label>
