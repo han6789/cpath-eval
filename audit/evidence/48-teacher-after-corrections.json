@@ -1,0 +1,116 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "version": "adaptive-overview.v1",
+      "course_id": "test_mock_adaptive_course",
+      "edition_id": "test_mock_edition_1",
+      "students": [
+        {
+          "id": "be294b5ed3ca40f1aec31f13c9df9c79",
+          "display_name": "test_mock 普通学生3",
+          "status": "active",
+          "mode": "spiral",
+          "level": "standard",
+          "revision": 3,
+          "round": 3,
+          "completed": 3,
+          "total": 3,
+          "current_title": null,
+          "needs_support": false,
+          "review_due_count": 0,
+          "support_concepts": 0,
+          "observed_concepts": 3,
+          "execution_support_count": 0,
+          "data_available": true,
+          "detail_href": "/teacher/analytics?course=test_mock_adaptive_course&student=be294b5ed3ca40f1aec31f13c9df9c79",
+          "actions": [
+            {
+              "label": "查看学生记录",
+              "href": "/teacher/analytics?course=test_mock_adaptive_course&student=be294b5ed3ca40f1aec31f13c9df9c79"
+            }
+          ]
+        },
+        {
+          "id": "test_mock_student2",
+          "display_name": "另一位演示学生",
+          "status": "active",
+          "mode": "checkpoint",
+          "level": "standard",
+          "revision": 0,
+          "round": 1,
+          "completed": 3,
+          "total": 3,
+          "current_title": null,
+          "needs_support": false,
+          "review_due_count": 0,
+          "support_concepts": 0,
+          "observed_concepts": 3,
+          "execution_support_count": 0,
+          "data_available": true,
+          "detail_href": "/teacher/analytics?course=test_mock_adaptive_course&student=test_mock_student2",
+          "actions": [
+            {
+              "label": "查看学生记录",
+              "href": "/teacher/analytics?course=test_mock_adaptive_course&student=test_mock_student2"
+            }
+          ]
+        },
+        {
+          "id": "test_mock_student",
+          "display_name": "演示学生",
+          "status": "active",
+          "mode": "checkpoint",
+          "level": "standard",
+          "revision": 1,
+          "round": 1,
+          "completed": 1,
+          "total": 3,
+          "current_title": "条件判断",
+          "needs_support": false,
+          "review_due_count": 0,
+          "support_concepts": 0,
+          "observed_concepts": 1,
+          "execution_support_count": 0,
+          "data_available": true,
+          "detail_href": "/teacher/analytics?course=test_mock_adaptive_course&student=test_mock_student",
+          "actions": [
+            {
+              "label": "查看学生记录",
+              "href": "/teacher/analytics?course=test_mock_adaptive_course&student=test_mock_student"
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "students": 3,
+        "started": 3,
+        "needs_support": 0
+      },
+      "gaps": [],
+      "content_gaps": [],
+      "interventions": {
+        "review_due_students": 0,
+        "observed_concepts": 7,
+        "content_gaps": 0
+      },
+      "actions": [
+        {
+          "label": "核对并修改课程",
+          "href": "/teacher/courses/test_mock_adaptive_course/curriculum?tool=edit&editor=lessons"
+        },
+        {
+          "label": "补充本课检查题",
+          "href": "/teacher/courses/test_mock_adaptive_course/problems"
+        }
+      ],
+      "notices": [
+        "仅依据当前公开题目修订的客观题作答和正式 Judge0 提交调整建议；阅读、聊天和自测不计作能力证据。",
+        "未开始学习的学生不标注能力等级；基础巩固是支持建议，不是能力诊断。",
+        "课程内容缺口按知识点去重，与学生人数和选课重复无关；复习到期不会撤销已完成进度。"
+      ]
+    },
+    "meta": {},
+    "error": null
+  }
+}

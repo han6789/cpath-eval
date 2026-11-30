@@ -1,0 +1,759 @@
+{
+  "created_at": "2026-11-30T20:02:15.963639+08:00",
+  "kind": "audit_delivery_sha256_manifest",
+  "scope": "audit/** plus docs/IMPLEMENTATION_STATUS.md; excludes this manifest itself",
+  "file_count": 150,
+  "bytes": 8777519,
+  "files": [
+    {
+      "path": "audit/ADAPTIVE_MECHANISM.md",
+      "bytes": 24615,
+      "sha256": "af5c81e34e5370ef191c27ac08a42a08f53e3d544e1b3a90286e0a014f7fb046"
+    },
+    {
+      "path": "audit/evidence/01-login-no-registration.png",
+      "bytes": 81842,
+      "sha256": "e2de32549fd74acdb8f331736cd1e71964e5ac7af2e96a0841805c4e4768f4d8"
+    },
+    {
+      "path": "audit/evidence/01-login-no-registration.txt",
+      "bytes": 489,
+      "sha256": "f0452b63a9c2c8dd7878c48be8ae8c98377a8ed80ea14d2297dc2f4b10cae8a3"
+    },
+    {
+      "path": "audit/evidence/02-student-courses.png",
+      "bytes": 95782,
+      "sha256": "83a20b0ed575af8f545a2f3151e30a959d9c0e5ec2309f2b1e30d85d46e3ce3d"
+    },
+    {
+      "path": "audit/evidence/02-student-courses.txt",
+      "bytes": 1547,
+      "sha256": "a062ae1753d0d522f9c7c50837ca0391ae8d7e5792875d59c0a0915d1bf39c45"
+    },
+    {
+      "path": "audit/evidence/03-course-enter-no-diagnostic.png",
+      "bytes": 154433,
+      "sha256": "0b2a53da6bd3ff55435b24f92c45c0ec089ee64e2662b3bc0e1271ff54dfe75a"
+    },
+    {
+      "path": "audit/evidence/03-course-enter-no-diagnostic.txt",
+      "bytes": 1804,
+      "sha256": "a9eed57b33a20f6580abeb1e1777239c2dcd08304502f170f98c3c76ea0e27c4"
+    },
+    {
+      "path": "audit/evidence/04-fresh-checkpoint-plan.png",
+      "bytes": 210896,
+      "sha256": "0cc9dca1432c3d8962f0e21c66b504cb8c5580a07ff5a4a9b95014654bcdc2d6"
+    },
+    {
+      "path": "audit/evidence/04-fresh-checkpoint-plan.txt",
+      "bytes": 3032,
+      "sha256": "0a008922ed9474242fcac5f16d57fda37f3e3977705fe3492d1a41568f3ee447"
+    },
+    {
+      "path": "audit/evidence/04-initial-plan.json",
+      "bytes": 14961,
+      "sha256": "061a0cc92be16b4b570d565b21ebfa2e40b1a1590f7b5794e3f17b3c212ccb76"
+    },
+    {
+      "path": "audit/evidence/06-student-saved-plan.json",
+      "bytes": 14961,
+      "sha256": "70d5cda8a6d42854d99349853969453bbde16778e9cf08028cff5cc210d73256"
+    },
+    {
+      "path": "audit/evidence/06-student-saved-plan.png",
+      "bytes": 204752,
+      "sha256": "a0dad49522004f76ae8af8319d5dc7e7ceb411a699243c0adb19e9ff7cfbbea8"
+    },
+    {
+      "path": "audit/evidence/06-student-saved-plan.txt",
+      "bytes": 2940,
+      "sha256": "886b63f96dab983d93acc5c1081d5a873a69d71cfd1d1d441b16491678e30c54"
+    },
+    {
+      "path": "audit/evidence/07-wrong-answer-feedback.png",
+      "bytes": 96481,
+      "sha256": "55b5e8394a016a6ab611e28067135ed933139db932a23a9da2292300aaa43fb1"
+    },
+    {
+      "path": "audit/evidence/07-wrong-answer-feedback.txt",
+      "bytes": 1205,
+      "sha256": "01251b3078636e3cea1ec6c9b5892d63fab118c7acd79d896649a83cdc13ec27"
+    },
+    {
+      "path": "audit/evidence/08-after-one-wrong.json",
+      "bytes": 15341,
+      "sha256": "12d4363f82506cbe31c87283d8683b28d043b7285a4daeaef4087d44ed2f89aa"
+    },
+    {
+      "path": "audit/evidence/08-after-one-wrong.png",
+      "bytes": 209671,
+      "sha256": "4f3c520bb4b9d57b6d9a2651c1a5bf9b76ed4735ebda0155840aa7d6b91d375c"
+    },
+    {
+      "path": "audit/evidence/08-after-one-wrong.txt",
+      "bytes": 3122,
+      "sha256": "d09b206cf9bd4cedc6d06a8bba48db01ef1c8ea462bfc8798fdeb33930217e60"
+    },
+    {
+      "path": "audit/evidence/09-same-question-retry.json",
+      "bytes": 15341,
+      "sha256": "bfcc2cfc6354d71ce7c198320a4d88e9e5a74da1f645a0cf032a945ad7e3b402"
+    },
+    {
+      "path": "audit/evidence/09-same-question-retry.png",
+      "bytes": 209671,
+      "sha256": "4f3c520bb4b9d57b6d9a2651c1a5bf9b76ed4735ebda0155840aa7d6b91d375c"
+    },
+    {
+      "path": "audit/evidence/09-same-question-retry.txt",
+      "bytes": 3122,
+      "sha256": "d09b206cf9bd4cedc6d06a8bba48db01ef1c8ea462bfc8798fdeb33930217e60"
+    },
+    {
+      "path": "audit/evidence/10-struggling-after-three-distinct-errors.json",
+      "bytes": 15366,
+      "sha256": "5cff8d265da640e231cccca38446246b2ce4c3c80942e5ac8f8099623411769f"
+    },
+    {
+      "path": "audit/evidence/10-struggling-after-three-distinct-errors.png",
+      "bytes": 210179,
+      "sha256": "16f49779621842c735885db82b705cdaadc6a2b1836f229fc99600a8570fdf47"
+    },
+    {
+      "path": "audit/evidence/10-struggling-after-three-distinct-errors.txt",
+      "bytes": 3128,
+      "sha256": "c7effaec60e9ef1478aa174606509fec4ecedc584018d2d176250d070ff648bc"
+    },
+    {
+      "path": "audit/evidence/11-struggling-reading-scaffold.png",
+      "bytes": 203978,
+      "sha256": "48c4065bfae68625cd0b78c1c9f08a4c87edc695a4ac590d25c93e9548a31a90"
+    },
+    {
+      "path": "audit/evidence/11-struggling-reading-scaffold.txt",
+      "bytes": 2566,
+      "sha256": "d8ac3175b48f09558bb3647b5d70de72fa2a5819961ee20399eb1d9c5e58aba4"
+    },
+    {
+      "path": "audit/evidence/12-excellent-fresh-plan.json",
+      "bytes": 14961,
+      "sha256": "061a0cc92be16b4b570d565b21ebfa2e40b1a1590f7b5794e3f17b3c212ccb76"
+    },
+    {
+      "path": "audit/evidence/12-excellent-fresh-plan.png",
+      "bytes": 211416,
+      "sha256": "63aa98c5c6e918a8bf71f5b92324c73ad48c2456faa047c3f610b52731311a67"
+    },
+    {
+      "path": "audit/evidence/12-excellent-fresh-plan.txt",
+      "bytes": 3037,
+      "sha256": "fba51627242694bbd80274c370759eb0c31bc14c3917c8946dfdf0d50b406970"
+    },
+    {
+      "path": "audit/evidence/13-excellent-after-two-correct.json",
+      "bytes": 15082,
+      "sha256": "fd5769d3fa520cfd469ff38691a64b777b3c0b29fd5a42406178a6d708272e08"
+    },
+    {
+      "path": "audit/evidence/13-excellent-after-two-correct.png",
+      "bytes": 210166,
+      "sha256": "ca5607392a10c9f3859731f8b029ee12ae1b5099188d7ebf1ef605f752d6f1c8"
+    },
+    {
+      "path": "audit/evidence/13-excellent-after-two-correct.txt",
+      "bytes": 2998,
+      "sha256": "a3f4d99cce18ad40b68ffbbc25361f2fdcdb8b22b22ca9104cce4486cf178ffb"
+    },
+    {
+      "path": "audit/evidence/14-excellent-after-three-correct.json",
+      "bytes": 15113,
+      "sha256": "6fe8f635d8a2746f4e327fad5c78850c791c6023c3992f52f739aa985c9db52c"
+    },
+    {
+      "path": "audit/evidence/14-excellent-after-three-correct.png",
+      "bytes": 208799,
+      "sha256": "4d59b7d57750afc10bcdaecfd215fc941dc0a53a85acc17f18980efd101c7935"
+    },
+    {
+      "path": "audit/evidence/14-excellent-after-three-correct.txt",
+      "bytes": 2998,
+      "sha256": "cbabfd5dd4708fd892e499d13f17ce590dd229018bfa2277ac0846a013121579"
+    },
+    {
+      "path": "audit/evidence/15-excellent-all-objectives-complete.json",
+      "bytes": 15416,
+      "sha256": "01e301b491927dacdabe5008b89d950493d2a76d0a895c3b3585f56c41efa528"
+    },
+    {
+      "path": "audit/evidence/15-excellent-all-objectives-complete.png",
+      "bytes": 171271,
+      "sha256": "10060376cbd14eb6e8e6d6211ba2c306f65f3885920c22660a9dee58e0cd517e"
+    },
+    {
+      "path": "audit/evidence/15-excellent-all-objectives-complete.txt",
+      "bytes": 2320,
+      "sha256": "80eacc3e51467a80e3ca18ee7a66143a7b6f41f34b25857caec42d5997657333"
+    },
+    {
+      "path": "audit/evidence/16-excellent-reading-scaffold.png",
+      "bytes": 177840,
+      "sha256": "4663c9aa8dc8e8b4a97ff85da0667fefbc1c6af56e58f7d889a7587ff803497f"
+    },
+    {
+      "path": "audit/evidence/16-excellent-reading-scaffold.txt",
+      "bytes": 2546,
+      "sha256": "7beee4718001e2bd5118115a4fbb641e59974270b527b28f3b3bc25548fe3bff"
+    },
+    {
+      "path": "audit/evidence/17-ordinary-fresh-plan.json",
+      "bytes": 14961,
+      "sha256": "061a0cc92be16b4b570d565b21ebfa2e40b1a1590f7b5794e3f17b3c212ccb76"
+    },
+    {
+      "path": "audit/evidence/17-ordinary-fresh-plan.png",
+      "bytes": 211799,
+      "sha256": "638d6543738172569a396077a927663f4c81bc4e4b14fa76edd29454168f25a3"
+    },
+    {
+      "path": "audit/evidence/17-ordinary-fresh-plan.txt",
+      "bytes": 3037,
+      "sha256": "33ee40c8ec4f9603984fa992fe437cf447670de28f8d6ac4273ad9e77d73494f"
+    },
+    {
+      "path": "audit/evidence/18-ordinary-two-correct.json",
+      "bytes": 15082,
+      "sha256": "02c8291c580c35073554429723c3851850cfaeadb591d031937c7d837aeabe40"
+    },
+    {
+      "path": "audit/evidence/18-ordinary-two-correct.png",
+      "bytes": 210646,
+      "sha256": "372df301948f339d133fee48e3866f5d042a6a45fa64493882988f1cb333c57b"
+    },
+    {
+      "path": "audit/evidence/18-ordinary-two-correct.txt",
+      "bytes": 2998,
+      "sha256": "ecdea3c11fb6dc2b1da80500b8964424159919e15a3495417032c7187ca0b27a"
+    },
+    {
+      "path": "audit/evidence/19-spiral-round1.json",
+      "bytes": 15027,
+      "sha256": "1c486efe4b5bb9348da37dc65b1c19d5ca0319be92074fa0f17e9a2d32163259"
+    },
+    {
+      "path": "audit/evidence/19-spiral-round1.png",
+      "bytes": 226839,
+      "sha256": "66412045aa37a1c06d315865a56403511afbd4f0e0e44ed0c061398441d50717"
+    },
+    {
+      "path": "audit/evidence/19-spiral-round1.txt",
+      "bytes": 3226,
+      "sha256": "9415f902fdc4267e8a2810c776ea36cfb70b40100d187fde392b27ba4ee564dd"
+    },
+    {
+      "path": "audit/evidence/20-spiral-reading-complete.json",
+      "bytes": 14987,
+      "sha256": "163645ae0bf21b312b2cd46b9d4eb26dc880eb399710b954e585bbf7b5e405f2"
+    },
+    {
+      "path": "audit/evidence/20-spiral-reading-complete.png",
+      "bytes": 224981,
+      "sha256": "4ccb4c0b5d8e2cacf1539450592e513c74d8938d1660fe0993c1b6739e58ed87"
+    },
+    {
+      "path": "audit/evidence/20-spiral-reading-complete.txt",
+      "bytes": 3164,
+      "sha256": "df1a4a8d50edbbfe7aca0444b1af77461a8b95b2ce4f0753ab5ff542bfafdef5"
+    },
+    {
+      "path": "audit/evidence/21-spiral-round2-old-passes-not-enough.json",
+      "bytes": 15056,
+      "sha256": "e8ea0394b4d3de8c6947dc01165713c38f8eea17ad13ae179a4210038141a645"
+    },
+    {
+      "path": "audit/evidence/21-spiral-round2-old-passes-not-enough.png",
+      "bytes": 228008,
+      "sha256": "ed07fdbdd9591001e85ed1fbd87df02cff6e3404ae89c8103767ff4d45e810c7"
+    },
+    {
+      "path": "audit/evidence/21-spiral-round2-old-passes-not-enough.txt",
+      "bytes": 3173,
+      "sha256": "1c3719364e95edb05a762d528d2c411bf14f8f3ab59dc708144a82576c03a50a"
+    },
+    {
+      "path": "audit/evidence/22-spiral-round2-complete.json",
+      "bytes": 15434,
+      "sha256": "2b1db30c20a85720d55665965a7c33e9cf528f73fb9b4b15ce8e5de8e61521f8"
+    },
+    {
+      "path": "audit/evidence/22-spiral-round2-complete.png",
+      "bytes": 228818,
+      "sha256": "3de623a865a7c4ccbd25ed938b6578a41844d070ca9a32c200960d1b816b3ec8"
+    },
+    {
+      "path": "audit/evidence/22-spiral-round2-complete.txt",
+      "bytes": 3201,
+      "sha256": "1009528fa7414b7a62040b22ded44549900e65790073664ad915c3d598a73794"
+    },
+    {
+      "path": "audit/evidence/23-spiral-round3-start.json",
+      "bytes": 15510,
+      "sha256": "40985072dddd9f487785b2614bb4b76c56abb093a945d89a66654c60b711e25d"
+    },
+    {
+      "path": "audit/evidence/23-spiral-round3-start.png",
+      "bytes": 228226,
+      "sha256": "f7f3c0acc2ee350baba6252ac98644d1081c1574e3399d22a57c1fea79621382"
+    },
+    {
+      "path": "audit/evidence/23-spiral-round3-start.txt",
+      "bytes": 3193,
+      "sha256": "d09eadbbf6a2f46cc88f96ce4b10ea3a254919f53861b0c1e20578ca1ba20fdb"
+    },
+    {
+      "path": "audit/evidence/24-spiral-round3-complete.json",
+      "bytes": 15442,
+      "sha256": "9dd8979bd5da4afa047cd771937bf6992ab70f7a7d57a670cd3e2771ffe3e85e"
+    },
+    {
+      "path": "audit/evidence/24-spiral-round3-complete.png",
+      "bytes": 224075,
+      "sha256": "19af641139217e3318ba8531f41694278b918f1b1b5a865552f5aaeaf96989a5"
+    },
+    {
+      "path": "audit/evidence/24-spiral-round3-complete.txt",
+      "bytes": 3125,
+      "sha256": "e834502fe4acbbe61e05f3162eca6d44a30a0d41d9b156d393f686706dc4c877"
+    },
+    {
+      "path": "audit/evidence/25-ordinary-learning-report.png",
+      "bytes": 148057,
+      "sha256": "2a36b96317fe74e828a7a20cd888311c5eaf55ae7a6d21795e9445747230e2f4"
+    },
+    {
+      "path": "audit/evidence/25-ordinary-learning-report.txt",
+      "bytes": 1919,
+      "sha256": "bfa21b7ea977683cdcf8f4704807c9b34ccd7fcd7d869d64bd29cd7bf4f7dcb6"
+    },
+    {
+      "path": "audit/evidence/26-struggling-report-no-wrongbook.png",
+      "bytes": 116059,
+      "sha256": "4272c70765306f745cc4f52aa068451726dcbfa56c91b318e16b10655d614858"
+    },
+    {
+      "path": "audit/evidence/26-struggling-report-no-wrongbook.txt",
+      "bytes": 1487,
+      "sha256": "3f4aad5de0b4f3b2f8d5a0ec7890584be1ee73842596898136f7b958ce230bb3"
+    },
+    {
+      "path": "audit/evidence/26-student-report.json",
+      "bytes": 5250,
+      "sha256": "4effef37264a026c821c0929fadaf1532760bd1488bf78a58445ddcbe8776e46"
+    },
+    {
+      "path": "audit/evidence/27-student-teacher-api-denied.json",
+      "bytes": 167,
+      "sha256": "389dc2e11588c2d439248c5dd9727610b55cac3158ffd1bf18c97eb00c7aec01"
+    },
+    {
+      "path": "audit/evidence/28-teacher-adaptive-overview.json",
+      "bytes": 4786,
+      "sha256": "9ac0310e1a943df3b2540459383a625a62a98bd25118cca42350af59af34ae4a"
+    },
+    {
+      "path": "audit/evidence/28-teacher-overview-three-students.png",
+      "bytes": 161527,
+      "sha256": "8e586d74c02c4adc0768703dd58710963ed11dbd2d6bfaa661ac3bd5d267e192"
+    },
+    {
+      "path": "audit/evidence/28-teacher-overview-three-students.txt",
+      "bytes": 2579,
+      "sha256": "07406fbde53ac080a4eac10ce4f0101343ae6c133097f044dfaa0cb3269560d3"
+    },
+    {
+      "path": "audit/evidence/29-teacher-individual-no-knowledge-profile.png",
+      "bytes": 181031,
+      "sha256": "1e399d9292050c402d2ee48809ebf58b1d56fb2f58eaf6d62a80ec18e72b802e"
+    },
+    {
+      "path": "audit/evidence/29-teacher-individual-no-knowledge-profile.txt",
+      "bytes": 2704,
+      "sha256": "e66305a8e119d29a7e6fc2b07fab87d0184882b37b9e32fa0b0d6eecbeb96105"
+    },
+    {
+      "path": "audit/evidence/30-teacher-course-management.png",
+      "bytes": 100463,
+      "sha256": "c92c9e56c675de42e21fb53a4184728295966a0423eebab177d9c9b149602213"
+    },
+    {
+      "path": "audit/evidence/30-teacher-course-management.txt",
+      "bytes": 994,
+      "sha256": "66692f4bf210739534321f5c1a292b0105d1ec0fc036a40b0dc849eff1598aaf"
+    },
+    {
+      "path": "audit/evidence/31-create-course-existing-students-only.png",
+      "bytes": 134219,
+      "sha256": "5c4c49820bb65b48a409edb156effdc3fc1f550a6bd161d665fe9869c66b4553"
+    },
+    {
+      "path": "audit/evidence/31-create-course-existing-students-only.txt",
+      "bytes": 1271,
+      "sha256": "effde759410b9882e675e5310922c1bd3bb4d61a7910668dd4c9167c1687a458"
+    },
+    {
+      "path": "audit/evidence/32-created-course-ids.json",
+      "bytes": 109,
+      "sha256": "d480869336c0291b07ba5eef4d1c1bcb9d1f017710db9dcbe1734368a9c98907"
+    },
+    {
+      "path": "audit/evidence/32-new-course-authoring.png",
+      "bytes": 75278,
+      "sha256": "96def1641084a7344faa8c9c8f27e3cb333cded5b8ed591f9d4cdcf5aac77a41"
+    },
+    {
+      "path": "audit/evidence/32-new-course-authoring.txt",
+      "bytes": 1000,
+      "sha256": "d9ad19b76c1db18b8be519dd4ceb14d67d5a49809c40ba6edaa03acb3023d926"
+    },
+    {
+      "path": "audit/evidence/33-new-course-lesson-saved.png",
+      "bytes": 173194,
+      "sha256": "da0ad88193138f6e90b563b57bb68e32b5241c8952f212580754a8e2940be4a5"
+    },
+    {
+      "path": "audit/evidence/33-new-course-lesson-saved.txt",
+      "bytes": 3052,
+      "sha256": "ee2f89b61003b44f22dda331802860936c4ad4b850732dcf929c868abba2abc1"
+    },
+    {
+      "path": "audit/evidence/34-publish-preflight-no-practice.png",
+      "bytes": 233532,
+      "sha256": "4617ba0ac8a767938b5c2b5648577d56aa2d192de489e678377c276ab7aa95e4"
+    },
+    {
+      "path": "audit/evidence/34-publish-preflight-no-practice.txt",
+      "bytes": 3519,
+      "sha256": "104ab70e2cd919cd3a4157998a387d30b3d3ccd0ef63845c25592bc559d95013"
+    },
+    {
+      "path": "audit/evidence/35-course-published.png",
+      "bytes": 192134,
+      "sha256": "2f124b5af9c06e988059ac35818ffbc986b0b54a8cbe3cf00b1f94ec2d49825a"
+    },
+    {
+      "path": "audit/evidence/35-course-published.txt",
+      "bytes": 2980,
+      "sha256": "bbe03dc5600019ff8eefcfbbb9e7add5f4fe0f12da9b3cea27a5888a7e1517c3"
+    },
+    {
+      "path": "audit/evidence/36-course-enrollment-saved.png",
+      "bytes": 153986,
+      "sha256": "5000d274d73378ae81870f867a95432716b804b282b83046ea3ccdc10e92d7e4"
+    },
+    {
+      "path": "audit/evidence/36-course-enrollment-saved.txt",
+      "bytes": 1590,
+      "sha256": "602e7db6a07cbb9d786956f685c42c303559a4a384df24c8e48b561544275650"
+    },
+    {
+      "path": "audit/evidence/37-objective-created-published.png",
+      "bytes": 142979,
+      "sha256": "11e84e60dc76fc18d749f77f0c43e1833fa1e89962d902fc7678aa2613c0bf63"
+    },
+    {
+      "path": "audit/evidence/37-objective-created-published.txt",
+      "bytes": 1765,
+      "sha256": "fcea4145e73d575dadb69a953fc0ccc79017dbf06778f5bd9cb1c39196165ef1"
+    },
+    {
+      "path": "audit/evidence/38-unenrolled-access.json",
+      "bytes": 146,
+      "sha256": "c685220f4b06558d0b18b513fbe8f981183de3df30a840514d9b023972c08781"
+    },
+    {
+      "path": "audit/evidence/38-unenrolled-student.png",
+      "bytes": 38399,
+      "sha256": "812d992998a6e83739d949206a6829c3dbd781345ddaad3fc139639c2aba919c"
+    },
+    {
+      "path": "audit/evidence/38-unenrolled-student.txt",
+      "bytes": 15,
+      "sha256": "21bd738e0d7191a79734e976e49d15bafeb3f3385ae69620e52984d7da0e8c40"
+    },
+    {
+      "path": "audit/evidence/39-target-student-course-visible.png",
+      "bytes": 126428,
+      "sha256": "b12c1ff341caba956ae111958b726ad17581d0abe2620a863ccc2090f9c0387d"
+    },
+    {
+      "path": "audit/evidence/39-target-student-course-visible.txt",
+      "bytes": 1699,
+      "sha256": "ef732d77ed8bdf05619836100afa2c471c0da7218e69f23abc181016d91214fb"
+    },
+    {
+      "path": "audit/evidence/40-new-course-student-reading.png",
+      "bytes": 140227,
+      "sha256": "b767b7843080b5877fc13bbf3f23c3da4964d795b0bc1871e09f5a850bc234b4"
+    },
+    {
+      "path": "audit/evidence/40-new-course-student-reading.txt",
+      "bytes": 1694,
+      "sha256": "4879911492a5269b28080cf2d284d8e30889d94eead074cc3d3814b48433410d"
+    },
+    {
+      "path": "audit/evidence/41-new-course-reading-complete.png",
+      "bytes": 158861,
+      "sha256": "16f1534ea900b3e161966c9039c675be51344cf3c398579ef40113df8a495fe9"
+    },
+    {
+      "path": "audit/evidence/41-new-course-reading-complete.txt",
+      "bytes": 2213,
+      "sha256": "fe4056b23e4e9e40af21e2a8c65ed4b1b3434c89b3d8cd5c8d3e6bd73946cf31"
+    },
+    {
+      "path": "audit/evidence/42-new-course-objective-complete.png",
+      "bytes": 71117,
+      "sha256": "36081c1066d8d092fb42a702dd886fd14144a21f3e412caa7c74917e30ba3c67"
+    },
+    {
+      "path": "audit/evidence/42-new-course-objective-complete.txt",
+      "bytes": 962,
+      "sha256": "ffb9f25ee0d71c3b48ff21253045156cae78fba015c062df1256ab2c5b2a8993"
+    },
+    {
+      "path": "audit/evidence/42-new-course-plan.json",
+      "bytes": 4907,
+      "sha256": "bdb69b45201135254318c60c921c727642aeef5b3e772848fd23e60afcc4da10"
+    },
+    {
+      "path": "audit/evidence/43-teacher-new-course-api.json",
+      "bytes": 2800,
+      "sha256": "af0aae276d61fc99ab52c1742d89120d157571425ec32129a4655ab6f7ec5319"
+    },
+    {
+      "path": "audit/evidence/43-teacher-new-course-learning-synced.png",
+      "bytes": 140137,
+      "sha256": "637ea564e47272d7f71e9f252fd170d8b30515002d18d6cae8230ca94f484525"
+    },
+    {
+      "path": "audit/evidence/43-teacher-new-course-learning-synced.txt",
+      "bytes": 2181,
+      "sha256": "a08a73aeb7ce0197be420bc57246c2f47f9e5f15a2c9c5ad517121def40a4593"
+    },
+    {
+      "path": "audit/evidence/44-teacher-resources-external-disabled.png",
+      "bytes": 80271,
+      "sha256": "a98e06cb27771755342929e2d1811728d02f64a9b6b45215b67e1c67b1537bd6"
+    },
+    {
+      "path": "audit/evidence/44-teacher-resources-external-disabled.txt",
+      "bytes": 838,
+      "sha256": "ec5ce9c912021bfdf67d768c9147029cce5d9fce7bba1c40460a4c9e323f9478"
+    },
+    {
+      "path": "audit/evidence/45-resource-upload-result.png",
+      "bytes": 118738,
+      "sha256": "1c1b8a55f431f2335aaf42e8330bbac0a67f6c80e473b71444a384849d91919f"
+    },
+    {
+      "path": "audit/evidence/45-resource-upload-result.txt",
+      "bytes": 1686,
+      "sha256": "978f60aeeb6622d814052faa7b397b69e52f692249754dddd1ec67b49839b6ee"
+    },
+    {
+      "path": "audit/evidence/46-resource-list-parsed-index-disabled.png",
+      "bytes": 106975,
+      "sha256": "282a20f5d467bc6655fb783cf435e8f8049d04aa51f3b93511588f64d1d6ca3f"
+    },
+    {
+      "path": "audit/evidence/46-resource-list-parsed-index-disabled.txt",
+      "bytes": 1817,
+      "sha256": "50c72a0411aa935327d7a1d0bf2638792b9d10dd2d442c59723fa69c5698eecf"
+    },
+    {
+      "path": "audit/evidence/47-struggling-corrected-all.json",
+      "bytes": 15209,
+      "sha256": "a2e8038223cde163a0710a28da97356411b05a27eaf4358e8bef91eece285b96"
+    },
+    {
+      "path": "audit/evidence/47-struggling-corrected-all.png",
+      "bytes": 202450,
+      "sha256": "251b993f010e82ced5cdd2714b64de8ed3f244a08789359cf08cf2da103a6f27"
+    },
+    {
+      "path": "audit/evidence/47-struggling-corrected-all.txt",
+      "bytes": 2901,
+      "sha256": "1aa0e9448bfec707695fbb1edb85dc87b78ae0599ddc3d5d1ea35150d622a026"
+    },
+    {
+      "path": "audit/evidence/48-teacher-after-corrections.json",
+      "bytes": 3876,
+      "sha256": "1a15418c95bc47cbd9f63166d2cbc4886a9f6d647e26ffcfba96a94530a03ed7"
+    },
+    {
+      "path": "audit/evidence/48-teacher-after-corrections.png",
+      "bytes": 149103,
+      "sha256": "3704b84148b42bd28bf5c1bbed03a3e5b48468670a8ee2b5be1d175a22ba545b"
+    },
+    {
+      "path": "audit/evidence/48-teacher-after-corrections.txt",
+      "bytes": 2367,
+      "sha256": "e97203abebc89c25bfe2bb9dc2cfce9952dbffc2dda8963af7986fe138cebd2f"
+    },
+    {
+      "path": "audit/evidence/49-after-api-restart-persistence.png",
+      "bytes": 149103,
+      "sha256": "3704b84148b42bd28bf5c1bbed03a3e5b48468670a8ee2b5be1d175a22ba545b"
+    },
+    {
+      "path": "audit/evidence/49-after-api-restart-persistence.txt",
+      "bytes": 2367,
+      "sha256": "e97203abebc89c25bfe2bb9dc2cfce9952dbffc2dda8963af7986fe138cebd2f"
+    },
+    {
+      "path": "audit/evidence/49-after-api-restart.json",
+      "bytes": 3876,
+      "sha256": "1a15418c95bc47cbd9f63166d2cbc4886a9f6d647e26ffcfba96a94530a03ed7"
+    },
+    {
+      "path": "audit/evidence/browser-network.json",
+      "bytes": 68365,
+      "sha256": "28ab4100480a83d775f83f1897bb52a6096b4f8bbf482d341f0410b29dea06e5"
+    },
+    {
+      "path": "audit/evidence/final-audit-check.json",
+      "bytes": 3797,
+      "sha256": "5a65ae603bb2dc75b3a1a85a2c5dc54716bea2432bbf1e3b8fa8c29fa1bdae88"
+    },
+    {
+      "path": "audit/evidence/reporting-probe.json",
+      "bytes": 624,
+      "sha256": "bd5b37e69751d71a04c82cbc820dd8d4e20c8e9df9871176f503053733872877"
+    },
+    {
+      "path": "audit/evidence/verification/cleanup.json",
+      "bytes": 395,
+      "sha256": "497eadeccefb20dab53b81e38a2a8a0589dea7ce2c625f77f9a741c16e04d4a8"
+    },
+    {
+      "path": "audit/evidence/verification/final-text-scan.json",
+      "bytes": 121,
+      "sha256": "5523921879adf60dd628b01990abe53ac14536bb3a651cd0f9a04f02ebb2c6df"
+    },
+    {
+      "path": "audit/evidence/verification/frontend-build.txt",
+      "bytes": 7324,
+      "sha256": "e45205c752405fae09c075cc84bf08c3700db831abbfa5f1fbdc89d7126aa3db"
+    },
+    {
+      "path": "audit/evidence/verification/frontend-test.txt",
+      "bytes": 28148,
+      "sha256": "3967d9e648bcf6f1648138a9aeaffd01e4b8c8daec4ca877c18dd7170914e2b6"
+    },
+    {
+      "path": "audit/evidence/verification/manifest.json",
+      "bytes": 5102,
+      "sha256": "055ef2d7c0d21539d3fa99219b021fa4a619ec25fb5e004ddc832bcc272a290e"
+    },
+    {
+      "path": "audit/evidence/verification/pytest-junit.xml",
+      "bytes": 139174,
+      "sha256": "cf6b5aa62e7a6050bb65969f260e3f4e665de9cf961e2d1ef89fdbfc4bf2e972"
+    },
+    {
+      "path": "audit/evidence/verification/pytest.txt",
+      "bytes": 1155,
+      "sha256": "47a692783928625cacb14a41b58a0dc2b756422c567424f5b081491c8758e8bd"
+    },
+    {
+      "path": "audit/evidence/verification/regression-browser-failure.txt",
+      "bytes": 2464,
+      "sha256": "41db390ac680f5a64b0ab07b403eb676201451b4d610b15ec60da0109eba4f20"
+    },
+    {
+      "path": "audit/evidence/verification/regression-browser-results.json",
+      "bytes": 1255,
+      "sha256": "bb4e18454d83510b358bdec0b6424a713877e220dee93cf07e902e381a84eabd"
+    },
+    {
+      "path": "audit/evidence/verification/regression-failure.png",
+      "bytes": 110998,
+      "sha256": "7dc4148c3e982b9e1c4ff51d4144f6910fc6766c066078c5eaa1e22fc1f871de"
+    },
+    {
+      "path": "audit/evidence/verification/regression-run-results.json",
+      "bytes": 309,
+      "sha256": "d714ed647acd62cea1ddf0ed41d9f712a3f40ffb8b61c1263ab578a0f90b6802"
+    },
+    {
+      "path": "audit/evidence/verification/ruff.txt",
+      "bytes": 19,
+      "sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18"
+    },
+    {
+      "path": "audit/evidence/verification/summary.json",
+      "bytes": 1541,
+      "sha256": "4cf2c194031dfa6469bee7731d39cef5c0f94c8c4306d2780c7738ace122b2ba"
+    },
+    {
+      "path": "audit/ISSUES.md",
+      "bytes": 23009,
+      "sha256": "5c1c6f4a895a0228c76ed809ca9ba6e447755fa89642c9a1d30bf98e3c09ca24"
+    },
+    {
+      "path": "audit/probes/browser_session.cjs",
+      "bytes": 4311,
+      "sha256": "369206fb6f0cb87cf2bee32e77388ee3f115df9893ab67ec33bd27f11ea10022"
+    },
+    {
+      "path": "audit/probes/provision_test_mock_student3.py",
+      "bytes": 2508,
+      "sha256": "8ea5bc04eb41e1826705caf2e23da091da3ac6aa7b26c0f7c73557c2b7307e1b"
+    },
+    {
+      "path": "audit/probes/README.md",
+      "bytes": 1225,
+      "sha256": "230c89fda58035f281d349d820fbd5c776b076e9fc142ed861d1442775585b0a"
+    },
+    {
+      "path": "audit/probes/test_mock_reporting_probe.py",
+      "bytes": 5587,
+      "sha256": "8e4e7e852a4d81dbab03a4655f50a5b447ca68da8549aeca4bfc6b96e2738f12"
+    },
+    {
+      "path": "audit/PRODUCT_EXPERIENCE_REPORT.md",
+      "bytes": 13746,
+      "sha256": "9cedb999488c07990a6d0a16e337cdd51864aaf48c6f0ca523e5d931c99d2750"
+    },
+    {
+      "path": "audit/README.md",
+      "bytes": 4644,
+      "sha256": "4c32108fca058a0bfeb5113666f25640a200777c1485df50f09baff36a6b43b6"
+    },
+    {
+      "path": "audit/ROADMAP.md",
+      "bytes": 20936,
+      "sha256": "252cd9187e0460fd9199ff9fe10bbfe360108ebd888b30940b23dffce1eff139"
+    },
+    {
+      "path": "audit/TEACHER_AND_ARCHITECTURE.md",
+      "bytes": 19830,
+      "sha256": "b2fb287ce5a32ed215c832db95da33a05c850b87d3468c24581586f06d8a5303"
+    },
+    {
+      "path": "audit/TEST_EVIDENCE.md",
+      "bytes": 9211,
+      "sha256": "e613ad6dd563f4759da7667be53f97c75d2fb73f7aedbd49dcaafb15e403adac"
+    },
+    {
+      "path": "audit/VERIFICATION.md",
+      "bytes": 14598,
+      "sha256": "51904c3de102bd04626a357b7971ce66f70c7b11a516db1d290537f086d5f183"
+    },
+    {
+      "path": "docs/IMPLEMENTATION_STATUS.md",
+      "bytes": 120933,
+      "sha256": "83a29fdff844c05c907ac8d2ec59de5fe52774059977b02db20e57d3870e0b20"
+    }
+  ]
+}

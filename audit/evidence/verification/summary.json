@@ -1,0 +1,53 @@
+{
+  "pytest": {
+    "junit_seconds": 318.432,
+    "result": {
+      "start": "2026-11-30T11:12:16.4195214Z",
+      "end": "2026-11-30T11:17:54.8598116Z",
+      "exit_code": 0,
+      "command": "python -m pytest --junitxml=..."
+    },
+    "skipped": 0,
+    "tests": 880,
+    "errors": 0,
+    "failures": 0
+  },
+  "head": "dd991ccf33a2ee57f30edc791f482946e2b68293",
+  "node": "26.13.0",
+  "npm": "11.20.0",
+  "vitest": {
+    "pending": 0,
+    "failed": 0,
+    "result": {
+      "command": "npm test -- --reporter=default --reporter=json --outputFile=...",
+      "exit_code": 0,
+      "end": "2026-11-30T11:12:45.6253015Z",
+      "start": "2026-11-30T11:12:16.4190075Z"
+    },
+    "tests": 659,
+    "files": 69
+  },
+  "build": {
+    "command": "npm run build",
+    "exit_code": 0,
+    "end": "2026-11-30T11:13:03.9252697Z",
+    "start": "2026-11-30T11:12:45.6501125Z"
+  },
+  "browser": {
+    "checks": [
+      "fresh learner: unknown ability and zero assessments",
+      "localized support and same-day retry deduplication",
+      "two distinct actual checks unlock next concept"
+    ],
+    "evidence": "output/playwright/audit-regression-20261130/20261130T111216458Z-33e14b49",
+    "failure": "Judge0 runtime ConnectError; self-test button disabled; click timed out; subsequent groups not run",
+    "status": "failed"
+  },
+  "python": "3.11.17",
+  "python_environment": "cpatheval",
+  "ruff": {
+    "end": "2026-11-30T11:17:55.6147908Z",
+    "exit_code": 0,
+    "command": "python -m ruff check app seed tests tools postgres_acceptance"
+  }
+}

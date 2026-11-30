@@ -1,0 +1,117 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "version": "adaptive-plan.v1",
+      "course_id": "3118897a-db81-4b36-864b-c008f0996c6b",
+      "edition_id": "43726a65d7d84101b5b95de5af27097b",
+      "revision": 0,
+      "mode": "checkpoint",
+      "round": 1,
+      "preferred_level": "auto",
+      "round_label": "逐点闯关",
+      "evidence_note": "仅依据当前公开题目修订的客观题作答和正式 Judge0 提交调整建议；阅读、聊天和自测不计作能力证据。",
+      "round_started_at": null,
+      "model": {
+        "version": "nominal-bayes-grid.v1",
+        "method": "按知识点的离散贝叶斯能力估计与预测信息选题",
+        "calibration": "uncalibrated_policy",
+        "note": "基于题型、教师标注难度与间隔证据的估计；参数尚未用本课程数据校准，不作为成绩或掌握结论。",
+        "evidence_half_life_days": 21,
+        "evidence_policy": "客观题每题每24小时最多一个独立观测；同题间隔重做降权；相同代码不增加能力证据。多知识点标签题按标签数量平分权重，不能据此单独诊断每项技能；编译错误仅提示代码订正，不作为知识能力观测。"
+      },
+      "level": "standard",
+      "level_label": "稳步学习",
+      "reason": "本轮检查已完成；后续按间隔安排复习，进度与能力估计分别保留。",
+      "summary": {
+        "total": 1,
+        "completed": 1,
+        "available": 0,
+        "needs_content": 0
+      },
+      "current_unit_id": null,
+      "units": [
+        {
+          "id": "37a3a0bd-82f1-4ddc-a587-835edeb005b0",
+          "title": "test_mock 变量",
+          "section_id": "2504a698-1876-4d02-8fde-6610ab184a63",
+          "href": "/courses/3118897a-db81-4b36-864b-c008f0996c6b/sections/2504a698-1876-4d02-8fde-6610ab184a63?edition=43726a65d7d84101b5b95de5af27097b",
+          "status": "completed",
+          "reason": "已达到本轮真实检查要求。",
+          "content_issue": null,
+          "prerequisite_ids": [],
+          "reading_complete": true,
+          "required_checks": 1,
+          "passed_checks": 1,
+          "ability": {
+            "model": "nominal-bayes-grid.v1",
+            "state": "developing",
+            "estimate": 0.594,
+            "interval": [
+              0.1552,
+              0.9054
+            ],
+            "confidence": "limited",
+            "effective_evidence": 1,
+            "independent_observations": 1,
+            "distinct_items": 1,
+            "formats": [
+              "true_false"
+            ],
+            "max_difficulty": 1,
+            "last_evidence_at": "2026-11-30T11:43:14.105723+00:00",
+            "review_due_at": "2026-12-02T11:43:14.105723+00:00",
+            "review_due": false,
+            "note": "基于题型、教师标注难度与间隔证据的估计；参数尚未用本课程数据校准，不作为成绩或掌握结论。",
+            "last_activity_at": "2026-11-30T11:43:14.105723+00:00",
+            "historical_distinct_items": 1,
+            "evidence_window": "recent"
+          },
+          "level": "standard",
+          "level_label": "稳步学习",
+          "execution_support": false,
+          "level_reason": "按此知识点的独立证据选择练习，优先补充不同题目的检查。",
+          "target_success": 0.75,
+          "evidence": {
+            "attempts": 1,
+            "correct": 1,
+            "accepted": 0,
+            "distinct_checks": 1
+          },
+          "tasks": [
+            {
+              "id": "56e2bfc32022452ba560ddc5d014c72c",
+              "kind": "objective",
+              "title": "test_mock 变量检查一",
+              "difficulty": 1,
+              "question_kind": "true_false",
+              "href": "/practice?type=true_false&course=3118897a-db81-4b36-864b-c008f0996c6b&question=56e2bfc32022452ba560ddc5d014c72c&edition=43726a65d7d84101b5b95de5af27097b",
+              "status": "passed",
+              "latest_status": "passed",
+              "latest_check_status": "passed",
+              "latest_outcome": "correct",
+              "round_passed": true,
+              "predicted_success": 0.8333,
+              "selection_reason": "间隔复习已做检查",
+              "information": 0.0097,
+              "recommended": true
+            }
+          ]
+        }
+      ],
+      "next_action": {
+        "kind": "complete",
+        "unit_id": null,
+        "title": "本轮检查已完成",
+        "href": "/courses/3118897a-db81-4b36-864b-c008f0996c6b/plan?edition=43726a65d7d84101b5b95de5af27097b",
+        "reason": "按后续复习时间回访，不将完成关卡等同永久掌握。"
+      },
+      "can_advance": false,
+      "notices": [
+        "部分知识点仅有一道检查题，按一道检查推进；证据量较低，不宣称已掌握。"
+      ]
+    },
+    "meta": {},
+    "error": null
+  }
+}

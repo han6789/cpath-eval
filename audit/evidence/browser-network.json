@@ -1,0 +1,3322 @@
+[
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/b9109e9386d04598bb846552d2f5a0d7",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/c5a4eb8cbab844ad9db467e16dabe790",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/dc185536caf547ebb18ff74e2e5e435c",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_4",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_4/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/2f066a83142845b7878d84e74fec5535",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/states",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/sections/test_mock_s1/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/chat/sessions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning-position",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/71d18ee680ac4c61a54d081d3dec48e6",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/992d031a86864d25a6eecd67ed9d587e",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_4",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_4/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/09bc256ce6004d9bad07d8e6e6005e15",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/992b8171d7a0456b90ee9560c05f8b97",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/72039e8a3c814d55b17ebb07ed5b4872",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_4",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_4/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/f208b3c105b34c83a5b47af21b3cd552",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/19ade42e9dbe444ca4efe852abaacd40",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/5c2e4cee755c4563b93f4405fa1e6223",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_4",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_4/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/7358e682f87d410aa1deca5e6b5b1896",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/states",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/sections/test_mock_s1/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/chat/sessions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/1b9a241090144754b7c8ecfc3510a6ec",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/95e9103872dc4afdb9df70c77c85056c",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/sections/test_mock_s1/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/states",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/chat/sessions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/sections/test_mock_s1/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/states",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/chat/sessions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/sections/test_mock_s1/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/states",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/sections/test_mock_s1/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/chat/sessions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning-position",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/sections/test_mock_s2/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/states",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/chat/sessions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning-position",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/sections/test_mock_s3/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/states",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/chat/sessions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning-position",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/e588e663457646459eb5bac3230289c1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/22f0d6ffc7374c7584ab04ca5699348b",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/7f1f41e3567c42d490a7902b34ec0582",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/d3d6602eaf29451c8a2be5c3532094c8",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_4",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_4/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/a4cd2ef1befa4c3391b8f5862b6a37c8",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/efbe8d740f554a89bdc3cc32d0599776",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_4",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q2_4/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/f5f2ab1e951b4b51a2a125c7b150d20c",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/303cd8cd34b94b1c81143193719dcdc6",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_4",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q3_4/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/834918045595488c956a786b40ba6d97",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/report",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/report",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/report",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/test_mock_adaptive_course/adaptive-overview",
+    "method": "GET",
+    "status": 403
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/test_mock_adaptive_course/adaptive-overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/test_mock_adaptive_course/adaptive-overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/students/test_mock_student",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/editing-draft",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/resource-catalog",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/book-analyses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/course-plans",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/resource-catalog",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b/publication-diff",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/resource-catalog",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b/sections/2504a698-1876-4d02-8fde-6610ab184a63/lesson-working-draft",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b/sections/2504a698-1876-4d02-8fde-6610ab184a63/teacher-lesson",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b/publication-diff",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/resource-catalog",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b/prepare-publication",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b/publication-diff",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/resource-catalog",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b/publish",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/editions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-editions/43726a65d7d84101b5b95de5af27097b/publication-diff",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/resource-catalog",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/settings",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/settings",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/curriculum/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/problem-drafts",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/knowledge",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/questions/56e2bfc32022452ba560ddc5d014c72c/publish",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/objective-questions",
+    "method": "GET",
+    "status": 404
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b",
+    "method": "GET",
+    "status": 404
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 404
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 404
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/learning",
+    "method": "GET",
+    "status": 404
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 404
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/learning/states",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/sections/2504a698-1876-4d02-8fde-6610ab184a63/lesson",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/objective-progress",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/chat/sessions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/questions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/learning-position",
+    "method": "PUT",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/56e2bfc32022452ba560ddc5d014c72c",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/56e2bfc32022452ba560ddc5d014c72c/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/f5cb60185ca741a68356400b87a8b657",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/adaptive-overview",
+    "method": "GET",
+    "status": 404
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/materials/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/materials/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/teacher/materials",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/materials/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/3118897a-db81-4b36-864b-c008f0996c6b/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/course-management/3118897a-db81-4b36-864b-c008f0996c6b/preparation",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/knowledge-index",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_1/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/fec20b657d7247169fc2475536498222",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_2/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/a3f9f894ead749c091dd484c353ab874",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_4",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/questions/test_mock_q1_4/answers",
+    "method": "POST",
+    "status": 201
+  },
+  {
+    "path": "/api/v1/question-attempts/c92051148c244f7fbb51cff204b1d334",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/submissions",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/problems",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/health",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/learning",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/adaptive-plan",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/logout",
+    "method": "POST",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/test_mock_adaptive_course/adaptive-overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/adaptive-overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/test_mock_adaptive_course/adaptive-overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/auth/me",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/courses/test_mock_adaptive_course/structure",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/overview",
+    "method": "GET",
+    "status": 200
+  },
+  {
+    "path": "/api/v1/teacher/courses/test_mock_adaptive_course/adaptive-overview",
+    "method": "GET",
+    "status": 200
+  }
+]

@@ -1,0 +1,317 @@
+
+> cpatheval-web@3.8.0-rc.10 test
+> vitest run --reporter=default --reporter=json --outputFile=D:/CPathEval/output/verification/audit-20261130/vitest.json
+
+
+ RUN  v5.0.5 D:/CPathEval/frontend
+
+ ✓ src/test/course-planning.test.tsx (8 tests) 2066ms
+   ✓ test_mock: conflict preserves edits until the teacher explicitly adopts the server 588ms
+ ✓ src/test/entry-experience.test.tsx (5 tests) 1741ms
+   ✓ test_mock: course learning and both mode choices remain available while submission history is loading 350ms
+   ✓ test_mock: password visibility is keyboard operable without submitting credentials 828ms
+ ✓ src/test/teacher-workflow.test.tsx (7 tests) 1931ms
+   ✓ test_mock: mounts only the selected tool and back/forward restores it 690ms
+   ✓ test_mock: a legacy body task link stays open without edition-selection redirect 427ms
+   ✓ test_mock: cancels leaving unsaved edits even with the same course and edition 345ms
+ ✓ src/test/candidate-review.test.tsx (5 tests) 1984ms
+   ✓ separates verbatim quotes from model explanations and submits the whole batch once 1074ms
+   ✓ keeps selections and asks for manual verification after a network timeout 414ms
+   ✓ keeps input on revision conflicts without resubmitting with a new revision 451ms
+ ✓ src/test/batch-lessons.test.tsx (8 tests) 2300ms
+   ✓ test_mock: creates a workspace from confirmed plan and queues selected/rest/chapter scopes 433ms
+   ✓ test_mock: explicit adoption, teacher editing, save and refresh restoration 448ms
+   ✓ test_mock: removes optional code and its tests, preserves knowledge coverage, and adds a free lecture 353ms
+ ✓ src/test/knowledge-map.test.tsx (7 tests) 2097ms
+   ✓ searches beyond the former 60 point limit and expands the correct ancestry 1455ms
+ ✓ src/test/lesson-resource-save.test.tsx (3 tests) 2557ms
+   ✓ test_mock: open and preview are read-only; one save adds four unbound kinds and preserves the existing binding 1490ms
+   ✓ test_mock: opening resource tools retains typed body; a CAS failure retains selected refs and recovery baseline without retries 758ms
+   ✓ test_mock: input during an atomic autosave keeps the selected ref and the next save uses updated revisions without adding twice 308ms
+ ✓ src/test/course-extraction.test.tsx (5 tests) 2588ms
+   ✓ enforces the 8000-char budget and sends document revision, baseline and intent 1231ms
+   ✓ looks up uncertain results only under the original baseline (null) 510ms
+ ✓ src/test/position-conflict-recovery.test.tsx (10 tests) 3172ms
+   ✓ recovers 11 -> GET 12 -> PUT 12 -> 13, preserves local block/read marks and consumes the PUT revision 350ms
+   ✓ preserves the local cursor offset instead of replacing it with the server cursor 1264ms
+ ✓ src/test/materials-workspace.test.tsx (12 tests) 2629ms
+   ✓ test_mock: source details open in a dialog, show true chunks and close without writing 521ms
+   ✓ test_mock: choose-extraction action carries the exact document and edition 330ms
+   ✓ test_mock: unresolved candidates block continuation; saved decisions still do not publish 380ms
+   ✓ test_mock: extraction conflict preserves source selection and offers history without retrying 314ms
+ ✓ src/test/publication-diff.test.tsx (30 tests) 2697ms
+   ✓ collapses multiple changes and exposes native summary keyboard focus 620ms
+ ✓ src/test/adaptive-plan-network.test.tsx (20 tests) 3413ms
+   ✓ fails an offline mode write immediately and never replays it on reconnect 426ms
+   ✓ retains the full page, mode choice and write guard when explicit offline reconciliation fails 423ms
+ ✓ src/test/lesson-resource-visibility.test.tsx (2 tests) 3273ms
+   ✓ test_mock: hidden section retains body/resource drafts and suspends candidate plus preview refetches 2146ms
+   ✓ test_mock: hidden workspace retains body/resource drafts and suspends candidate plus preview refetches 1125ms
+ ✓ src/test/practice.execution.test.tsx (7 tests) 2860ms
+   ✓ test_mock: library uses paged search and opens the existing OJ without loading a legacy problem array 723ms
+   ✓ runs caller input independently, preserves editable draft while waiting and never invalidates learning state 685ms
+   ✓ does not attach a late submission response to a different problem 360ms
+   ✓ analyzes a self-test snapshot and applies a proposal only as a new unassessed draft 455ms
+ ✓ src/test/adaptive-learning.test.tsx (28 tests) 3735ms
+   ✓ test_mock: adaptive learning (28)
+     ✓ keeps the saved checkpoint workspace active until a mode choice is confirmed 346ms
+     ✓ unknown write cannot be blindly replayed before a server read 305ms
+     ✓ keeps writes paused after 409 until reconciliation actually succeeds 335ms
+     ✓ keeps writes paused after 500 until reconciliation actually succeeds 335ms
+ ✓ src/test/question-bank.test.tsx (12 tests) 3491ms
+   ✓ test_mock: only server-returned grade and explanation appear after submission, not a local grade 755ms
+   ✓ test_mock: a successful answer refreshes route, course task facts and learning reports 362ms
+   ✓ test_mock: single and multiple editors enforce their independent selection controls 328ms
+   ✓ test_mock: fill editor retains multiple accepted values and explicit case-sensitivity 374ms
+   ✓ test_mock: import preview is read-only, changed JSON invalidates confirmation, malformed JSON never calls server 519ms
+   ✓ test_mock: uploaded UTF-8 BOM JSON is previewed and an oversized replacement invalidates the old preview 379ms
+ ✓ src/test/workspace-routing.test.tsx (14 tests) 3673ms
+   ✓ test_mock: legacy teacher URL migrates once and preserves course, edition and extra parameters 473ms
+   ✓ test_mock: teacher course switch clears old edition and local inputs; back/forward restores URL scope 1028ms
+   ✓ test_mock: navigation within the same teacher course preserves local planning state 381ms
+   ✓ test_mock: existing student entry /practice/problem-a?submission=s remains directly accessible 417ms
+   ✓ test_mock: existing student entry /courses remains directly accessible 393ms
+ ✓ src/test/curriculum.test.tsx (6 tests) 4752ms
+   ✓ test_mock: changing document access preserves candidate knowledge mappings and provenance until explicit save 958ms
+   ✓ requires separate teacher save, review and publish actions and retains node IDs 1626ms
+   ✓ keeps local edits on an unknown save and reads server state without replaying submit 1314ms
+   ✓ reconciles an unknown publish only after an explicit read and adoption 455ms
+ ✓ src/test/lesson-resource-picker.test.tsx (38 tests) 5340ms
+   ✓ reads scoped real course options and explains draft-only student bindings 349ms
+   ✓ changes only draft selection, deduplicates existing refs, and removes locally 314ms
+   ✓ retains selected titles across filters and clears the title cache when the scope changes 518ms
+   ✓ keeps one preview expanded and uses separate add actions 348ms
+   ✓ sends debounced search, type and page filters without using lesson-only scope 760ms
+ ✓ src/test/catalog-search.test.tsx (22 tests) 5917ms
+   ✓ test_mock：带名称的已选项也按课程草稿回读，内嵌知识筛选沿用同一 revision 452ms
+   ✓ test_mock：历史课程超过100个已选项分批回读，不把末项误标失效 353ms
+   ✓ KnowledgePicker (10)
+     ✓ 关键词防抖后按 q 搜索，改变关键词回第 1 页 830ms
+     ✓ 空结果有明确状态 552ms
+   ✓ ProblemPicker (9)
+     ✓ 关键词搜索与空结果状态 711ms
+     ✓ 通过内嵌知识点选择器按 knowledge_ids 筛选 818ms
+ ✓ src/test/lesson-content-recovery.test.tsx (5 tests) 6262ms
+   ✓ 生成结果待确认 (2)
+     ✓ does not retry, reads back the record by request_id and adopts the server state explicitly 1438ms
+     ✓ shows 502 as a definite failure without claiming a saved proposal 424ms
+   ✓ 处置与保存的冲突恢复 (2)
+     ✓ keeps local text until explicit server adoption and then leaves edit mode 1195ms
+     ✓ keeps local edits on a 409 lesson save and reads the server state without replaying 2032ms
+   ✓ 课程编排工作台集成 (1)
+     ✓ selects a section, embeds the editor and recovers an uncertain generation through the unified channel 1170ms
+ ✓ src/test/lesson-working-draft.test.tsx (22 tests) 6811ms
+   ✓ test_mock: spans the draft panel across editor columns before the body and properties 435ms
+   ✓ test_mock: offline save fails immediately and reconnect never replays it 309ms
+   ✓ test_mock: offline discard fails immediately and reconnect never replays it 315ms
+   ✓ test_mock: an offline canonical review fails immediately and reconnect cannot restore confirmation 551ms
+   ✓ test_mock: saves an unfinished private snapshot without writing canonical content or resource bindings 395ms
+   ✓ test_mock: typing during private save preserves later input and acknowledges only the sent snapshot 397ms
+   ✓ test_mock: restored same-baseline content never autosaves and explicit review uses dual CAS plus atomic resources 406ms
+   ✓ test_mock: stale draft retains origin baseline and applies only after displaying the current target revisions 337ms
+   ✓ test_mock: late private save is ignored across A→B→A hook scope transitions 345ms
+   ✓ test_mock: account or section rerender remounts editor memory and never writes previous input into the new local scope 324ms
+   ✓ test_mock: a late canonical application after switching teachers cannot issue cleanup or update the new editor 418ms
+   ✓ test_mock: re-reading canonical review immediately revokes confirmation and failures cannot reuse the earlier target 610ms
+   ✓ test_mock: edition revision or status change revokes review, including a late response from the former revision 425ms
+   ✓ test_mock: successful application followed by cleanup conflict reports success and preserves the concurrent cloud draft 380ms
+stderr | src/test/i2-decisions.test.tsx > scopes knowledge options to the course's published structure and shows the two-layer steps
+Encountered two children with the same key, `c`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/i2-decisions.test.tsx > scopes knowledge options to the course's published structure and shows the two-layer steps
+Encountered two children with the same key, `c`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/i2-decisions.test.tsx > keeps associations empty and defers binding when the course has no published edition
+Encountered two children with the same key, `c`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/i2-decisions.test.tsx > keeps associations empty and defers binding when the course has no published edition
+Encountered two children with the same key, `c`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+ ✓ src/test/learning-scaffold.test.tsx (10 tests) 857ms
+   ✓ test_mock: support steps navigate existing teacher blocks with the keyboard without marking reading or changing content 451ms
+stderr | src/test/i2-decisions.test.tsx > keeps the upload form and asks the teacher to verify after an uncertain upload
+Encountered two children with the same key, `c`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/i2-decisions.test.tsx > keeps the upload form and asks the teacher to verify after an uncertain upload
+Encountered two children with the same key, `c`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/i2-decisions.test.tsx > keeps the upload form and asks the teacher to verify after an uncertain upload
+Encountered two children with the same key, `c`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+ ✓ src/test/i2-decisions.test.tsx (5 tests) 1324ms
+   ✓ rejected editions stay read-only and the new-draft entry starts a fresh review cycle 669ms
+stderr | src/test/student-learning-oj.test.tsx > 核验通过：显示返回小节入口，提交后保留来源参数
+Query data cannot be undefined. Please make sure to return a value other than undefined from your query function. Affected query key: ["submission","sub-1"]
+
+ ✓ src/test/lesson-content.test.tsx (9 tests) 7170ms
+   ✓ LessonContentEditor 生成与预算 (3)
+     ✓ test_mock: selecting another resource preserves the independently selected problem 1079ms
+     ✓ enforces the material/chunk budget and posts the contract payload 950ms
+   ✓ LessonContentEditor 编辑与保存 (3)
+     ✓ marks a rewritten quote as teacher writing and keeps its citation 551ms
+     ✓ allows optional teaching blocks and posts the write DTO without execution_status 3953ms
+ ✓ src/test/teaching-home-course-actions.test.tsx (2 tests) 618ms
+   ✓ uses the current edition state for course-card actions and makes source materials optional 439ms
+stderr | src/test/book-analysis.test.tsx > test_mock: conflicts preserve teacher input and never automatically replay writes
+Encountered two children with the same key, `chapter`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+ ✓ src/test/book-analysis.test.tsx (7 tests) 1167ms
+stderr | src/test/student-learning-oj.test.tsx > 来源参数不完整时不显示返回入口，提交后不残留来源
+Query data cannot be undefined. Please make sure to return a value other than undefined from your query function. Affected query key: ["submission","sub-2"]
+
+ ✓ src/test/student-learning-oj.test.tsx (4 tests) 806ms
+   ✓ 核验通过：显示返回小节入口，提交后保留来源参数 450ms
+stderr | src/test/course-rag.test.tsx > imports multipart lecture.txt, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+ ✓ src/test/course-preparation.test.tsx (6 tests) 638ms
+stderr | src/test/course-rag.test.tsx > imports multipart lecture.txt, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/course-rag.test.tsx > imports multipart lecture.txt, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/course-rag.test.tsx > imports multipart lecture.txt, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+ ✓ src/test/demo-workflow.test.tsx (4 tests) 861ms
+   ✓ test_mock: map reads the selected published course and exposes its real node provenance 674ms
+ ✓ src/test/student-learning.test.tsx (42 tests) 8044ms
+   ✓ test_mock: retired project resources are explained instead of linking into a redirect 502ms
+   ✓ 课程首页与章节目录 (5)
+     ✓ 章节目录展示小节，搜索命中小节与知识点并显示祖先路径 766ms
+   ✓ 小节学习页 (25)
+     ✓ test_mock: 理解检查保留回答，按正式小节合同发送，不混入代码或OJ上下文 640ms
+     ✓ 摘要成功时本块已阅串行写入并消费服务器 revision 385ms
+     ✓ 写入网络失败先按结果待确认处理，核对后可显式重试 508ms
+     ✓ 另一窗口写入冲突 409：先读取并由用户选择 364ms
+     ✓ 切节后迟到响应被隔离，不覆盖新节状态 397ms
+   ✓ 任务点视图 (7)
+     ✓ test_mock: 章节目录按小节呈现三类任务点，章节进度分母不随筛选变化 374ms
+stderr | src/test/course-rag.test.tsx > imports multipart lecture.txt, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+ ✓ src/test/course-draft.test.tsx (7 tests) 958ms
+ ✓ src/test/knowledge-visualization.test.tsx (16 tests) 744ms
+   ✓ playback pauses, seeks and resets; replacing the spec stops the previous timer 405ms
+   ✓ student experiments are local, validate input and never mark the block read 321ms
+stderr | src/test/course-rag.test.tsx > imports multipart test_mock.docx, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/course-rag.test.tsx > imports multipart test_mock.docx, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/course-rag.test.tsx > imports multipart test_mock.docx, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/course-rag.test.tsx > imports multipart test_mock.docx, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/course-rag.test.tsx > imports multipart test_mock.docx, indexes it and publishes only by explicit teacher action
+Encountered two children with the same key, `course`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+ ✓ src/test/lecture-markdown-import.test.tsx (31 tests) 8940ms
+   ✓ test_mock: previews safely without writing and retains input while closed 412ms
+   ✓ test_mock: apply error context clears only after adopting the server revision and keeps explicit preview and acknowledgement 1147ms
+   ✓ test_mock: parent preserves mounted old editors and selects the first imported section 508ms
+   ✓ test_mock: parent lesson dirty/recovery state blocks applying an otherwise valid import 519ms
+   ✓ test_mock: parent node dirty/recovery state blocks applying an otherwise valid import 555ms
+   ✓ test_mock: parent structure-restore dirty/recovery state blocks applying an otherwise valid import 582ms
+   ✓ test_mock: parent receives uncertain write and retains the Markdown for recovery 657ms
+   ✓ test_mock: parent blocks import during a pending structural save without queuing apply 525ms
+   ✓ test_mock: a dirty previously mounted section blocks import while another section is active 648ms
+   ✓ test_mock: parent discards a late import result after a new edition scope opens 723ms
+ ✓ src/test/workbench-tutor.test.tsx (6 tests) 1171ms
+   ✓ test_mock: does not call the model or route planner on mount, typing or rerenders; sends explicit selection and latest draft 499ms
+ ✓ src/test/chat.contract.test.tsx (3 tests) 1330ms
+   ✓ test_mock: sends a free-form question without depending on the retired route planner 603ms
+   ✓ test_mock: separates lesson-bound sessions and sends ordinary questions without problem context 513ms
+ ✓ src/test/course-rag.test.tsx (10 tests) 1221ms
+   ✓ imports multipart lecture.txt, indexes it and publishes only by explicit teacher action 591ms
+   ✓ imports multipart test_mock.docx, indexes it and publishes only by explicit teacher action 348ms
+ ✓ src/test/knowledge-index.test.tsx (2 tests) 390ms
+ ✓ src/test/adaptive-product-loop.test.tsx (8 tests) 661ms
+ ✓ src/test/studio-design.test.tsx (4 tests) 1275ms
+   ✓ test_mock: teacher course tools preserve the selected draft version while publication labels stay factual 736ms
+   ✓ test_mock: material search and visibility filters keep actions tied to the actual selected document 319ms
+ ✓ src/test/workspace-course-contract.test.tsx (6 tests) 895ms
+ ✓ src/test/engine-graph.test.tsx (3 tests) 346ms
+ ✓ src/test/teacher-lazy-workspaces.test.tsx (1 test) 609ms
+   ✓ test_mock: entering courses imports only that workspace and graph loads on navigation 607ms
+ ✓ src/test/adaptive-plan-scope.test.tsx (8 tests) 423ms
+ ✓ src/test/navigation-role.test.tsx (2 tests) 437ms
+   ✓ test_mock: teacher has a distinct workspace navigation 342ms
+ ✓ src/test/login.test.tsx (2 tests) 317ms
+ ✓ src/test/practice.acceptance.test.tsx (1 test) 203ms
+ ✓ src/test/tutor-display.test.tsx (10 tests) 254ms
+ ✓ src/test/answer-markdown.test.tsx (11 tests) 246ms
+ ✓ src/test/app-mobile-account.test.tsx (1 test) 567ms
+   ✓ opens the compact account menu with settings and a working sign out 565ms
+ ✓ src/test/dashboard.next-step.test.tsx (1 test) 425ms
+   ✓ test_mock: keeps course resume and OJ history usable when the retired planner fails 423ms
+ ✓ src/test/code-editor.local.test.tsx (2 tests) 52ms
+ ✓ src/test/error-boundary.test.tsx (3 tests) 260ms
+ ✓ src/test/knowledge-map-routing.test.tsx (2 tests) 47ms
+ ✓ src/test/knowledge-map-model.test.ts (3 tests) 44ms
+ ✓ src/test/result.test.tsx (3 tests) 171ms
+ ✓ src/test/markdown-import-types.test.ts (25 tests) 32ms
+ ✓ src/test/lesson-working-draft-types.test.ts (11 tests) 17ms
+ ✓ src/test/practice-lazy-editor.test.tsx (2 tests) 215ms
+ ✓ src/test/catalog-search-module.test.ts (9 tests) 15ms
+ ✓ src/test/api-errors.test.ts (7 tests) 11ms
+ ✓ src/test/course-task-pagination.test.ts (5 tests) 9ms
+ ✓ src/test/task-points.test.ts (12 tests) 7ms
+ ✓ src/test/api.error.test.ts (3 tests) 7ms
+ ✓ src/test/ojTiming.test.ts (2 tests) 5ms
+ ✓ src/test/native-graph-model.test.ts (2 tests) 5ms
+ ✓ src/test/native-graph-bridge.test.tsx (2 tests) 66ms
+ ✓ src/test/problem-authoring.test.tsx (33 tests) 14483ms
+   ✓ 草稿列表 (6)
+     ✓ 展示草稿列表并打开编辑器 844ms
+   ✓ 草稿编辑器 (11)
+     ✓ 编辑并保存内容（CAS revision 递增） 820ms
+     ✓ 保存冲突 409 提示并可重新读取 754ms
+     ✓ 写入结果未知显示“结果待确认”，核对后可重试保存 914ms
+     ✓ 添加隐藏用例并编辑输入输出 938ms
+     ✓ 上移/下移调整用例顺序 348ms
+     ✓ 公开/隐藏切换需确认后生效 837ms
+     ✓ 删除用例 340ms
+     ✓ 用例知识标签复选框来自题目知识标签 319ms
+     ✓ 验证失败逐用例展示编译失败/答案错误/超时，且不出现发布入口 482ms
+     ✓ 验证排队中显示进度提示 524ms
+     ✓ 服务异常 judge_mode=test_mock 明确标注非真实评测 485ms
+   ✓ 发布流程 (7)
+     ✓ test_mock: an unknown publication cannot be resubmitted before server reconciliation 716ms
+     ✓ test_mock: interrupted queued cases are shown as unconfirmed, not as running jobs 376ms
+     ✓ test_mock: queued validation locks edits, then polls real DTO statuses and refreshes draft before publication 2762ms
+     ✓ 仅在后端返回 validated 时展示发布操作，发布成功显示正式题与可见性 324ms
+ ✓ src/test/authoring-workspace.test.tsx (35 tests) 19526ms
+   ✓ test_mock: offline explicit application fails through the parent write mutation and never replays on reconnect 1707ms
+   ✓ test_mock: compose, cancel, insert after code, save and edit a visualization without executing code 2526ms
+   ✓ test_mock: entering editing sends nothing; paused input autosaves a draft and keeps editing 596ms
+   ✓ test_mock: input made while autosaving survives the response and saves with the new revisions 630ms
+   ✓ test_mock: an autosave conflict pauses retries and preserves local input 448ms
+   ✓ test_mock: inline rename preserves stable IDs, sources and lessons, then autosaves 601ms
+   ✓ test_mock: inline creation works in an empty course and deletion protects existing content 1435ms
+   ✓ test_mock: a new section opens the lecture and associates a knowledge point without losing typed text 1732ms
+   ✓ test_mock: a publication issue opens the exact missing section 751ms
+   ✓ test_mock: two dirty sections autosave sequentially using the observed edition revision 1390ms
+   ✓ test_mock: incomplete content stays local and a stale restored baseline is never autosaved 681ms
+   ✓ test_mock: publish cancel sends nothing, explicit acknowledgment sends the exact revision once 389ms
+   ✓ test_mock: switching versions clears stale write notices and node property fields 521ms
+   ✓ test_mock: switching sections retains an unsaved lesson and saving uses both original revisions 776ms
+   ✓ test_mock: restored drafts keep their captured baseline until explicit current-target review; a later 409 retains input 305ms
+   ✓ test_mock: 先保存上一节不会让已打开的下一节保存误报冲突 1459ms
+   ✓ test_mock: 冲突恢复只替换当前小节草稿，其它小节未保存修改保留 807ms
+   ✓ test_mock: concurrent server revision change requires read and explicit adoption, with no automatic replay 674ms
+
+ Test Files  69 passed (69)
+      Tests  659 passed (659)
+   Start at  19:12:19
+   Duration  25.74s (environment 42%, tests 33%, setup 16%, import 8%, transform 1%)
+
+Environment  jsdom was created 69 times · 197.63s total, 42% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+JSON report written to D:/CPathEval/output/verification/audit-20261130/vitest.json

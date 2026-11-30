@@ -1,0 +1,28 @@
+{
+  "evidence_kind": "isolated_test_mock_API_probe",
+  "production_data_accessed": false,
+  "browser_test": false,
+  "fixture_scores": [
+    [
+      5,
+      10
+    ],
+    [
+      20,
+      20
+    ]
+  ],
+  "endpoints": [
+    "GET /api/v1/teacher/overview?course_id=test_mock_course",
+    "GET /api/v1/learning/report?course_id=test_mock_course"
+  ],
+  "http_statuses": [
+    200,
+    200
+  ],
+  "teacher_average_score": 75.0,
+  "student_average_score": 83.33333333333334,
+  "teacher_accuracy": 0.5,
+  "student_accuracy": 0.5,
+  "interpretation": "average_score formula differs; current UI exposes accuracy, which matches"
+}

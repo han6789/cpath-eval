@@ -1,0 +1,101 @@
+{
+  "created_at": "2026-11-30T20:00:59.169375+08:00",
+  "baseline_commit": "dd991ccf33a2ee57f30edc791f482946e2b68293",
+  "branch": "codex/product-refactor",
+  "kind": "audit_delivery_read_only_checks_and_cleanup",
+  "credential_scan": {
+    "generated_secrets_checked": 4,
+    "text_files_checked": 101,
+    "exact_value_match_files": [],
+    "pattern_match_files": {
+      "jwt_value": [],
+      "bearer_value": [],
+      "private_key": [],
+      "openai_api_key": [],
+      "hidden_test_id": [
+        "audit\\evidence\\verification\\pytest-junit.xml"
+      ]
+    },
+    "candidate_review": [
+      {
+        "file": "audit/evidence/verification/pytest-junit.xml",
+        "classification": "false_positive_test_function_name",
+        "value": "test_mock_services_old_revisions_and_hidden_data_do_not_become_evidence",
+        "element": "testcase",
+        "attribute": "name",
+        "hidden_case_body": false
+      }
+    ]
+  },
+  "json_and_python_syntax": "passed",
+  "database_read_only": {
+    "path": "output\\playwright\\audit-20261130\\session.db",
+    "quick_check": "ok",
+    "row_counts": {
+      "users": 4,
+      "courses": 2,
+      "course_editions": 2,
+      "classes": 2,
+      "course_enrollments": 4,
+      "objective_questions": 10,
+      "objective_attempts": 28,
+      "course_learning_progress": 3,
+      "adaptive_learning_plans": 2,
+      "course_documents": 1,
+      "document_chunks": 1,
+      "submissions": 0,
+      "mastery_evidence": 0
+    }
+  },
+  "scope": "audit/** and docs/IMPLEMENTATION_STATUS.md; binary PNG files are outside the text scan; no hidden test bodies read",
+  "cleanup": {
+    "stopped_service_process_ids": [
+      34428,
+      42512,
+      37716
+    ],
+    "credential_file_exists": false,
+    "listeners": [],
+    "remaining_playwright_chrome": [],
+    "remaining_named_cli_daemon": [],
+    "browser_cleanup": "Named CLI close succeeded; the separate Node REPL kernel had already reset and no additional Chrome was found",
+    "ignored_database_retained": true
+  },
+  "delivery_validation": {
+    "business_code_modified": false,
+    "tracked_modified_paths": [
+      "docs/IMPLEMENTATION_STATUS.md"
+    ],
+    "preexisting_untracked_files_preserved_and_excluded": [
+      "docs/COURSE_CHANGE_IMPACT_RESEARCH_20261110.md",
+      "docs/CSCWD_2027_PROJECT_STATUS_FOR_GPT.md"
+    ],
+    "forbidden_delivery_files": [],
+    "lf_and_utf8_bom_issues": [],
+    "audit_markdown_local_links_checked": 255,
+    "broken_local_links": [],
+    "json_syntax": "passed",
+    "python_probe_ast": "passed",
+    "browser_helper_node_check": "passed",
+    "selected_verification_manifest_hashes": "passed",
+    "generated_receipts": [
+      "audit/evidence/final-audit-check.json",
+      "audit/evidence/manifest.json"
+    ],
+    "credential_scan_scope_note": "The 101 text files were scanned against all four generated passwords before deletion. Generated metadata receipts were created afterward without secrets. Screenshots are normal application pages and are outside regex scans.",
+    "browser_text_normalization": {
+      "transformation": "UTF-8, LF, trailing horizontal whitespace removed from browser innerText tables; no words or counts changed",
+      "files_with_trailing_whitespace_removed": [
+        "audit/evidence/28-teacher-overview-three-students.txt",
+        "audit/evidence/43-teacher-new-course-learning-synced.txt",
+        "audit/evidence/48-teacher-after-corrections.txt",
+        "audit/evidence/49-after-api-restart-persistence.txt"
+      ]
+    }
+  },
+  "limitations": [
+    "No successful Judge0 run in this audit; ConnectError blocked the official browser suite",
+    "AI/Embedding disabled in isolated preview",
+    "No long-term learning benefit, full multi-teacher permissions, production capacity or restore acceptance"
+  ]
+}

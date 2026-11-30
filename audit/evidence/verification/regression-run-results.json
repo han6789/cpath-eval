@@ -1,0 +1,8 @@
+{
+  "updated_at": "2026-11-30T11:13:16.2106673Z",
+  "failure": "Browser acceptance failed with exit 1",
+  "database": "D:\\CPathEval\\output\\playwright\\product-refactor-acceptance-24ec80b1d5db4cfea945e518b8452f23.db",
+  "run_id": "20261130T111216458Z-33e14b49",
+  "stage": "browser",
+  "status": "failed"
+}

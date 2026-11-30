@@ -1,0 +1,79 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "version": "adaptive-overview.v1",
+      "course_id": "3118897a-db81-4b36-864b-c008f0996c6b",
+      "edition_id": "43726a65d7d84101b5b95de5af27097b",
+      "students": [
+        {
+          "id": "be294b5ed3ca40f1aec31f13c9df9c79",
+          "display_name": "test_mock 普通学生3",
+          "status": "active",
+          "mode": "checkpoint",
+          "level": "standard",
+          "revision": 0,
+          "round": 1,
+          "completed": 1,
+          "total": 1,
+          "current_title": null,
+          "needs_support": false,
+          "review_due_count": 0,
+          "support_concepts": 0,
+          "observed_concepts": 1,
+          "execution_support_count": 0,
+          "data_available": true,
+          "detail_href": "/teacher/analytics?course=3118897a-db81-4b36-864b-c008f0996c6b&student=be294b5ed3ca40f1aec31f13c9df9c79",
+          "actions": [
+            {
+              "label": "查看学生记录",
+              "href": "/teacher/analytics?course=3118897a-db81-4b36-864b-c008f0996c6b&student=be294b5ed3ca40f1aec31f13c9df9c79"
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "students": 1,
+        "started": 1,
+        "needs_support": 0
+      },
+      "gaps": [],
+      "content_gaps": [
+        {
+          "id": "37a3a0bd-82f1-4ddc-a587-835edeb005b0:deepening",
+          "knowledge_id": "37a3a0bd-82f1-4ddc-a587-835edeb005b0",
+          "title": "test_mock 变量",
+          "section_id": "2504a698-1876-4d02-8fde-6610ab184a63",
+          "kind": "deepening",
+          "reason": "深化学习需要至少两道不同检查题，并包含难度3及以上题目。",
+          "action": {
+            "label": "补充本课检查题",
+            "href": "/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/problems"
+          }
+        }
+      ],
+      "interventions": {
+        "review_due_students": 0,
+        "observed_concepts": 1,
+        "content_gaps": 1
+      },
+      "actions": [
+        {
+          "label": "核对并修改课程",
+          "href": "/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/curriculum?tool=edit&editor=lessons"
+        },
+        {
+          "label": "补充本课检查题",
+          "href": "/teacher/courses/3118897a-db81-4b36-864b-c008f0996c6b/problems"
+        }
+      ],
+      "notices": [
+        "仅依据当前公开题目修订的客观题作答和正式 Judge0 提交调整建议；阅读、聊天和自测不计作能力证据。",
+        "未开始学习的学生不标注能力等级；基础巩固是支持建议，不是能力诊断。",
+        "课程内容缺口按知识点去重，与学生人数和选课重复无关；复习到期不会撤销已完成进度。"
+      ]
+    },
+    "meta": {},
+    "error": null
+  }
+}

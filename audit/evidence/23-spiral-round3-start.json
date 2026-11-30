@@ -1,0 +1,374 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "version": "adaptive-plan.v1",
+      "course_id": "test_mock_adaptive_course",
+      "edition_id": "test_mock_edition_1",
+      "revision": 3,
+      "mode": "spiral",
+      "round": 3,
+      "preferred_level": "auto",
+      "round_label": "深化挑战",
+      "evidence_note": "仅依据当前公开题目修订的客观题作答和正式 Judge0 提交调整建议；阅读、聊天和自测不计作能力证据。",
+      "round_started_at": "2026-11-30T11:30:53.780939+00:00",
+      "model": {
+        "version": "nominal-bayes-grid.v1",
+        "method": "按知识点的离散贝叶斯能力估计与预测信息选题",
+        "calibration": "uncalibrated_policy",
+        "note": "基于题型、教师标注难度与间隔证据的估计；参数尚未用本课程数据校准，不作为成绩或掌握结论。",
+        "evidence_half_life_days": 21,
+        "evidence_policy": "客观题每题每24小时最多一个独立观测；同题间隔重做降权；相同代码不增加能力证据。多知识点标签题按标签数量平分权重，不能据此单独诊断每项技能；编译错误仅提示代码订正，不作为知识能力观测。"
+      },
+      "level": "standard",
+      "level_label": "稳步学习",
+      "reason": "按此知识点的独立证据选择练习，优先补充不同题目的检查。",
+      "summary": {
+        "total": 3,
+        "completed": 0,
+        "available": 3,
+        "needs_content": 0
+      },
+      "current_unit_id": "test_mock_k1",
+      "units": [
+        {
+          "id": "test_mock_k1",
+          "title": "变量与表达式",
+          "section_id": "test_mock_s1",
+          "href": "/courses/test_mock_adaptive_course/sections/test_mock_s1?edition=test_mock_edition_1",
+          "status": "current",
+          "reason": "从推荐练习开始，检查通过后继续。",
+          "content_issue": null,
+          "prerequisite_ids": [],
+          "reading_complete": true,
+          "required_checks": 2,
+          "passed_checks": 0,
+          "ability": {
+            "model": "nominal-bayes-grid.v1",
+            "state": "developing",
+            "estimate": 0.6454,
+            "interval": [
+              0.2113,
+              0.9132
+            ],
+            "confidence": "limited",
+            "effective_evidence": 2,
+            "independent_observations": 2,
+            "distinct_items": 2,
+            "formats": [
+              "single_choice",
+              "true_false"
+            ],
+            "max_difficulty": 2,
+            "last_evidence_at": "2026-11-30T11:28:34.271183+00:00",
+            "review_due_at": "2026-12-01T11:30:37.056738+00:00",
+            "review_due": false,
+            "note": "基于题型、教师标注难度与间隔证据的估计；参数尚未用本课程数据校准，不作为成绩或掌握结论。",
+            "last_activity_at": "2026-11-30T11:30:37.056738+00:00",
+            "historical_distinct_items": 2,
+            "evidence_window": "recent",
+            "schedule_reason": "已完成订正；同日重答不增加独立能力证据，1天后再次检索。"
+          },
+          "level": "standard",
+          "level_label": "稳步学习",
+          "execution_support": false,
+          "level_reason": "按此知识点的独立证据选择练习，优先补充不同题目的检查。",
+          "target_success": 0.65,
+          "evidence": {
+            "attempts": 3,
+            "correct": 3,
+            "accepted": 0,
+            "distinct_checks": 2
+          },
+          "tasks": [
+            {
+              "id": "test_mock_q1_4",
+              "kind": "objective",
+              "title": "变量与表达式 · 进阶应用",
+              "difficulty": 4,
+              "question_kind": "fill_blank",
+              "href": "/practice?type=fill_blank&course=test_mock_adaptive_course&question=test_mock_q1_4&edition=test_mock_edition_1",
+              "status": "unattempted",
+              "latest_status": "unattempted",
+              "latest_check_status": "unattempted",
+              "latest_outcome": null,
+              "round_passed": false,
+              "predicted_success": 0.3973,
+              "selection_reason": "补充未作答题目的独立证据",
+              "information": 0.0527,
+              "recommended": true
+            },
+            {
+              "id": "test_mock_q1_2",
+              "kind": "objective",
+              "title": "变量与表达式 · 情境判断",
+              "difficulty": 2,
+              "question_kind": "single_choice",
+              "href": "/practice?type=single_choice&course=test_mock_adaptive_course&question=test_mock_q1_2&edition=test_mock_edition_1",
+              "status": "passed",
+              "latest_status": "passed",
+              "latest_check_status": "passed",
+              "latest_outcome": "correct",
+              "round_passed": false,
+              "predicted_success": 0.7502,
+              "selection_reason": "间隔复习已做检查",
+              "information": 0.0206,
+              "recommended": true
+            },
+            {
+              "id": "test_mock_q1_1",
+              "kind": "objective",
+              "title": "变量与表达式 · 基础理解",
+              "difficulty": 1,
+              "question_kind": "true_false",
+              "href": "/practice?type=true_false&course=test_mock_adaptive_course&question=test_mock_q1_1&edition=test_mock_edition_1",
+              "status": "passed",
+              "latest_status": "passed",
+              "latest_check_status": "passed",
+              "latest_outcome": "correct",
+              "round_passed": false,
+              "predicted_success": 0.8543,
+              "selection_reason": "间隔复习已做检查",
+              "information": 0.0075,
+              "recommended": true
+            }
+          ]
+        },
+        {
+          "id": "test_mock_k2",
+          "title": "条件判断",
+          "section_id": "test_mock_s2",
+          "href": "/courses/test_mock_adaptive_course/sections/test_mock_s2?edition=test_mock_edition_1",
+          "status": "available",
+          "reason": "可以回访学习和练习。",
+          "content_issue": null,
+          "prerequisite_ids": [
+            "test_mock_k1"
+          ],
+          "reading_complete": true,
+          "required_checks": 2,
+          "passed_checks": 0,
+          "ability": {
+            "model": "nominal-bayes-grid.v1",
+            "state": "developing",
+            "estimate": 0.594,
+            "interval": [
+              0.1552,
+              0.9054
+            ],
+            "confidence": "limited",
+            "effective_evidence": 1,
+            "independent_observations": 1,
+            "distinct_items": 1,
+            "formats": [
+              "true_false"
+            ],
+            "max_difficulty": 1,
+            "last_evidence_at": "2026-11-30T11:30:38.038338+00:00",
+            "review_due_at": "2026-12-02T11:30:38.038338+00:00",
+            "review_due": false,
+            "note": "基于题型、教师标注难度与间隔证据的估计；参数尚未用本课程数据校准，不作为成绩或掌握结论。",
+            "last_activity_at": "2026-11-30T11:30:38.038338+00:00",
+            "historical_distinct_items": 1,
+            "evidence_window": "recent"
+          },
+          "level": "standard",
+          "level_label": "稳步学习",
+          "execution_support": false,
+          "level_reason": "按此知识点的独立证据选择练习，优先补充不同题目的检查。",
+          "target_success": 0.65,
+          "evidence": {
+            "attempts": 1,
+            "correct": 1,
+            "accepted": 0,
+            "distinct_checks": 1
+          },
+          "tasks": [
+            {
+              "id": "test_mock_q2_4",
+              "kind": "objective",
+              "title": "条件判断 · 进阶应用",
+              "difficulty": 4,
+              "question_kind": "fill_blank",
+              "href": "/practice?type=fill_blank&course=test_mock_adaptive_course&question=test_mock_q2_4&edition=test_mock_edition_1",
+              "status": "unattempted",
+              "latest_status": "unattempted",
+              "latest_check_status": "unattempted",
+              "latest_outcome": null,
+              "round_passed": false,
+              "predicted_success": 0.3506,
+              "selection_reason": "补充未作答题目的独立证据",
+              "information": 0.0526,
+              "recommended": true
+            },
+            {
+              "id": "test_mock_q2_2",
+              "kind": "objective",
+              "title": "条件判断 · 情境判断",
+              "difficulty": 2,
+              "question_kind": "single_choice",
+              "href": "/practice?type=single_choice&course=test_mock_adaptive_course&question=test_mock_q2_2&edition=test_mock_edition_1",
+              "status": "unattempted",
+              "latest_status": "unattempted",
+              "latest_check_status": "unattempted",
+              "latest_outcome": null,
+              "round_passed": false,
+              "predicted_success": 0.7165,
+              "selection_reason": "补充未作答题目的独立证据",
+              "information": 0.0242,
+              "recommended": true
+            },
+            {
+              "id": "test_mock_q2_1",
+              "kind": "objective",
+              "title": "条件判断 · 基础理解",
+              "difficulty": 1,
+              "question_kind": "true_false",
+              "href": "/practice?type=true_false&course=test_mock_adaptive_course&question=test_mock_q2_1&edition=test_mock_edition_1",
+              "status": "passed",
+              "latest_status": "passed",
+              "latest_check_status": "passed",
+              "latest_outcome": "correct",
+              "round_passed": false,
+              "predicted_success": 0.8333,
+              "selection_reason": "间隔复习已做检查",
+              "information": 0.0097,
+              "recommended": true
+            }
+          ]
+        },
+        {
+          "id": "test_mock_k3",
+          "title": "循环与累加",
+          "section_id": "test_mock_s3",
+          "href": "/courses/test_mock_adaptive_course/sections/test_mock_s3?edition=test_mock_edition_1",
+          "status": "available",
+          "reason": "可以回访学习和练习。",
+          "content_issue": null,
+          "prerequisite_ids": [
+            "test_mock_k2"
+          ],
+          "reading_complete": true,
+          "required_checks": 2,
+          "passed_checks": 0,
+          "ability": {
+            "model": "nominal-bayes-grid.v1",
+            "state": "developing",
+            "estimate": 0.594,
+            "interval": [
+              0.1552,
+              0.9054
+            ],
+            "confidence": "limited",
+            "effective_evidence": 1,
+            "independent_observations": 1,
+            "distinct_items": 1,
+            "formats": [
+              "true_false"
+            ],
+            "max_difficulty": 1,
+            "last_evidence_at": "2026-11-30T11:30:39.038851+00:00",
+            "review_due_at": "2026-12-02T11:30:39.038851+00:00",
+            "review_due": false,
+            "note": "基于题型、教师标注难度与间隔证据的估计；参数尚未用本课程数据校准，不作为成绩或掌握结论。",
+            "last_activity_at": "2026-11-30T11:30:39.038851+00:00",
+            "historical_distinct_items": 1,
+            "evidence_window": "recent"
+          },
+          "level": "standard",
+          "level_label": "稳步学习",
+          "execution_support": false,
+          "level_reason": "按此知识点的独立证据选择练习，优先补充不同题目的检查。",
+          "target_success": 0.65,
+          "evidence": {
+            "attempts": 1,
+            "correct": 1,
+            "accepted": 0,
+            "distinct_checks": 1
+          },
+          "tasks": [
+            {
+              "id": "test_mock_sum",
+              "kind": "programming",
+              "title": "把 1 到 n 加起来（演示）",
+              "difficulty": 3,
+              "href": "/practice/test_mock_sum?course=test_mock_adaptive_course&edition=test_mock_edition_1",
+              "status": "unattempted",
+              "latest_status": "unattempted",
+              "latest_check_status": "unattempted",
+              "latest_outcome": null,
+              "round_passed": false,
+              "predicted_success": 0.4685,
+              "selection_reason": "补充未作答题目的独立证据",
+              "information": 0.061,
+              "recommended": true
+            },
+            {
+              "id": "test_mock_q3_4",
+              "kind": "objective",
+              "title": "循环与累加 · 进阶应用",
+              "difficulty": 4,
+              "question_kind": "fill_blank",
+              "href": "/practice?type=fill_blank&course=test_mock_adaptive_course&question=test_mock_q3_4&edition=test_mock_edition_1",
+              "status": "unattempted",
+              "latest_status": "unattempted",
+              "latest_check_status": "unattempted",
+              "latest_outcome": null,
+              "round_passed": false,
+              "predicted_success": 0.3506,
+              "selection_reason": "补充未作答题目的独立证据",
+              "information": 0.0526,
+              "recommended": true
+            },
+            {
+              "id": "test_mock_q3_2",
+              "kind": "objective",
+              "title": "循环与累加 · 情境判断",
+              "difficulty": 2,
+              "question_kind": "single_choice",
+              "href": "/practice?type=single_choice&course=test_mock_adaptive_course&question=test_mock_q3_2&edition=test_mock_edition_1",
+              "status": "unattempted",
+              "latest_status": "unattempted",
+              "latest_check_status": "unattempted",
+              "latest_outcome": null,
+              "round_passed": false,
+              "predicted_success": 0.7165,
+              "selection_reason": "补充未作答题目的独立证据",
+              "information": 0.0242,
+              "recommended": true
+            },
+            {
+              "id": "test_mock_q3_1",
+              "kind": "objective",
+              "title": "循环与累加 · 基础理解",
+              "difficulty": 1,
+              "question_kind": "true_false",
+              "href": "/practice?type=true_false&course=test_mock_adaptive_course&question=test_mock_q3_1&edition=test_mock_edition_1",
+              "status": "passed",
+              "latest_status": "passed",
+              "latest_check_status": "passed",
+              "latest_outcome": "correct",
+              "round_passed": false,
+              "predicted_success": 0.8333,
+              "selection_reason": "间隔复习已做检查",
+              "information": 0.0097,
+              "recommended": false
+            }
+          ]
+        }
+      ],
+      "next_action": {
+        "kind": "practice",
+        "unit_id": "test_mock_k1",
+        "title": "学习：变量与表达式",
+        "href": "/practice?type=fill_blank&course=test_mock_adaptive_course&question=test_mock_q1_4&edition=test_mock_edition_1",
+        "task_id": "test_mock_q1_4",
+        "reason": "补充未作答题目的独立证据"
+      },
+      "can_advance": false,
+      "notices": []
+    },
+    "meta": {},
+    "error": null
+  }
+}

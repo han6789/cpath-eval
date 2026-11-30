@@ -1,0 +1,11 @@
+{
+  "status": 404,
+  "body": {
+    "data": null,
+    "meta": {},
+    "error": {
+      "code": "HTTP_404",
+      "message": "Not Found"
+    }
+  }
+}

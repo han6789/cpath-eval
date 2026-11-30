@@ -1,0 +1,114 @@
+{
+  "created_utc": "2026-11-30T11:40:30.078655+00:00",
+  "kind": "selected_evidence_with_recorded_normalization",
+  "files": [
+    {
+      "file": "summary.json",
+      "source": "output/verification/audit-20261130/summary.json",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 1594,
+      "source_sha256": "98f5c5e946dc0f4fdb87a81ed8de4e35ac01ccdaa29bcc4c3d76602f9a25941e",
+      "bytes": 1541,
+      "sha256": "4cf2c194031dfa6469bee7731d39cef5c0f94c8c4306d2780c7738ace122b2ba"
+    },
+    {
+      "file": "pytest.txt",
+      "source": "output/verification/audit-20261130/pytest.log",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 1170,
+      "source_sha256": "1c39cbf7e2a48f572ba4bf1255791a52176a07ca647a6f9d1ba868983c31245e",
+      "bytes": 1155,
+      "sha256": "47a692783928625cacb14a41b58a0dc2b756422c567424f5b081491c8758e8bd"
+    },
+    {
+      "file": "pytest-junit.xml",
+      "source": "output/verification/audit-20261130/pytest.xml",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 139174,
+      "source_sha256": "cf6b5aa62e7a6050bb65969f260e3f4e665de9cf961e2d1ef89fdbfc4bf2e972",
+      "bytes": 139174,
+      "sha256": "cf6b5aa62e7a6050bb65969f260e3f4e665de9cf961e2d1ef89fdbfc4bf2e972"
+    },
+    {
+      "file": "ruff.txt",
+      "source": "output/verification/audit-20261130/ruff.log",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 20,
+      "source_sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0",
+      "bytes": 19,
+      "sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18"
+    },
+    {
+      "file": "frontend-test.txt",
+      "source": "output/verification/audit-20261130/frontend-test.log",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 28465,
+      "source_sha256": "7e8dd13f38fcd90abe13af5a0cd0f93f70978f78dc9f4c137d00cece5d40ec6a",
+      "bytes": 28148,
+      "sha256": "3967d9e648bcf6f1648138a9aeaffd01e4b8c8daec4ca877c18dd7170914e2b6"
+    },
+    {
+      "file": "frontend-build.txt",
+      "source": "output/verification/audit-20261130/frontend-build.log",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 7422,
+      "source_sha256": "fd26fe00160973195b05612cb9ec63095b1d1bf671a42a1c3aa958a465d60afd",
+      "bytes": 7324,
+      "sha256": "e45205c752405fae09c075cc84bf08c3700db831abbfa5f1fbdc89d7126aa3db"
+    },
+    {
+      "file": "cleanup.json",
+      "source": "output/verification/audit-20261130/cleanup.json",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 403,
+      "source_sha256": "fbc642c478cf867610c48d6e2f1a8bb57e526f9830c214ed6308338bc26de512",
+      "bytes": 395,
+      "sha256": "497eadeccefb20dab53b81e38a2a8a0589dea7ce2c625f77f9a741c16e04d4a8"
+    },
+    {
+      "file": "final-text-scan.json",
+      "source": "output/verification/audit-20261130/final-text-scan.json",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 126,
+      "source_sha256": "2384892c6aec33b3a52106c0efdd633b03211e18bcc0572251ad53b71e0e62f5",
+      "bytes": 121,
+      "sha256": "5523921879adf60dd628b01990abe53ac14536bb3a651cd0f9a04f02ebb2c6df"
+    },
+    {
+      "file": "regression-browser-results.json",
+      "source": "output/playwright/audit-regression-20261130/20261130T111216458Z-33e14b49/browser-results.json",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 1255,
+      "source_sha256": "bb4e18454d83510b358bdec0b6424a713877e220dee93cf07e902e381a84eabd",
+      "bytes": 1255,
+      "sha256": "bb4e18454d83510b358bdec0b6424a713877e220dee93cf07e902e381a84eabd"
+    },
+    {
+      "file": "regression-browser-failure.txt",
+      "source": "output/playwright/audit-regression-20261130/20261130T111216458Z-33e14b49/browser-failure.txt",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 2464,
+      "source_sha256": "41db390ac680f5a64b0ab07b403eb676201451b4d610b15ec60da0109eba4f20",
+      "bytes": 2464,
+      "sha256": "41db390ac680f5a64b0ab07b403eb676201451b4d610b15ec60da0109eba4f20"
+    },
+    {
+      "file": "regression-run-results.json",
+      "source": "output/playwright/audit-regression-20261130/20261130T111216458Z-33e14b49/run-results.json",
+      "transformation": "UTF-8 without BOM; LF line endings",
+      "source_bytes": 317,
+      "source_sha256": "0f770a4edc440df481707c407422502182cba04a725c188a290d65acdd11a76d",
+      "bytes": 309,
+      "sha256": "d714ed647acd62cea1ddf0ed41d9f712a3f40ffb8b61c1263ab578a0f90b6802"
+    },
+    {
+      "file": "regression-failure.png",
+      "source": "output/playwright/audit-regression-20261130/20261130T111216458Z-33e14b49/failure.png",
+      "transformation": "none",
+      "source_bytes": 110998,
+      "source_sha256": "7dc4148c3e982b9e1c4ff51d4144f6910fc6766c066078c5eaa1e22fc1f871de",
+      "bytes": 110998,
+      "sha256": "7dc4148c3e982b9e1c4ff51d4144f6910fc6766c066078c5eaa1e22fc1f871de"
+    }
+  ]
+}

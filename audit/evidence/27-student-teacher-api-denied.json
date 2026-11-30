@@ -1,0 +1,11 @@
+{
+  "status": 403,
+  "body": {
+    "data": null,
+    "meta": {},
+    "error": {
+      "code": "HTTP_403",
+      "message": "需要教师或管理员权限"
+    }
+  }
+}

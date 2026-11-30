@@ -1,0 +1,104 @@
+locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: '运行自测', exact: true })[22m
+[2m    - locator resolved to <button disabled class="secondary">…</button>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not enabled[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not enabled[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    57 × waiting for element to be visible, enabled and stable[22m
+[2m       - element is not enabled[22m
+[2m     - retrying click action[22m
+[2m       - waiting 500ms[22m
+
+    at program (D:\CPathEval\frontend\e2e\product-acceptance.cjs:59:65)
+    at async main (D:\CPathEval\frontend\e2e\product-acceptance.cjs:196:28)
+跳到主要内容
+CPathEval
+课程 · 代码 · 理解
+学生学习空间
+学习首页
+我的课程
+学习规划
+编程练习
+AI学伴
+学习记录
+C 语言 · 从理解到实践（演示）
+按自己的节奏继续
+演
+演示学生
+学生
+退出登录
+学生学习空间
+/
+编程练习
+AI 学伴
+当前课程
+C 语言 · 从理解到实践（演示）
+正在查看指定版本
+本课目录 →
+
+代码工作台
+
+把 1 到 n 加起来（演示）
+
+独立思考、运行测试、依据证据改进。
+
+返回学习路线
+AI 学伴
+课程目录
+返回题目库
+题目说明
+评测结果
+难度 3/5
+通用知识演示题
+问题描述与学习目标
+
+读取一个整数 n，输出 1 到 n 的累加和。
+
+输入说明
+
+一个整数 n，1 ≤ n ≤ 100。
+
+输出说明
+
+输出累加和。
+
+公开样例
+输入
+3
+
+输出
+6
+
+关联知识
+循环与累加
+2 秒 · 125 MB
+隐藏测试受保护
+需要一点提示？打开同屏 AI 学伴
+main.c
+C · Judge0
+草稿保存在当前会话
+运行自测
+正式提交
+1
+2
+3
+#include <stdio.h>
+int main(void) { int n; if(scanf("%d", &n)!=1) return 0; int s=0; for
+(int i=1;i<=n;i++) s+=i; printf("%d\n",s); return 0; }
+自定义输入（stdin）
+填入第一个公开样例
+Judge0 请求失败 (ConnectError)，请检查地址、认证和服务健康状态
+重新检查编译器
+
+代码通过 Judge0 在隔离环境执行。自测用于调试；正式提交后记录评测结果和成绩。
+
+CPathEval
+每一步，都在接近学会。
+C 语言课程与编程学习

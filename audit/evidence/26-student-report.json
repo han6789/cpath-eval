@@ -1,0 +1,174 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "course_id": "test_mock_adaptive_course",
+      "edition_id": "test_mock_edition_1",
+      "states": [
+        {
+          "knowledge_id": "test_mock_k1",
+          "name": "变量与表达式",
+          "chapter": "",
+          "mastery": 0.5,
+          "confidence_interval": [
+            0,
+            1
+          ],
+          "evidence_weight": 0,
+          "confidence_method": "Beta后验正态近似，未做教学效度校准",
+          "observations": 0,
+          "data_source": "unobserved_prior",
+          "knowledge_status": "unobserved",
+          "reading_completed": false
+        },
+        {
+          "knowledge_id": "test_mock_k2",
+          "name": "条件判断",
+          "chapter": "",
+          "mastery": 0.5,
+          "confidence_interval": [
+            0,
+            1
+          ],
+          "evidence_weight": 0,
+          "confidence_method": "Beta后验正态近似，未做教学效度校准",
+          "observations": 0,
+          "data_source": "unobserved_prior",
+          "knowledge_status": "unobserved",
+          "reading_completed": false
+        },
+        {
+          "knowledge_id": "test_mock_k3",
+          "name": "循环与累加",
+          "chapter": "",
+          "mastery": 0.5,
+          "confidence_interval": [
+            0,
+            1
+          ],
+          "evidence_weight": 0,
+          "confidence_method": "Beta后验正态近似，未做教学效度校准",
+          "observations": 0,
+          "data_source": "unobserved_prior",
+          "knowledge_status": "unobserved",
+          "reading_completed": false
+        }
+      ],
+      "trend": [],
+      "errors": {},
+      "objective_summary": {
+        "attempt_count": 4,
+        "correct_count": 0,
+        "accuracy": 0,
+        "average_score": 0,
+        "by_type": {
+          "single_choice": {
+            "attempt_count": 2,
+            "correct_count": 0,
+            "earned_points": 0,
+            "total_points": 200,
+            "accuracy": 0,
+            "average_score": 0
+          },
+          "true_false": {
+            "attempt_count": 1,
+            "correct_count": 0,
+            "earned_points": 0,
+            "total_points": 100,
+            "accuracy": 0,
+            "average_score": 0
+          },
+          "fill_blank": {
+            "attempt_count": 1,
+            "correct_count": 0,
+            "earned_points": 0,
+            "total_points": 100,
+            "accuracy": 0,
+            "average_score": 0
+          }
+        }
+      },
+      "objective_attempts": [
+        {
+          "id": "b9109e9386d04598bb846552d2f5a0d7",
+          "question_id": "test_mock_q1_2",
+          "course_id": "test_mock_adaptive_course",
+          "question_revision": 1,
+          "current_revision": true,
+          "kind": "single_choice",
+          "title": "变量与表达式 · 情境判断",
+          "score": 0,
+          "points": 100,
+          "correct": false,
+          "created_at": "2026-11-30T11:27:01.840011+00:00",
+          "knowledge_points": [
+            {
+              "id": "test_mock_k1",
+              "name": "变量与表达式"
+            }
+          ]
+        },
+        {
+          "id": "c5a4eb8cbab844ad9db467e16dabe790",
+          "question_id": "test_mock_q1_2",
+          "course_id": "test_mock_adaptive_course",
+          "question_revision": 1,
+          "current_revision": true,
+          "kind": "single_choice",
+          "title": "变量与表达式 · 情境判断",
+          "score": 0,
+          "points": 100,
+          "correct": false,
+          "created_at": "2026-11-30T11:27:03.192133+00:00",
+          "knowledge_points": [
+            {
+              "id": "test_mock_k1",
+              "name": "变量与表达式"
+            }
+          ]
+        },
+        {
+          "id": "dc185536caf547ebb18ff74e2e5e435c",
+          "question_id": "test_mock_q1_1",
+          "course_id": "test_mock_adaptive_course",
+          "question_revision": 1,
+          "current_revision": true,
+          "kind": "true_false",
+          "title": "变量与表达式 · 基础理解",
+          "score": 0,
+          "points": 100,
+          "correct": false,
+          "created_at": "2026-11-30T11:27:04.454568+00:00",
+          "knowledge_points": [
+            {
+              "id": "test_mock_k1",
+              "name": "变量与表达式"
+            }
+          ]
+        },
+        {
+          "id": "2f066a83142845b7878d84e74fec5535",
+          "question_id": "test_mock_q1_4",
+          "course_id": "test_mock_adaptive_course",
+          "question_revision": 1,
+          "current_revision": true,
+          "kind": "fill_blank",
+          "title": "变量与表达式 · 进阶应用",
+          "score": 0,
+          "points": 100,
+          "correct": false,
+          "created_at": "2026-11-30T11:27:05.454242+00:00",
+          "knowledge_points": [
+            {
+              "id": "test_mock_k1",
+              "name": "变量与表达式"
+            }
+          ]
+        }
+      ],
+      "data_note": "这里保留授权课程的历史作答与提交，包括题目旧修订；能力与复习建议请查看当前课程学习规划。"
+    },
+    "meta": {},
+    "error": null
+  }
+}
