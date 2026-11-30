@@ -1,14 +1,13 @@
-/* Practice is a working laboratory: quiet paper for the problem, a precise
-   instrument panel for the code, and clay-coloured marginal notes for help.
-   Everything here is scoped to Practice; embedded teacher pickers keep theirs. */
+/* Practice is a working instrument. Execution controls precede the editor in
+   the DOM; the catalogue keeps a separate library-like composition. */
 .practice-atelier {
-  --lab-paper: #fbf8ef;
-  --lab-ground: #f1eee4;
+  --lab-paper: #ffffff;
+  --lab-ground: #f5f8f0;
   --lab-ink: #203b32;
-  --lab-muted: #5e6b5e;
-  --lab-rule: #d2cebf;
-  --lab-clay: #a9563f;
-  --lab-brass: #aa813f;
+  --lab-muted: #65735f;
+  --lab-rule: #dce4d5;
+  --lab-clay: #956138;
+  --lab-brass: #6f9147;
   min-width: 0;
   color: var(--lab-ink);
 }
@@ -34,9 +33,9 @@
   background: currentColor;
 }
 .practice-atelier .page-title h1 {
-  font-family: Georgia, "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  font-family: var(--font-display);
   font-size: clamp(28px, 3vw, 39px);
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.35;
 }
 .practice-atelier .page-title .muted { max-width: 540px; line-height: 1.8; }
@@ -50,7 +49,7 @@
 .workspace-shell .practice-atelier .page-title .secondary {
   min-height: 34px;
   padding: 7px 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .practice-atelier :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 3px solid var(--lab-brass);
@@ -89,9 +88,9 @@
   padding: 20px 23px;
   border-top: 2px solid #415d4b;
   border-bottom: 1px solid var(--lab-rule);
-  background: #eae6d9;
+  background: #eaf1df;
 }
-.practice-catalogue .picker-field { gap: 7px; color: #626d60; font-size: 12px; }
+.practice-catalogue .picker-field { gap: 7px; color: #626d60; font-size: 13px; }
 .practice-catalogue > .picker > .picker-toolbar .picker-field { flex: 1 1 180px; }
 .practice-catalogue .picker-field select { width: 100%; min-height: 39px; font-size: 13px; }
 .practice-catalogue .picker-knowledge-filter {
@@ -129,7 +128,7 @@
 .practice-catalogue .picker-result-main strong {
   margin-right: 12px;
   color: #29483b;
-  font: 500 21px/1.5 Georgia, "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  font: 700 21px/1.5 var(--font-display);
 }
 .practice-catalogue .picker-result-main > p:first-child > small {
   color: #6b695e;
@@ -159,7 +158,7 @@
 .practice-catalogue .objective-question-list article > div { min-width: 0; }
 .practice-catalogue .objective-question-list h3 {
   color: #29483b;
-  font: 500 21px/1.5 Georgia, "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  font: 700 21px/1.5 var(--font-display);
   overflow-wrap: anywhere;
 }
 .workspace-shell .practice-catalogue .objective-student-panel {
@@ -171,30 +170,30 @@
 }
 .practice-catalogue .objective-student-panel .panel-head { gap: 18px; align-items: start; }
 .practice-catalogue .objective-prompt { color: #354d3d; font-size: 17px; line-height: 2; margin: 31px 0; }
-.practice-catalogue .objective-answer legend { color: #666b60; font-size: 12px; letter-spacing: .04em; }
+.practice-catalogue .objective-answer legend { color: #666b60; font-size: 13px; letter-spacing: .04em; }
 .practice-catalogue .objective-answer-option {
   align-items: start;
-  border-radius: 1px;
+  border-radius: 9px;
   border-color: #d6d1c3;
   margin: 9px 0;
   padding: 17px 19px;
-  background: #f7f3e9;
+  background: #f7faf1;
   font-size: 14px;
   line-height: 1.8;
   transition: border-color .16s ease, background-color .16s ease;
 }
 .practice-catalogue .objective-answer-option:hover { border-color: #8b9c84; }
-.practice-catalogue .objective-answer-option:has(input:checked) { background: #e8ecdf; border-color: #617f62; }
+.practice-catalogue .objective-answer-option:has(input:checked) { background: #e7f3d6; border-color: #617f62; }
 .practice-catalogue .objective-answer-option input { margin-top: 6px; accent-color: #315b49; }
-.practice-catalogue .objective-answer-option > strong { color: var(--lab-clay); font-family: Georgia, serif; }
+.practice-catalogue .objective-answer-option > strong { color: var(--lab-clay); font-family: var(--font-display); }
 .practice-catalogue .objective-answer-option > span { min-width: 0; overflow-wrap: anywhere; }
 .practice-catalogue .objective-answer > label:not(.objective-answer-option) { display: grid; gap: 9px; margin-bottom: 20px; font-size: 13px; }
-.practice-catalogue .objective-answer > label > small { color: #676b5e; font-size: 12px; }
+.practice-catalogue .objective-answer > label > small { color: #676b5e; font-size: 13px; }
 .practice-catalogue .objective-result { padding-top: 28px; margin-top: 30px; border-color: var(--lab-rule); }
-.practice-catalogue .objective-result h3 { color: #2c483a; font: 500 20px/1.4 Georgia, "Songti SC", "SimSun", serif; }
+.practice-catalogue .objective-result h3 { color: #2c483a; font: 700 20px/1.4 var(--font-display); }
 .practice-catalogue .objective-result p { color: #4d5e4f; line-height: 1.9; }
 .practice-catalogue .objective-score { gap: 18px; }
-.practice-catalogue .objective-score > strong { color: #315b49; font: 500 46px/1.2 Georgia, serif; }
+.practice-catalogue .objective-score > strong { color: #315b49; font: 700 46px/1.2 var(--font-display); }
 .practice-catalogue .objective-score small { font-size: 16px; color: #6a6a5d; }
 
 /* In the laboratory, the editor is the largest and quietest surface. */
@@ -207,8 +206,8 @@
 .workspace-shell .practice-laboratory :is(.problem-detail, .editor-panel) {
   min-width: 0;
   padding: 0;
-  border: 1px solid #cac7b9;
-  border-radius: 1px;
+  border: 1px solid #d1ddca;
+  border-radius: 9px;
   background: var(--lab-paper);
   box-shadow: none;
 }
@@ -217,7 +216,7 @@
   gap: 24px;
   padding: 0 24px;
   border-color: var(--lab-rule);
-  background: #e8e4d7;
+  background: #edf3e5;
 }
 .practice-laboratory .tabs button { min-height: 48px; padding: 13px 0; color: #656b5d; font-size: 13px; }
 .practice-laboratory .tabs button.active { color: #294a39; border-color: var(--lab-clay); }
@@ -226,47 +225,47 @@
 .practice-laboratory .problem-prose h3 {
   margin: 29px 0 10px;
   color: #2c4b3a;
-  font: 500 19px/1.5 Georgia, "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  font: 700 19px/1.5 var(--font-display);
 }
 .practice-laboratory .problem-prose p { color: #4f5e4e; font-size: 13px; line-height: 1.95; white-space: pre-wrap; overflow-wrap: anywhere; }
-.practice-laboratory .sample { margin: 15px 0; padding: 17px; border-left: 2px solid #c49b5b; background: #eeeadf; }
-.practice-laboratory .sample > span { display: block; margin: 8px 0 5px; color: #706855; font-size: 12px; }
+.practice-laboratory .sample { margin: 15px 0; padding: 17px; border-left: 2px solid #a5c675; background: #f1f6e9; }
+.practice-laboratory .sample > span { display: block; margin: 8px 0 5px; color: #706855; font-size: 13px; }
 .practice-laboratory .sample > span:first-child { margin-top: 0; }
 .practice-laboratory .sample pre { margin: 0; padding: 7px 0; border: 0; border-radius: 0; background: transparent; color: #294337; font: 12px/1.8 Consolas, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
 .practice-laboratory .resource-limits { gap: 7px; padding-top: 17px; margin: 24px 0 18px; border-top: 1px solid var(--lab-rule); color: #686b5c; line-height: 1.8; }
 .practice-laboratory .resource-limits svg { color: #94754b; }
 .practice-laboratory .problem-prose > .text-link { color: #96533e; font-size: 13px; text-align: left; line-height: 1.8; }
-.practice-laboratory .editor-toolbar { min-height: 48px; gap: 12px; padding: 11px 18px; background: #edf0e8; border-color: #d2d7c9; color: #606c5d; font-size: 12px; }
+.practice-laboratory .editor-toolbar { min-height: 48px; gap: 12px; padding: 11px 18px; background: #edf0e8; border-color: #d2d7c9; color: #606c5d; font-size: 13px; }
 .practice-laboratory .editor-toolbar > span:first-child { color: #244c36; font-size: 13px; }
 .practice-laboratory .editor-toolbar .dot { width: 6px; height: 6px; background: #ad7951; }
 .practice-laboratory .editor-toolbar > span:nth-child(2) { text-align: right; line-height: 1.5; }
 .practice-laboratory .editor-toolbar .icon-button { flex: 0 0 auto; padding: 6px; color: #5b705b; background: transparent; border-radius: 0; }
 .practice-laboratory .editor-toolbar .icon-button:hover { color: #203b32; background: #dfe6d8; }
-.practice-laboratory .self-test-input { padding: 22px 23px 17px; background: #faf7ee; border-color: var(--lab-rule); }
+.practice-laboratory .self-test-input { padding: 22px 23px 17px; background: #fafcf6; border-color: var(--lab-rule); }
 .practice-laboratory .self-test-input label { margin-bottom: 10px; color: #52634e; font-size: 13px; }
 .practice-laboratory .self-test-input textarea { min-height: 93px; padding: 12px; font: 12px/1.7 Consolas, monospace; background: #fffdf6; }
-.practice-laboratory .self-test-input .text-link { margin-top: 8px; color: #936044; font-size: 12px; }
-.practice-laboratory .editor-footer { flex-wrap: wrap; padding: 17px 23px; border-color: var(--lab-rule); background: #f0eee3; gap: 12px; }
-.practice-laboratory .editor-footer small { gap: 7px; color: #646c5c; font-size: 12px; }
+.practice-laboratory .self-test-input .text-link { margin-top: 8px; color: #936044; font-size: 13px; }
+.practice-laboratory .editor-footer { flex-wrap: wrap; padding: 17px 23px; border-color: var(--lab-rule); background: #f0f5e8; gap: 12px; }
+.practice-laboratory .editor-footer small { gap: 7px; color: #646c5c; font-size: 13px; }
 .practice-laboratory .editor-footer small svg { color: #53714f; }
 .practice-laboratory .execution-actions { margin-left: auto; gap: 8px; }
 .workspace-shell .practice-laboratory .execution-actions button { min-height: 39px; font-size: 13px; }
 .workspace-shell .practice-laboratory .execution-actions .primary { background: #315b49; border-color: #315b49; }
-.workspace-shell .practice-laboratory .execution-actions .secondary { background: #faf7ee; border-color: #a9b39e; color: #38543d; }
-.practice-laboratory .editor-note { padding: 15px 23px; margin: 0; color: #676b5f; font-size: 12px; line-height: 1.8; background: #faf7ee; }
+.workspace-shell .practice-laboratory .execution-actions .secondary { background: #fafcf6; border-color: #a9b39e; color: #38543d; }
+.practice-laboratory .editor-note { padding: 15px 23px; margin: 0; color: #676b5f; font-size: 13px; line-height: 1.8; background: #fafcf6; }
 .practice-laboratory .editor-panel > :is(.notice, .error) { margin: 14px 20px; }
 .practice-laboratory .execution-error { padding: 19px 23px; border-color: var(--lab-rule); background: #f7ede2; }
 .practice-laboratory .execution-error .text-link { color: #91513c; margin-top: 10px; }
 .practice-laboratory .execution-wait { align-items: start; gap: 12px; padding: 18px 23px; border-top: 1px solid #c5ccb8; background: #e9eedd; color: #3a5b3e; }
 .practice-laboratory .execution-wait > svg { flex: 0 0 auto; margin-top: 3px; }
 .practice-laboratory .execution-wait strong { font-size: 13px; }
-.practice-laboratory .execution-wait p { color: #5f6d54; font-size: 12px; line-height: 1.8; }
+.practice-laboratory .execution-wait p { color: #5f6d54; font-size: 13px; line-height: 1.8; }
 .practice-laboratory .self-test-result { padding: 23px; border-top: 1px solid #c7cbb9; background: #f6f4ea; }
 .practice-laboratory .self-test-result > .flex-row { gap: 12px; flex-wrap: wrap; margin-bottom: 13px; }
-.practice-laboratory .self-test-result h3 { color: #2b4937; font: 500 21px/1.4 Georgia, "Songti SC", "SimSun", serif; }
-.practice-laboratory .self-test-result > .fine { color: #666b5c; font-size: 12px; line-height: 1.8; margin-bottom: 20px; }
+.practice-laboratory .self-test-result h3 { color: #2b4937; font: 700 21px/1.4 var(--font-display); }
+.practice-laboratory .self-test-result > .fine { color: #666b5c; font-size: 13px; line-height: 1.8; margin-bottom: 20px; }
 .practice-laboratory .self-test-result > strong { display: block; margin-top: 17px; color: #6c6a58; font: 11px/1.7 Consolas, "Microsoft YaHei", monospace; }
-.practice-laboratory .self-test-result pre { margin: 7px 0 12px; padding: 14px; border: 1px solid #d4cfbf; border-radius: 0; background: #eeeadf; color: #304633; font: 12px/1.8 Consolas, monospace; scrollbar-width: thin; }
+.practice-laboratory .self-test-result pre { margin: 7px 0 12px; padding: 14px; border: 1px solid #d4cfbf; border-radius: 0; background: #f1f6e9; color: #304633; font: 12px/1.8 Consolas, monospace; scrollbar-width: thin; }
 .practice-laboratory .self-test-result pre.compiler-output { color: #974e39; }
 .practice-laboratory .analyze-result { margin: 16px 23px; }
 
@@ -275,27 +274,27 @@
 .practice-laboratory .result-heading { gap: 13px; color: #a7623f; padding-bottom: 21px; margin-bottom: 18px; border-bottom: 1px solid var(--lab-rule); }
 .practice-laboratory .result-heading.accepted { color: #315b49; }
 .practice-laboratory .result-heading > svg { flex: 0 0 auto; width: 24px; }
-.practice-laboratory .result-heading h2 { color: inherit; font: 500 25px/1.3 Georgia, "Songti SC", "SimSun", serif; }
-.practice-laboratory .result-heading p { color: #656b5c; font-size: 12px; margin-top: 5px; }
-.practice-laboratory .result-heading > strong { font: 500 40px/1 Georgia, serif; white-space: nowrap; }
+.practice-laboratory .result-heading h2 { color: inherit; font: 700 25px/1.3 var(--font-display); }
+.practice-laboratory .result-heading p { color: #656b5c; font-size: 13px; margin-top: 5px; }
+.practice-laboratory .result-heading > strong { font: 700 40px/1 var(--font-display); white-space: nowrap; }
 .practice-laboratory .result-heading small { color: #686a5e; font: 11px/1.5 "Segoe UI", sans-serif; }
-.practice-laboratory .submission-result > .fine { color: #676b5d; font-size: 12px; line-height: 1.8; margin: 9px 0; }
+.practice-laboratory .submission-result > .fine { color: #676b5d; font-size: 13px; line-height: 1.8; margin: 9px 0; }
 .practice-laboratory .test-results { margin: 28px 0; }
-.practice-laboratory .test-results > h3 { color: #2d4b39; font: 500 20px/1.4 Georgia, "Songti SC", "SimSun", serif; margin-bottom: 9px; }
-.practice-laboratory .test-results > .fine { font-size: 12px; color: #676b5c; }
+.practice-laboratory .test-results > h3 { color: #2d4b39; font: 700 20px/1.4 var(--font-display); margin-bottom: 9px; }
+.practice-laboratory .test-results > .fine { font-size: 13px; color: #676b5c; }
 .practice-laboratory .test-case { padding: 15px 16px; margin: 10px 0; border: 1px solid #d4d1c2; border-left: 2px solid #ac9b74; border-radius: 0; background: #f4f1e7; }
 .practice-laboratory .test-case header { gap: 12px; }
 .practice-laboratory .test-case strong { color: #465f42; font-size: 13px; font-weight: 600; }
 .practice-laboratory .test-case > small { display: block; color: #6a6a5b; font: 10px/1.7 Consolas, monospace; margin-top: 6px; }
 .practice-laboratory .test-case details { margin-top: 13px; border-top: 1px solid #dcd6c7; padding-top: 12px; }
-.practice-laboratory .test-case summary { color: #7e6445; font-size: 12px; cursor: pointer; }
-.practice-laboratory .test-case details > span { display: block; color: #686b5b; font-size: 12px; margin: 14px 0 5px; }
-.practice-laboratory .test-case pre { max-height: 260px; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; background: #eae6d9; border-radius: 0; color: #334b37; font: 12px/1.7 Consolas, monospace; padding: 12px; }
+.practice-laboratory .test-case summary { color: #7e6445; font-size: 13px; cursor: pointer; }
+.practice-laboratory .test-case details > span { display: block; color: #686b5b; font-size: 13px; margin: 14px 0 5px; }
+.practice-laboratory .test-case pre { max-height: 260px; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; background: #eaf1df; border-radius: 0; color: #334b37; font: 12px/1.7 Consolas, monospace; padding: 12px; }
 .practice-laboratory .test-case pre.compiler-output { color: #9b513b; }
 .practice-laboratory .feedback-box { background: #e9eedf; border: 1px solid #cdd5bf; border-radius: 0; padding: 17px; margin-bottom: 24px; }
 .practice-laboratory .feedback-box p { color: #4b6346; font-size: 13px; line-height: 1.9; }
 .practice-laboratory .submission-result > .flex-row { justify-content: flex-start; flex-wrap: wrap; gap: 12px 20px; border-top: 1px solid var(--lab-rule); padding-top: 19px; }
-.practice-laboratory .submission-result > .flex-row .text-link { color: #92543c; font-size: 12px; }
+.practice-laboratory .submission-result > .flex-row .text-link { color: #92543c; font-size: 13px; }
 
 /* The companion reads as a margin notebook, with help close to the work. */
 .practice-laboratory .oj-layout.tutor-open { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
@@ -303,20 +302,20 @@
 .practice-laboratory .oj-layout.tutor-open .problem-detail { max-height: 410px; scrollbar-width: thin; scrollbar-color: #a4af98 #e8e5d9; }
 .practice-laboratory .workbench-tutor { padding: 22px 21px; border: 1px solid #cfc1a9; border-top: 3px solid #b16f4c; border-radius: 0; background: #eee7d8; color: #4e5b47; scrollbar-width: thin; scrollbar-color: #bbaa8d #eae2d2; }
 .practice-laboratory .tutor-header { display: flex; align-items: center; gap: 12px; padding-bottom: 15px; border-bottom: 1px solid #d0c4b0; }
-.practice-laboratory .tutor-header h2 { display: flex; gap: 9px; align-items: center; color: #855039; font: 500 22px/1.3 Georgia, "Songti SC", "SimSun", serif; }
+.practice-laboratory .tutor-header h2 { display: flex; gap: 9px; align-items: center; color: #855039; font: 700 22px/1.3 var(--font-display); }
 .practice-laboratory .tutor-header h2 svg { width: 19px; }
 .practice-laboratory .tutor-header .icon-button { color: #78674e; background: transparent; border-radius: 0; padding: 6px; }
 .practice-laboratory .tutor-hero { justify-items: start; text-align: left; gap: 12px; padding: 26px 0 15px; }
 .practice-laboratory .tutor-hero > svg { color: #b28254; width: 24px; height: 24px; }
-.practice-laboratory .tutor-hero h3 { color: #40583e; font: 500 22px/1.4 Georgia, "Songti SC", "SimSun", serif; }
+.practice-laboratory .tutor-hero h3 { color: #40583e; font: 700 22px/1.4 var(--font-display); }
 .practice-laboratory .tutor-hero p { color: #6b6a56; font-size: 13px; line-height: 1.95; }
 .practice-laboratory .tutor-quick-actions { gap: 8px; padding-bottom: 16px; margin: 12px 0 0; }
-.workspace-shell .practice-laboratory .tutor-quick-actions .secondary { background: transparent; border-color: #c0b49a; color: #6d6247; padding: 7px 10px; font-size: 12px; min-height: 34px; }
+.workspace-shell .practice-laboratory .tutor-quick-actions .secondary { background: transparent; border-color: #c0b49a; color: #6d6247; padding: 7px 10px; font-size: 13px; min-height: 34px; }
 .practice-laboratory .tutor-turn { padding: 21px 0; border-color: #cfc4ae; }
 .practice-laboratory .tutor-question { color: #714732; font-size: 13px; line-height: 1.85; font-weight: 550; margin-bottom: 12px; }
 .practice-laboratory .tutor-turn .badge { background: #e0d6c1; color: #786745; }
-.practice-laboratory .tutor-turn .notice, .practice-laboratory .workbench-tutor .notice { background: #e6dbc1; border-color: #c9b68e; color: #76603d; font-size: 12px; line-height: 1.85; }
-.practice-laboratory .workbench-tutor > .text-link { display: block; font-size: 12px; line-height: 1.8; color: #8b513b; margin: 12px 0; }
+.practice-laboratory .tutor-turn .notice, .practice-laboratory .workbench-tutor .notice { background: #e6dbc1; border-color: #c9b68e; color: #76603d; font-size: 13px; line-height: 1.85; }
+.practice-laboratory .workbench-tutor > .text-link { display: block; font-size: 13px; line-height: 1.8; color: #8b513b; margin: 12px 0; }
 .practice-laboratory .tutor-code-edit > summary { color: #7c503a; font-size: 13px; cursor: pointer; margin-bottom: 12px; }
 .practice-laboratory .tutor-code-edit > p { font-size: 13px; line-height: 1.9; margin: 13px 0; }
 .practice-laboratory .workbench-tutor .chat-compose { display: grid; gap: 10px; padding-top: 17px; margin-top: 15px; border-top: 1px solid #cbbfa8; }
@@ -375,3 +374,40 @@
 @media (prefers-reduced-motion: reduce) {
   .practice-atelier *, .practice-atelier *::before, .practice-atelier *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Workbench viewport: problem reading and execution remain simultaneously
+   reachable. The DOM order also defines the keyboard sequence. */
+.workspace-shell.practice-workspace main{max-width:none;padding:23px 25px 40px}
+.practice-laboratory .page-title{padding-bottom:18px;margin-bottom:20px;gap:15px}
+.workspace-shell .practice-laboratory .page-title h1{font-size:28px}
+.practice-laboratory .page-title .muted{font-size:14px;margin-top:5px}
+.practice-laboratory .coding-workspace{grid-template-columns:minmax(280px,.82fr) minmax(360px,1.18fr);gap:18px}
+.workspace-shell .practice-laboratory :is(.problem-detail,.editor-panel){border-radius:10px;border-color:#d1ddce;background:#fff;overflow:hidden}
+.practice-laboratory .problem-prose{padding:23px 25px}
+.practice-laboratory .problem-prose p{font-size:15px;line-height:1.95}
+.practice-laboratory .problem-prose h3{font-size:18px}
+.practice-laboratory .sample{border:1px solid #e0e8d6;border-radius:8px;padding:18px;background:#f2f6ec}
+.practice-laboratory .sample pre{font-size:14px}
+.practice-laboratory .editor-toolbar{min-height:47px;background:#233f34;border:0;color:#bdcdb4}
+.practice-laboratory .editor-toolbar>span:first-child{color:#f0f7df;font:500 14px Consolas,monospace}
+.practice-laboratory .editor-toolbar .dot{background:#c7e794}
+.practice-laboratory .editor-toolbar .icon-button{color:#d0dec3;min-height:34px;min-width:34px;border-radius:5px}
+.practice-laboratory .editor-toolbar .icon-button:hover{color:white;background:#3a5843}
+.practice-laboratory .editor-footer{padding:11px 16px;background:#f0f5e9;border-top:0;border-bottom:1px solid #dfe7d8}
+.practice-laboratory .editor-footer small{font-size:11px}
+.workspace-shell .practice-laboratory .execution-actions button{min-height:40px;padding:9px 13px;font-size:13px}
+.practice-laboratory .self-test-input{padding:18px 20px;background:#fafcf7}
+.practice-laboratory .self-test-input textarea{min-height:68px;font-size:14px}
+.practice-catalogue>.picker>.picker-toolbar{border:0;border-radius:12px;background:#eaf1df;padding:23px}
+.practice-catalogue .picker-field{font-size:13px}
+.practice-catalogue .picker-field select{min-height:43px;font-size:14px}
+.practice-catalogue>.picker>.picker-search input{min-height:48px;font-size:15px}
+.practice-catalogue .picker-result-main strong{font:700 20px/1.6 var(--font-display)}
+.practice-catalogue .picker-result:hover{background:#edf5e2}
+.practice-catalogue .objective-prompt{font-size:18px}
+.practice-catalogue .objective-answer-option{font-size:15px;border-radius:8px}
+.practice-catalogue .question-type-nav button{font-size:14px}
+@media(min-width:1101px){.practice-laboratory .problem-detail{max-height:calc(100vh - 265px);overflow:auto!important;scrollbar-width:thin}.practice-laboratory .problem-detail>.tabs{position:sticky;top:0;z-index:2}}
+@media(max-width:1250px) and (min-width:1101px){.practice-laboratory .coding-workspace{grid-template-columns:minmax(260px,.82fr) minmax(320px,1.18fr)}}
+@media(max-width:1100px){.practice-laboratory .coding-workspace{grid-template-columns:1fr}}
+@media(max-width:650px){.workspace-shell.practice-workspace main{padding:23px 16px 35px}.practice-laboratory .editor-footer{padding:12px}.practice-laboratory .editor-footer small{width:100%}.practice-laboratory .execution-actions{margin-left:0;width:100%}.practice-laboratory .execution-actions button{flex:1;justify-content:center}.workspace-shell .practice-laboratory .page-title .secondary{min-height:40px;font-size:12px}.practice-laboratory .problem-prose p{font-size:14px}.practice-laboratory .self-test-input{padding:18px 16px}}

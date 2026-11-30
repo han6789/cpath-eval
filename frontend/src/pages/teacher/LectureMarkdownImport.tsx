@@ -71,7 +71,7 @@ export default function LectureMarkdownImport({ edition, actor, applyBlocked, on
     textarea.focus(); textarea.setSelectionRange(start, start + (parts[line - 1]?.length ?? 0));
   };
   const resetPreview = () => { setAcknowledged(false); setNotice(""); preview.reset(); apply.reset(); };
-  return <section className="lecture-import" aria-label="Markdown 长讲义导入">
+  return <section className="lecture-import" data-open={open ? "yes" : "no"} aria-label="Markdown 长讲义导入">
     <div className="lecture-import-heading"><div><strong>导入 Markdown 长讲义</strong><p className="fine">按 # 章、## 节拆分；### 及更深标题和代码围栏保留在节内。先预览，再一次性追加到本版草稿。</p></div>
       <button type="button" className="secondary" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>{open ? "收起讲义导入" : "打开讲义导入"}</button></div>
     {notice && <p className="notice" role="status">{notice}</p>}

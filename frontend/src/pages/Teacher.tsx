@@ -13,7 +13,7 @@ import {
   Panel,
 } from "../components";
 import type { State } from "../types";
-import "./teacher/teacher-atelier.css";
+import "./teacher/teacher-spring.css";
 const ProblemAuthoring = lazy(() => import("./teacher/ProblemAuthoring"));
 const CourseMaterials = lazy(() => import("./teacher/CourseMaterials"));
 const CoursePlanningWorkspace = lazy(() => import("./teacher/CoursePlanningWorkspace"));
@@ -161,10 +161,10 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   if (["projects", "reviews", "legacy-graph"].includes(tab)) return <Navigate to="/teacher/courses" replace />;
   return (
     <div className={`teacher-workspace teacher-workspace-${tab}`}>
-      {!(tab === "curriculum" && ["edit", "draft"].includes(planning)) && !(course && tab === "materials") && <PageTitle
-        eyebrow="教学管理"
+      {tab !== "home" && !(tab === "curriculum" && ["edit", "draft"].includes(planning)) && !(course && tab === "materials") && <PageTitle
+        eyebrow="教学工作区"
         title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: planning === "body" ? "批量编写正文" : "生成课程目录", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
-        description={tab === "home" ? "课程建设、AI 辅助教学与真实学习反馈，都从这里开始。" : tab === "courses" ? "管理课程与学生，继续备课或发布新的教学内容。" : tab === "overview" ? "按课程和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : "从真实资料到课程发布，按步骤完成教学准备。"}
+        description={tab === "courses" ? "让课程持续生长。继续备课，或开始一门新的课程。" : tab === "overview" ? "按课程和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : tab === "problems" ? "编写与维护练习，让每一次尝试都有清楚的反馈。" : "从真实资料到课程发布，按步骤完成教学准备。"}
         action={
           tab === "overview" ?
           <button

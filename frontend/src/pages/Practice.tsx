@@ -439,64 +439,6 @@ export default function Practice() {
                 <RotateCcw size={16} />
               </button>
             </div>
-            <Suspense fallback={<div style={{ height: 550 }}><Loading /></div>}>
-            <CodeEditor
-              height="550px"
-              // Monaco registers the shared C/C++ syntax grammar as "cpp"; execution language remains C.
-              language="cpp"
-              theme="vs-light"
-              value={code}
-              loading={<Loading />}
-              onChange={(value) => {
-                setCode(value || "");
-                sessionStorage.setItem(`draft-${me?.id}-${id}`, value || "");
-              }}
-              onMount={(editor) => {
-                editorSelection.current?.dispose();
-                editorSelection.current = editor.onDidChangeCursorSelection(
-                  () => {
-                    const range = editor.getSelection(),
-                      model = editor.getModel();
-                    if (!range || !model || range.isEmpty())
-                      return setSelection(null);
-                    setSelection({
-                      start: model.getOffsetAt(range.getStartPosition()),
-                      end: model.getOffsetAt(range.getEndPosition()),
-                    });
-                  },
-                );
-              }}
-              options={{
-                fontSize: 14,
-                fontFamily: "Consolas, monospace",
-                minimap: { enabled: false },
-                scrollBeyondLastLine: false,
-                padding: { top: 20 },
-                automaticLayout: true,
-                wordWrap: "on",
-                tabSize: 4,
-              }}
-            />
-            </Suspense>
-            <div className="self-test-input">
-              <label htmlFor="custom-stdin">自定义输入（stdin）</label>
-              <textarea
-                id="custom-stdin"
-                maxLength={20000}
-                rows={4}
-                value={stdin}
-                onChange={(e) => setStdin(e.target.value)}
-                placeholder="输入本次自测需要的数据；留空表示空输入。"
-              />
-              {!!p.samples.length && (
-                <button
-                  className="text-link"
-                  onClick={() => setStdin(p.samples[0].stdin)}
-                >
-                  填入第一个公开样例
-                </button>
-              )}
-            </div>
             <div className="editor-footer">
               <small>
                 <Check size={14} />
@@ -529,6 +471,64 @@ export default function Practice() {
                   {formalPending ? "正式评测中…" : "正式提交"}
                 </button>
               </div>
+            </div>
+            <Suspense fallback={<div style={{ height: 400 }}><Loading /></div>}>
+            <CodeEditor
+              height="clamp(330px, 48vh, 620px)"
+              // Monaco registers the shared C/C++ syntax grammar as "cpp"; execution language remains C.
+              language="cpp"
+              theme="vs-light"
+              value={code}
+              loading={<Loading />}
+              onChange={(value) => {
+                setCode(value || "");
+                sessionStorage.setItem(`draft-${me?.id}-${id}`, value || "");
+              }}
+              onMount={(editor) => {
+                editorSelection.current?.dispose();
+                editorSelection.current = editor.onDidChangeCursorSelection(
+                  () => {
+                    const range = editor.getSelection(),
+                      model = editor.getModel();
+                    if (!range || !model || range.isEmpty())
+                      return setSelection(null);
+                    setSelection({
+                      start: model.getOffsetAt(range.getStartPosition()),
+                      end: model.getOffsetAt(range.getEndPosition()),
+                    });
+                  },
+                );
+              }}
+              options={{
+                fontSize: 15,
+                fontFamily: "Consolas, monospace",
+                minimap: { enabled: false },
+                scrollBeyondLastLine: false,
+                padding: { top: 20 },
+                automaticLayout: true,
+                wordWrap: "on",
+                tabSize: 4,
+              }}
+            />
+            </Suspense>
+            <div className="self-test-input">
+              <label htmlFor="custom-stdin">自定义输入（stdin）</label>
+              <textarea
+                id="custom-stdin"
+                maxLength={20000}
+                rows={2}
+                value={stdin}
+                onChange={(e) => setStdin(e.target.value)}
+                placeholder="输入本次自测需要的数据；留空表示空输入。"
+              />
+              {!!p.samples.length && (
+                <button
+                  className="text-link"
+                  onClick={() => setStdin(p.samples[0].stdin)}
+                >
+                  填入第一个公开样例
+                </button>
+              )}
             </div>
             {runtime.isLoading && (
               <p className="fine editor-note">正在核对 C 编译器配置…</p>

@@ -95,11 +95,11 @@ export default function CoursePreparation({ course, editionId, resume, current }
           : <Link className="primary" to={href(row.next.target)}>继续备课 <ArrowRight size={16} /></Link>)}
       </div>
     </div>
-    {query.isLoading ? <Loading /> : query.error ? <ErrorBox error={query.error} /> : row && <nav aria-label="备课流程" className="preparation-steps">
+    {query.isLoading ? <Loading /> : query.error ? <ErrorBox error={query.error} /> : row && <details className="preparation-route"><summary>查看备课流程<span>资料 · 编排 · 发布</span></summary><nav aria-label="备课流程" className="preparation-steps">
       {stages.filter(s => s.step).map((s, index) => <Link key={s.id} to={href(s.step!.target)} data-state={s.step!.state} aria-current={stage === s.id ? "step" : undefined}>
         <strong><span>{index + 1}</span>{s.label}</strong><small>{s.detail}</small>
       </Link>)}
-    </nav>}
+    </nav></details>}
     {edit.error && <ErrorBox error={edit.error} />}
     {!row && !query.isLoading && <Link className="secondary" to={teacherHref("curriculum", { courseId: course }, new URLSearchParams({ tool: "edit" }))}>直接编写课程</Link>}
   </section>;

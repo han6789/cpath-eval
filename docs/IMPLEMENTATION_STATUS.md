@@ -1,6 +1,6 @@
 # CPathEval 实施状态
 
-更新：2026-11-30（程序学习田野册 UI/UX 重构，含教师隔离草稿表单补充复核）。主线为 `master`，当前重构交付分支为 `codex/product-refactor`；本文件是当前状态入口，部署与师生操作统一见 [交付与使用手册](DEPLOYMENT_36.md)。下方按日期保留历史记录，当时的“本轮”“待验证”和测试数量不代表当前版本。
+更新：2026-11-30（第二轮“学习生长场”UI/UX 重构，含最终全站、教师表单与正文就绪补充复核）。主线为 `master`，当前重构交付分支为 `codex/product-refactor`；本文件是当前状态入口，部署与师生操作统一见 [交付与使用手册](DEPLOYMENT_36.md)。当前视觉方向以本页第二轮记录和 [UI 艺术指导](UI_ART_DIRECTION.md) 为准；下方保留第一轮及更早历史，当时的“本轮”“待验证”和测试数量不代表当前版本。
 
 ## 当前产品范围
 
@@ -8,7 +8,45 @@
 
 正式检索只有 `materials.retrieve → engine_retrieval → RAG-Anything/LightRAG → SQL 原文和引用复核`。默认启用引擎，显式停用时报告不可用；没有 dense/rag2/rag_lexical 回退。资料/发布版变化后，教师界面提示更新课程检索索引；更新须显式执行，状态刷新不触发付费请求。
 
-## 程序学习田野册 UI/UX 重构（2026-11-30）
+## 第二轮：学习生长场 UI/UX 重构（2026-11-30）
+
+### 设计选择与实现范围
+
+- 本轮针对第一轮过于严肃、复古和机械的问题重新建立 **“学习生长场 / Learning in bloom”** 方向。保留森林绿辨识度，采用更明亮的浅色环境与叶色、珊瑚、天空蓝、暖黄，转向现代无衬线、明确字号对比、非等分内容组织和原创教育矢量图形。共享基础与按业务独立构图分开维护，不以全局换色替代结构重做。
+- 先在真实登录后的首页和课程库比较 `growth / studio / observatory` 三种构图，覆盖 1440 / 390 px，**12 个场景**。采用 growth 的亲和力、studio 的真实任务优先、observatory 的关系叙事；没有增加三套生产主题。三案截图、公开调研、来源限制、选择依据和阶段发现见 [第二轮设计研究](UI_DESIGN_ITERATION_2.md)，当前品牌语言见 [UI 艺术指导](UI_ART_DIRECTION.md)。该原型比较与下述最终全站巡检分别保留，不相加。
+- 首页将生长叙事与真实课程并置，手机把课程和继续动作放在插画之前；课程库使用概念展架，课程概览优先下一步与目录，长阅读保持正文密度；知识地图使用真实节点、目录路径与侧旁详情，并收紧标题/控件占高。原图形不编码虚构进度，目录线不冒充先修或掌握关系。
+- 闯关改为“完整当前关工作面 + 后续课程路线”；迭代改为“三轮工作面 + 全课知识覆盖”，结构由已保存 `plan.mode` 决定，未保存选择仅提示确认。练习区形成题面/编辑器双工作区，运行控制真实移到 Monaco 前方，与 DOM 顺序一致，代码字号 15 px；原 handler、执行条件、提交参数与禁用保护保留。
+- 登录、学伴、记录、账户与教师工具按任务分别组织。教师首页让手边课程先于流程说明，内容编辑、材料、题目步骤和发布对照保持操作密度。新增的生长、代码、提问、轮次等 SVG 为原创装饰资产，不借插画填造假数据或来源。hover/focus、选中、原生展开及局部状态反馈保持克制，并提供 reduced-motion 支持。
+- 分模块按**艺术性、原创性、视觉层次、交互体验、品牌一致性、功能完整性**逐项复查，详细定性矩阵与失败过的构图见第二轮设计研究。后续改动由真实截图发现推动，包括手机首页任务顺序、旧 CSS 对图形/进度的尺寸继承、地图首屏密度、登录手机文案与插画交叠、教师封面短标语断行。没有将无横向溢出等同于审美或功能验收完成。
+
+### 最终工程回归与输入冻结
+
+- 后端在 Miniconda **`cpatheval`** 执行完整 Pytest，JUnit **880 项通过，0 failures / errors / skipped**，套件 **588.557 秒**；证据为 `output/verification/ui-round2-20261130/backend-pytest.xml` 与 `backend-pytest.log`。Ruff 对 `app seed tests tools postgres_acceptance` 五目录检查结果为 **All checks passed**。没有修改冻结迁移快照、后端业务模型、判分或运行路径。
+- 最终冻结源码上的前端完整回归为 **69 文件 / 659 项通过**，日志 **30.62 秒**；证据 `frontend-tests-frozen.log`、`frontend-tests-frozen.json`。Vitest JSON 的 suite 汇总包含嵌套 suite，文件数按日志的 69 文件记录，不把其 98 个 suite 写成文件数。此前 release / final 等运行分别保留，不重复累计测试量。
+- 同一冻结输入上的 `npm run build`（`tsc -b && vite build`）通过，**Vite 阶段 14.04 秒**，证据 `frontend-build-frozen.log`；此前 `frontend-build-release.log` 的 15.26 秒不是本次最终冻结构建耗时。保留 charts 与 Monaco / CodeEditor 超过 500 kB 的既有分包提示，不宣称零告警。
+- 冻结前后前端输入均为 **292 个，drift 0**，证据 `frontend-frozen-before.json`、`frontend-frozen-after.json`、`frontend-frozen-comparison.json`。上述文件均位于 `output/verification/ui-round2-20261130/`。测试与构建结论对应该冻结快照，不拿第一轮 657 项或旧截图作为本轮最终结果。
+
+### 真实页面与安全交互复核
+
+- 最终 Playwright 全站巡检覆盖登录、学生与教师真实页面，在 **1440 / 780 / 390 / 320 px** 完成 **112 个场景 / 224 张截图**；该报告记录 **0 整页横向溢出、0 pageerror、0 API 失败**。证据 `output/playwright/round2-release/report-all-1440-780-390-320.json` 及同目录截图。viewport / full-page 是同一场景的两种导出，不重复计算覆盖；表格、地图长面包屑等受控容器内部滚动不等于整页溢出。该组针对既有数据与已访问状态，不代表全部网络、权限或写入分支。
+- 全站巡检中 **1440 px 原阅读截图停留在加载 spinner**，原图和报告保留，不能作为正文已完成渲染的证明。随后专门等待真实 `h1`、`lesson-block` 和正文超过 100 字再补拍四档宽度：**4 场景 / 8 截图**，均显示“变量、输入与表达式”、**5 块 / 493 字**，无整页横向溢出、pageerror 或 API 失败，`observedWrites=[]`。证据 `output/playwright/round2-reading-followup/report.json` 与 `reading-ready-*`；补充图已实际查看，不把它们加到 112 场景中伪装成更大的完整巡检。
+- **390 px 的 6 组安全交互通过**：跳至正文及后继焦点、移动账户键盘展开/Escape 回焦/路由关闭、课程原生章节展开、目录搜索和筛选恢复、既有练习搜索与清空、真实知识点搜索/详情/展开/缩放/适配/文字目录/重置。证据 `output/playwright/round2-release-focus/report-focus-student-390.json`。地图在 **780 px 另补 1 组同类交互通过**，证据 `output/playwright/round2-map-tablet-focus/report-focus-student-780.json`。两份报告 `blockedWrites=[]`；它们限制除既有账户登录以外的非读取请求，未打开或提交练习，也不验证持久保存。
+- 教师与登录在 **1440 / 390 / 320 px** 另做 **60 个渲染场景 / 12 组可逆交互往返**，`final-summary.json` 记录 **0 整页横向溢出、0 步骤标题遮挡、0 pageerror、0 API 失败、0 blockedWrites**。覆盖课程、材料、结构属性/关系、连续正文/块编辑、资源、导入展开、题目各步骤、发布对照与学情；密码可见切换、首页流程展开、编排页签和题目步骤均实际操作。证据位于 `output/playwright/final-teacher-review/`，这是受影响工具的补充复核，不与全站 112 场景相加。
+- 教师最终复核修正两处 CSS：390 px 登录说明与插画分区，320 px 说明保留两行、图形下置，最终 `copyArtIntersect=false`；移动教师课程封面短标语不再拆出孤立末字。最新教师首页封面实测桌面约 **239 × 414 px**，390 / 320 px 为 **352 / 282 × 128 px**，旧 56 px 竖条不是当前状态。最终登录补图与正文编辑面 `lesson-writing-surface`、`lesson-block-surface` 均保留。
+- 教师巡检最初出现一次**全 DOM textarea 整体 hash 断言不一致**，失败报告 `report-initial-attempt.json` 未删除。后续等待表单稳定，在 390 / 320 px 按标签逐一比较全部 **9 个字段**，两次往返均未变；服务端草稿内容 hash、修订和发布指针也未变。此结论限于这些已检查字段与往返，不将最初差异改写成“从未失败”，也不扩张为所有输入、保存或所有设备分支已验证。详情见 `lesson-surface-verification.json` 与 `final-summary.json`。
+- 学习规划阶段复核在 1440 / 390 / 320 px 分别观察闯关与迭代，共 **6 场景**，见 `output/playwright/design-iteration-2-adaptive/report.json`。既有两个账户的真实服务端计划均为 **checkpoint / revision 0**；spiral 使用明确标在截图中的 **`test_mock` 浏览器只读夹具**，仅验证结构、覆盖格本地查看和待保存提示，没有持久化模式。不能据其宣称真实迭代计划保存、推进或跨设备恢复已验收。课程专项、候选比较和这些模式截图均为独立阶段证据，不与最终巡检累计。
+
+### 数据安全终态与未验收范围
+
+- `output/verification/ui-round2-20261130/data-safety-final.json` 于 **2026-11-30 13:18:17（北京时间）**回读：原始 `outputs/final-product-demo/demo.db` 仍为 **schema 0010 / 3 users / 2 course_editions / 0 problem_drafts**，SHA256 为 **`bca2465ec9ad7790c7950503dbe87e5e893425df0ea420793583cbe48854c674`**，与复制前基线一致。原始业务/演示库未被第二轮 UI 验收修改。
+- 隔离预览为 **schema 0019 / 3 users / 3 course_editions / 1 problem_draft**；原始与预览的 **submissions、mastery_evidence 均为 0**，预览 **objective_attempts 为 0**。既有编辑稿 `9205e56bb3394e058c0b73881e408f5b` 和题目草稿 `6cf431de70bc4a28873a3692adafe7c1` 是第一轮在副本创建的两份草稿，本轮复用，没有为截图再次创建。终态 revision 均为 **0**，正式指针仍为 `606f09c916654626ae1661792c3069b9`。
+- 教师补充报告还逐项比较了前后内容 hash：编辑稿 **`23ed34903b06ebdfabba22e7f705c773292c262a9fc0ef18e1f9b23b1ddd0586`**，题目草稿 **`a06ebc4935aab5d09618c76e6f5a52a1c099010f4fa4438d5da1683fa424215b`**，均未变；没有输入、保存、生成、发布或验证代码。普通学生阅读巡览允许原有阅读位置同步，因此“原库未变”“教师只读补充未写入”不等于整个任务绝对零写入；最终阅读就绪补拍本身记录的写请求为空。
+- 未启动或以宿主执行替代真实 **Judge0、外部模型、Embedding 或 worker**，未为视觉效果预置成绩、作答或掌握证据。原 API、鉴权、课程/edition 上下文、来源与演示标记、隐藏测试隔离，以及学习规划 actor/token/scope/revision/冲突核对保护保留；源码独立复核未发现阻断性回归，但不把源码审查当作真实外部链路验收。
+- **仍未验收**：真实代码自测/正式提交与 Judge0 全链、外部模型/检索/worker 执行及故障恢复、真实迭代模式保存/推进、正式部署、实体设备、跨浏览器和完整辅助技术验证。本轮截图使用 reduced-motion，局部交互与样式检查不构成全部动态状态或 WCAG 认证；没有新增课堂校准、预测比较或教学收益证据。
+
+## 第一轮历史：程序学习田野册 UI/UX 重构（2026-11-30）
+
+> 以下按第一轮完成时的状态保留。其深色侧栏、衬线与复古纸面已被第二轮替代；当时艺术指导和源码可在 Git 历史 `bde4fbf` 查看。下列旧测试数量、冻结值和截图不能算作第二轮最终结果。
 
 - 本轮采用原创“程序学习田野册”方向：森林墨色、暖纸面、陶土批注、路径与地形图形，配合编辑式标题、账册列表和随业务变化的构图。已实现登录、共享导航、师生首页、课程/阅读、学习规划、练习、知识图谱、AI 学伴、报告、设置，以及教师备课、编排、题库、导入、校对和发布对照。设计来源、实际观察范围及原创转译见 [UI 艺术指导](UI_ART_DIRECTION.md)；Behance 访问受限、Godly 仅索引查看、原站 403/超时等研究边界保留，不冒称体验了未访问的页面或动效。
 - 必要次级文字统一使用 `#5e6b5e` 家族 token；侧栏导航为 14 px，必要次级文字以 12 px 为下限，主要控件以 44 px 热区为基准。原始 API、认证、权限、状态含义和业务入口继续保留；没有用装饰图形冒充真实知识关系，也没有添加学生成绩、提交记录或掌握度来充实画面。

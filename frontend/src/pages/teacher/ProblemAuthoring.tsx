@@ -94,7 +94,7 @@ function DraftListSection({
   };
 
   return (
-    <Panel title="题目编写草稿">
+    <Panel title="题目编写草稿" className="problem-drafts-panel">
       <p className="fine muted">
         新题流程：草稿 → 补齐测试与标准解 → 真实 Judge0 验证 → 显式发布为正式题。
         保存草稿不等于已验证，更不等于学生可见。
@@ -351,7 +351,7 @@ export default function ProblemAuthoring({ initialCourseId = "", onCourseChange 
   }));
 
   return (
-    <>
+    <section className="teacher-problem-tools">
       <p className="fine">选择题型后进入对应编辑器。编程题保留标准解和真实 Judge0 验证；客观题由服务器确定性判分。</p>
       <QuestionTypeNav value={kind} onChange={next => { if (objectiveDirty && !window.confirm("存在未保存的客观题，确认切换题型？")) return; setObjectiveDirty(false); setKind(next); }} />
       {kind !== "programming" && <ObjectiveQuestionBank key={`${initialCourseId}:${kind}`} kind={kind} courses={courses} initialCourseId={initialCourseId} onCourseChange={onCourseChange} onDirtyChange={setObjectiveDirty} />}
@@ -391,6 +391,6 @@ export default function ProblemAuthoring({ initialCourseId = "", onCourseChange 
         />
       )}
       </div>
-    </>
+    </section>
   );
 }

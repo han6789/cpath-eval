@@ -166,7 +166,7 @@ export default function Chat() {
               ))
             ) : (
               <Empty>
-                <Bot size={42} />
+                <div className="chat-start-art" aria-hidden="true"><svg viewBox="0 0 250 135" fill="none"><path d="M30 15h125a14 14 0 0 1 14 14v59a14 14 0 0 1-14 14H73l-29 19v-19H30a14 14 0 0 1-14-14V29a14 14 0 0 1 14-14Z" fill="#D8ECAE" /><path d="M112 42h99a13 13 0 0 1 13 13v46a13 13 0 0 1-13 13h-11v15l-23-15h-65a13 13 0 0 1-13-13V55a13 13 0 0 1 13-13Z" fill="#A9CEDC" /><path d="m56 42-14 14 14 14m28-28 14 14-14 14m66-6h36m-36 12h49m-49 12h26" stroke="#294D3B" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /><circle cx="219" cy="20" r="12" fill="#FFBE72" /></svg></div>
                 <h2>从一个问题开始</h2>
                 <p>不用先做题。可以问概念、要示例，也可以聊课程之外的问题。</p>
                 <div className="tags">

@@ -136,6 +136,7 @@ export default function Report() {
       </div>
       {!data.trend.length && (
         <Panel title="从第一次练习开始" className="ledger-onboarding">
+          <svg className="ledger-start-art" viewBox="0 0 200 140" fill="none" aria-hidden="true"><path d="M20 125h160M40 125V92h40v33m0-55h40v55m0-91h40v91" stroke="#406E41" strokeWidth="3" /><path d="M40 92h40v33H40z" fill="#BDD998" /><path d="M80 70h40v55H80z" fill="#A6CDD6" /><path d="M120 34h40v91h-40z" fill="#FFBD8D" /><path d="m30 64 52-28 31 7 40-25m-22-1 22 1-4 20" stroke="#406E41" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
           <p>目前还没有正式提交。阅读进度保存在课程里；完成正式提交后，这里会显示评测结果和成绩。</p>
           <div className="tags">
             <Link className="primary" to="/courses">进入课程</Link>

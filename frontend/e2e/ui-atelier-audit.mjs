@@ -27,7 +27,7 @@ const widths = (process.env.CPATHEVAL_VISUAL_WIDTHS || (focused ? '390' : '1440,
 if (widths.some(width => !Number.isInteger(width) || width < 320)) throw new Error('Invalid viewport widths.');
 if (focused && widths.length !== 1) throw new Error('Focus mode requires exactly one viewport width.');
 if (focused && !['student', 'teacher', 'all'].includes(group)) throw new Error('Focus mode requires an authenticated workspace group.');
-const out = resolve(root, 'output/playwright/atelier-audit');
+const out = resolve(root, process.env.CPATHEVAL_VISUAL_OUT || 'output/playwright/atelier-audit');
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const report = { observedAt: new Date().toISOString(), base, reducedMotion: true,

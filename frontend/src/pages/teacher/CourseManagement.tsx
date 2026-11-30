@@ -134,8 +134,8 @@ export default function CourseManagement() {
       </form>
     </Panel>}
     {courses.isLoading ? <Loading /> : courses.error ? <ErrorBox error={courses.error} /> : !rows.length ? <Empty><BookOpen size={35} /><p>{search ? "没有匹配的课程。" : "还没有课程，点击右上角创建课程。"}</p></Empty> :
-      <div className="course-management-grid">{rows.map(c => <article className="managed-course" key={c.id}>
-        <div className="managed-course-cover"><BookOpen size={37} strokeWidth={1.3} /><span>C / 学习与实践</span><Badge tone={c.published_id ? "mint" : "amber"}>{c.published_id ? "已发布" : "准备中"}</Badge></div>
+      <div className={`course-management-grid${rows.length === 1 ? " has-single-course" : ""}`}>{rows.map(c => <article className="managed-course" key={c.id}>
+        <div className="managed-course-cover"><span>一门课程，一片新的生长空间。</span><img src="/art/course-growth.svg" alt="" aria-hidden="true" /><Badge tone={c.published_id ? "mint" : "amber"}>{c.published_id ? "已发布" : "准备中"}</Badge></div>
         <div className="managed-course-body"><h2>{c.title}</h2><p>{c.description || "尚未填写课程介绍。"}</p>
           <div className="course-meta"><span>{c.section_count} 节 · {c.lesson_count} 节正文</span><span>{c.student_count} 位学生</span></div>
           <div className="course-meta"><span>{c.document_count} 份资料 · {c.indexed_count} 份已索引</span><span>{c.problem_count} 道题目</span></div>
