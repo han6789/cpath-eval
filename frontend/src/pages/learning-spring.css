@@ -1,0 +1,72 @@
+/* Learning is a growing practice. The course action, not a static welcome,
+   occupies the opening spread. The three illustrations share a geometry but
+   express different ways of working. */
+.spring-hub { display:grid; gap:32px; min-width:0; }
+.hub-greeting { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.hub-greeting p { display:flex; align-items:center; gap:9px; margin:0; font-size:15px; font-weight:600; }
+.greeting-dot { width:9px; height:9px; background:#78a54c; border-radius:50%; box-shadow:0 0 0 5px #eaf2da; margin:0 6px; }
+.hub-opening { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.02fr); gap:34px; align-items:stretch; }
+.hub-story { position:relative; min-width:0; padding:31px 32px 18px; border-radius:18px; background:#e9f2d5; overflow:hidden; }
+.workspace-shell .hub-story h1 { margin:14px 0 17px; color:#203d34; font:750 clamp(35px,4vw,58px)/1.2 var(--font-display); letter-spacing:-.065em; }
+.hub-story h1 em { font-style:normal; color:#517d37; }
+.hub-story>p { color:#50644f; font-size:16px; line-height:1.85; margin:0; }
+.hub-story>.learning-art { display:block; width:77%; margin:-36px -20px -9px auto; max-height:232px; overflow:visible; }
+.hub-art-caption { display:flex; align-items:center; gap:10px; font:500 12px var(--font-body); color:#5c7256; letter-spacing:.08em; }
+.hub-art-caption i { width:15px; height:1px; background:#8ca17a; }
+.spring-hub .my-learning-courses { margin:0; display:flex; flex-direction:column; min-width:0; }
+.spring-hub .workspace-heading { align-items:center; border:0; margin:0 0 19px; padding:0; gap:12px; }
+.workspace-shell .spring-hub .workspace-heading h2 { margin:5px 0 0; font:700 25px/1.3 var(--font-display); letter-spacing:-.035em; }
+.spring-hub .learning-course-list { display:grid; gap:18px; border:0; flex:1; }
+.workspace-shell .spring-hub .learning-course-card { display:flex; flex-direction:column; align-items:stretch; gap:18px; background:#fff; border:1px solid #dbe4d5; border-radius:14px; padding:25px 28px; margin:0; box-shadow:0 5px 0 #e5ecd920; min-width:0; }
+.workspace-shell .spring-hub .learning-course-card:hover { background:#fff; padding:25px 28px; border-color:#9bb18d; }
+.workspace-shell .spring-hub .learning-course-card .course-monogram { display:flex; align-items:center; gap:12px; width:auto; min-width:0; min-height:0; background:transparent; border:0; color:#44694f; font-size:12px; font-weight:600; letter-spacing:.1em; }
+.spring-hub .course-monogram>svg { padding:9px; width:46px; height:46px; border-radius:11px; background:#eef3e5; }
+.workspace-shell .spring-hub .learning-course-content { min-width:0; width:100%; flex:0 1 auto; }
+.workspace-shell .spring-hub .learning-course-content h3 { font:700 clamp(22px,2.3vw,30px)/1.5 var(--font-display); letter-spacing:-.03em; margin:0; color:#203d34; }
+.workspace-shell .spring-hub .learning-course-content>p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin:10px 0 20px; color:#65715f; font-size:14px; line-height:1.9; }
+.workspace-shell .spring-hub .course-reading-progress { display:flex; flex-direction:column; align-items:stretch; gap:8px; font-size:13px; color:#536e4e; }
+.workspace-shell .spring-hub .course-reading-progress progress { width:100%; height:6px; border:0; accent-color:#74a052; border-radius:5px; overflow:hidden; }
+.spring-hub progress::-webkit-progress-bar { background:#edf1e6; }
+.spring-hub progress::-webkit-progress-value { background:#74a052; border-radius:5px; }
+.workspace-shell .spring-hub .learning-course-actions { position:static; display:flex; flex-wrap:wrap; justify-content:flex-start; align-items:center; gap:14px; width:100%; min-width:0; margin:auto 0 0; padding-top:15px; border-top:1px solid #e9eee2; flex:0 0 auto; }
+.course-next-action { width:100%; margin:0 0 3px; display:flex; flex-direction:column; gap:7px; }
+.course-next-action span { color:#748169; font-size:12px; }
+.course-next-action strong { font-size:16px; font-weight:600; color:#345b3d; }
+.workspace-shell .spring-hub .learning-course-actions .primary { white-space:normal; text-align:left; }
+.hub-lower { display:grid; grid-template-columns:minmax(0,1fr) minmax(230px,.4fr); gap:28px; align-items:start; }
+.spring-hub .learning-mode-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+.workspace-shell .spring-hub .learning-mode-card { display:flex; flex-direction:column; position:relative; padding:22px 24px 24px; min-height:310px; overflow:hidden; border:0; border-radius:13px; color:#294d3e; background:#ffe0d1; transition:transform .22s ease,box-shadow .22s ease; }
+.workspace-shell .spring-hub .learning-mode-card.spiral { background:#e1ebf6; }
+.workspace-shell .spring-hub .learning-mode-card:hover { transform:translateY(-4px); box-shadow:0 9px 0 #203d3409; }
+.mode-card-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12px; color:#795b47; }
+.spiral .mode-card-heading { color:#506d8a; }
+.mode-card-heading>svg { transition:transform .2s; }
+.learning-mode-card:hover .mode-card-heading>svg { transform:translate(3px,-3px) rotate(-40deg); }
+.learning-mode-card .learning-art { width:100%; height:133px; margin:5px 0 -3px; }
+.workspace-shell .spring-hub .learning-mode-card h3 { font:700 26px/1.4 var(--font-display); letter-spacing:-.04em; margin:8px 0; }
+.workspace-shell .spring-hub .learning-mode-card p { color:#5c6658; font-size:14px; line-height:1.9; margin:0 0 18px; }
+.spring-hub .learning-mode-link { margin-top:auto; padding-top:13px; border-top:1px solid #c8a98e66; font-size:12px; color:#765a44; }
+.spring-hub .spiral .learning-mode-link { border-color:#a4b9cf66; color:#486b8b; }
+.spring-hub .learning-hub-aside { display:grid; gap:20px; padding:0; }
+.workspace-shell .spring-hub .learning-hub-aside .panel { padding:21px; border-radius:13px; box-shadow:none; }
+.spring-hub .panel-head { margin-bottom:12px; }
+.workspace-shell .spring-hub .panel-head h2 { font-size:18px; }
+.spring-hub .empty { background:transparent; border:0; padding:15px 0 5px; min-height:0; gap:9px; }
+.spring-hub .empty>svg { color:#8cab75; }
+.spring-hub .empty h3 { font-size:15px; margin:0; }
+.spring-hub .empty p { font-size:13px; line-height:1.8; }
+.spring-hub .learning-support-card { padding:23px; border:0; border-radius:13px; background:#f7efcf; }
+.spring-hub .learning-support-icon { color:#9f6d21; background:transparent; }
+.workspace-shell .spring-hub .learning-support-card h2 { font:700 20px/1.55 var(--font-display); margin:8px 0 10px; }
+.spring-hub .learning-support-card p { font-size:14px; line-height:1.9; color:#756e51; }
+.spring-hub .learning-support-card .text-link { color:#74602b; }
+.hub-story .art-leaf { transform-origin:185px 169px; transition:transform .5s cubic-bezier(.2,.8,.2,1); }
+.hub-story:hover .art-leaf { transform:rotate(-5deg); }
+@media(min-width:1700px){.hub-story>.learning-art{width:74%;max-height:270px;}.hub-story{padding:38px;}}
+@media(max-width:1100px){.hub-opening{gap:23px;grid-template-columns:minmax(0,.85fr) minmax(0,1fr)}.hub-story{padding:27px 24px 20px}.hub-story>.learning-art{width:100%;margin-top:10px}.hub-lower{grid-template-columns:1fr}.spring-hub .learning-hub-aside{grid-template-columns:1fr 1fr}.workspace-shell .spring-hub .learning-course-card{padding:22px}.workspace-shell .spring-hub .learning-course-card:hover{padding:22px}}
+@media(max-width:780px){.hub-opening{grid-template-columns:1fr}.hub-story{padding:28px;min-height:280px}.workspace-shell .hub-story h1{font-size:43px}.hub-story>.learning-art{position:absolute;right:8px;bottom:0;width:48%;height:210px;opacity:.9;margin:0}.hub-art-caption{margin-top:24px}.hub-story>p{max-width:58%}.hub-opening .workspace-heading{margin:3px 0 18px}.workspace-shell .spring-hub .learning-course-card{display:grid;grid-template-columns:1fr 1fr}.spring-hub .course-monogram{grid-column:1/-1}.workspace-shell .spring-hub .learning-course-actions{padding-top:0;border:0;align-self:center;margin:0}}
+@media(max-width:550px){.spring-hub{gap:24px}.hub-greeting{gap:10px;align-items:start}.hub-greeting p{font-size:13px}.hub-greeting .text-link{font-size:13px}.hub-story{padding:25px 24px;min-height:285px}.workspace-shell .hub-story h1{font-size:39px;position:relative;z-index:1}.hub-story>p{font-size:14px;max-width:74%;position:relative;z-index:1}.hub-story>.learning-art{right:-9px;bottom:4px;width:49%;height:150px;opacity:.9}.hub-art-caption{font-size:10px;margin-top:22px;gap:7px}.hub-art-caption i{width:10px}.workspace-shell .spring-hub .learning-course-card{display:flex;gap:14px;padding:22px}.workspace-shell .spring-hub .learning-course-card:hover{padding:22px}.workspace-shell .spring-hub .learning-course-content h3{font-size:24px}.workspace-shell .spring-hub .learning-course-actions{border-top:1px solid #e9eee2;padding-top:16px}.workspace-shell .spring-hub .workspace-heading h2{font-size:22px}.spring-hub .learning-mode-grid{gap:13px}.workspace-shell .spring-hub .learning-mode-card{padding:17px 16px;min-height:325px}.learning-mode-card .learning-art{height:110px;margin:0 -4px;width:calc(100% + 8px)}.workspace-shell .spring-hub .learning-mode-card h3{font-size:23px}.mode-card-heading{font-size:10px;gap:3px}.mode-card-heading>svg{width:16px}.workspace-shell .spring-hub .learning-mode-card p{font-size:13px;line-height:1.85}.spring-hub .learning-mode-link{font-size:11px}.spring-hub .learning-hub-aside{grid-template-columns:1fr}.hub-lower{gap:24px}}
+@media(max-width:350px){.spring-hub .learning-mode-grid{grid-template-columns:1fr}.workspace-shell .spring-hub .learning-mode-card{min-height:250px}.learning-mode-card .learning-art{height:125px}.hub-greeting{flex-wrap:wrap}.workspace-shell .hub-story h1{font-size:34px}}
+/* On a phone, the next real action leads; the illustration becomes a pause
+   between continuation and the two learning modes. */
+@media(max-width:780px){.hub-opening>.my-learning-courses{order:0}.hub-opening>.hub-story{order:1}}

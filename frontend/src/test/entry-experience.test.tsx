@@ -31,7 +31,7 @@ it("test_mock: course learning and both mode choices remain available while subm
     throw new Error(`Unexpected test_mock API ${path}`);
   });
   mount(<Dashboard user={student} />);
-  expect(screen.getByRole("link", { name: "进入我的课程" })).toHaveAttribute("href", "/courses");
+  expect(screen.getByRole("link", { name: "全部课程" })).toHaveAttribute("href", "/courses");
   expect(screen.getByRole("link", { name: /闯关学习/ })).toHaveAttribute("href", "/plan?mode=checkpoint");
   expect(screen.getByRole("link", { name: /迭代学习/ })).toHaveAttribute("href", "/plan?mode=spiral");
   expect(await screen.findByText(/暂无可访问的课程/)).toBeVisible();
@@ -55,7 +55,7 @@ it("test_mock: a course card keeps reading progress factual and links the same p
   vi.mocked(api).mockResolvedValue({ status: "published", edition_id: "test_mock_v2", totals: { sections: 6, read_sections: 2 }, resume: { href: "/courses/test_mock_course/sections/s2?edition=test_mock_v2" } } as never);
   mount(<LearningCourseCard course={course} />);
   expect(await screen.findByRole("link", { name: "继续学习" })).toHaveAttribute("href", "/courses/test_mock_course/sections/s2?edition=test_mock_v2");
-  expect(screen.getByRole("link", { name: "学习规划" })).toHaveAttribute("href", "/courses/test_mock_course/plan?edition=test_mock_v2");
+  expect(screen.getByRole("link", { name: "查看学习规划" })).toHaveAttribute("href", "/courses/test_mock_course/plan?edition=test_mock_v2");
   expect(screen.getByRole("progressbar", { name: `${course.title}阅读进度` })).toHaveValue(2);
   expect(screen.getByText("阅读进度 2 / 6 节")).toBeVisible();
 });

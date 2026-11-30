@@ -1,4 +1,4 @@
-/* The fieldbook shell: a legible frame around the learning work itself. */
+/* A light, stable frame around distinct learning and working spaces. */
 .workspace-shell .sidebar .brand {
   min-height: 44px;
   font-family: "Aptos", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -12,10 +12,11 @@
   flex: 0 0 44px;
   width: 44px;
   height: 44px;
-  color: #edc579;
-  border: 1px solid #d0aa68;
-  border-radius: 50%;
-  background: transparent;
+  color: #203d34;
+  border: 1px solid #203d34;
+  border-radius: 12px;
+  border-color: transparent;
+  background: #d8edaa;
   transform: none;
 }
 
@@ -37,7 +38,7 @@
 .workspace-shell .sidebar .brand small {
   display: block;
   margin-top: 5px;
-  color: #c8d0bb;
+  color: #687460;
   font-size: 12px;
   line-height: 1.5;
   letter-spacing: .055em;
@@ -45,7 +46,7 @@
 
 .workspace-shell .sidebar .workspace-label {
   margin: 32px 12px 12px;
-  color: #bdc8b3;
+  color: #687460;
   font-size: 12px;
   line-height: 1.6;
   letter-spacing: .055em;
@@ -78,7 +79,7 @@
 
 .workspace-shell .sidebar :is(.course-mini, .user-block) small {
   margin-top: 4px;
-  color: #c0c9b5;
+  color: #687460;
   font-size: 12px;
   line-height: 1.6;
 }
@@ -105,11 +106,11 @@
 }
 
 .workspace-shell .sidebar :is(a, button, summary):focus-visible {
-  outline-color: #edc579;
+  outline-color: #203d34;
 }
 
 .workspace-shell .topbar {
-  min-height: 68px;
+  min-height: 58px;
   padding-block: 10px;
 }
 
@@ -227,7 +228,7 @@
     min-height: 44px;
     margin-left: auto;
     padding: 4px;
-    color: #f3edda;
+    color: #203d34;
     border-radius: 2px;
     pointer-events: auto;
   }
@@ -237,36 +238,36 @@
     width: 100%;
     margin-top: 12px;
     padding: 10px;
-    color: #f3edda;
-    border: 1px solid #61735e;
+    color: #203d34;
+    border: 1px solid #d9e4cd;
     border-radius: 2px;
-    background: #29483b;
+    background: #ffffff;
     box-shadow: none;
     pointer-events: auto;
   }
 
   .workspace-shell .sidebar .mobile-account-menu p {
-    color: #f3edda;
+    color: #203d34;
     font-size: 14px;
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
 
   .workspace-shell .sidebar .mobile-account-menu p span {
-    color: #c5cdb8;
+    color: #69775f;
     font-size: 12px;
   }
 
   .workspace-shell .sidebar .mobile-account-menu :is(a, button) {
     min-height: 44px;
-    color: #f8f2e2;
+    color: #203d34;
     border-radius: 2px;
     font-size: 14px;
     line-height: 1.5;
   }
 
   .workspace-shell .sidebar .mobile-account-menu :is(a, button):hover {
-    background: #365647;
+    background: #eef4e5;
   }
 
   .workspace-shell .sidebar > nav {
@@ -279,7 +280,7 @@
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     scrollbar-width: thin;
-    scrollbar-color: #819174 transparent;
+    scrollbar-color: #b4c59f transparent;
   }
 
   .workspace-shell .sidebar nav > a {
@@ -293,13 +294,22 @@
 
   .workspace-shell .sidebar nav > a:hover { transform: none; }
 
-  .workspace-shell .topbar { min-height: 64px; padding-block: 8px; }
+  .workspace-shell .topbar { min-height: 56px; padding-block: 6px; }
   .workspace-shell .topbar .breadcrumb { display: flex; font-size: 13px; }
   .workspace-shell .workspace-help { font-size: 13px; }
 
-  .workspace-shell .workspace-coursebar { gap: 4px 14px; }
-  .workspace-shell .workspace-coursebar label { flex-basis: 100%; max-width: none; }
-  .workspace-shell .workspace-coursebar select { width: 0; max-width: none; }
+  .workspace-shell .workspace-coursebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 44px auto;
+    gap: 0 12px;
+    padding-block: 4px 8px;
+  }
+  .workspace-shell .workspace-coursebar label { grid-area: 1 / 1; min-width: 0; max-width: none; }
+  .workspace-shell .workspace-course-label { display: none; }
+  .workspace-shell .workspace-coursebar select { width: 100%; max-width: none; padding-left: 0; }
+  .workspace-shell .workspace-coursebar .workspace-edition { grid-area: 2 / 1; font-size: 11px; }
+  .workspace-shell .workspace-coursebar > a { grid-area: 1 / 2 / 3 / 3; align-self: center; font-size: 12px; }
 
   .workspace-shell .main-shell > footer { margin-inline: 19px; }
 }

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" fill="none">
+  <title>知识、代码与生长的路径</title>
+  <g stroke="#203d34" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M45 365h663" opacity=".35"/>
+    <path d="M51 337c77-81 122-64 198-44 74 20 83 57 163 29 77-27 92-159 210-120 45 15 48 46 91 35" stroke="#fbfcf7" stroke-width="39"/>
+    <path d="M51 337c77-81 122-64 198-44 74 20 83 57 163 29 77-27 92-159 210-120 45 15 48 46 91 35" stroke-dasharray="2 10" stroke-width="1.4"/>
+    <g transform="rotate(-9 161 222)">
+      <path d="M68 147c34-9 64-6 93 14 29-20 59-23 93-14v147c-35-8-64-4-93 15-29-19-58-23-93-15z" fill="#ff896f"/>
+      <path d="M79 135c33-5 60 1 82 21 22-20 49-26 82-21v143c-32-5-59 1-82 21-23-20-50-26-82-21z" fill="#fbfcf7"/>
+      <path d="M161 156v143M95 166c16 0 30 5 44 13m-44 13c16 0 30 5 44 13m-44 13c16 0 30 5 44 13m44-52c14-8 28-13 44-13m-44 39c14-8 28-13 44-13m-44 39c14-8 28-13 44-13"/>
+      <path d="M200 135v48l12-10 12 6v-48" fill="#ffcf67"/>
+    </g>
+    <g transform="rotate(8 378 213)">
+      <rect x="301" y="77" width="151" height="274" rx="76" fill="#ffcf67"/>
+      <path d="M351 155c-19 0-20 12-20 27v14c0 14-5 18-17 18 12 0 17 5 17 18v14c0 15 1 27 20 27m49-118c19 0 20 12 20 27v14c0 14 5 18 17 18-12 0-17 5-17 18v14c0 15-1 27-20 27" stroke-width="4"/>
+      <circle cx="376" cy="214" r="6" fill="#203d34" stroke="none"/>
+      <path d="M339 110l12-9m-20 23 5-5"/>
+    </g>
+    <path d="M513 350V215h46v-54h46v-49h48v238z" fill="#a5cedb"/>
+    <path d="M559 215v135m46-189v189m-92-56h140" opacity=".45"/>
+    <path d="M629 111V59" stroke-width="3.2"/>
+    <path d="M628 88c-28 1-42-13-39-35 23-1 38 11 39 35zm2-11c2-26 17-39 40-34 0 22-15 36-40 34z" fill="#203d34"/>
+    <path d="M584 359h78" stroke-width="6"/>
+    <g transform="translate(531 74)">
+      <path d="M0-14c4-21 22-16 21 0 16-10 29 4 14 17 21 5 15 24-3 21 5 19-13 27-22 10-10 17-29 6-20-11-19 3-24-17-5-22-14-14 0-27 15-15z" fill="#ff896f"/>
+      <circle cx="10" cy="8" r="8" fill="#ffcf67"/>
+    </g>
+    <path d="m268 49 6 18 18 6-18 6-6 18-6-18-18-6 18-6z" fill="#fbfcf7"/>
+    <path d="m690 134 4 12 12 4-12 4-4 12-4-12-12-4 12-4z" fill="#fbfcf7"/>
+    <circle cx="76" cy="94" r="7" fill="#a5cedb"/>
+    <path d="m106 103 12-12m347 277 11 8m-3-26 14 2M47 254l-13 6m18 8-9 10"/>
+  </g>
+</svg>

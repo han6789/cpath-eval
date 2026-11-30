@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 390" fill="none">
+  <title>在课程中种下新的理解</title>
+  <circle cx="210" cy="188" r="155" fill="#fbfcf7"/>
+  <g stroke="#203d34" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M49 332h325" opacity=".4"/>
+    <path d="M43 310c73-83 133 17 188-15s51-79 130-73" stroke="#fff" stroke-width="28"/>
+    <path d="M43 310c73-83 133 17 188-15s51-79 130-73" stroke-width="1.2" stroke-dasharray="2 8"/>
+    <g transform="rotate(-9 155 221)">
+      <rect x="81" y="126" width="144" height="188" rx="12" fill="#ff896f"/>
+      <path d="M101 126v188m7-165h93m-93 143h93"/>
+      <path d="m143 190-21 22 21 22m29-44 21 22-21 22m-14-52-9 61" stroke-width="3.5"/>
+      <path d="M90 151H76m14 23H76m14 23H76m14 23H76m14 23H76m14 23H76m14 23H76" stroke-width="3"/>
+    </g>
+    <path d="M262 330V217h69v113" fill="#a5cedb"/>
+    <path d="M255 217h83v22h-83z" fill="#a5cedb"/>
+    <path d="M296 215v-97" stroke-width="3"/>
+    <path d="M296 177c-38 2-59-14-56-44 33-3 55 13 56 44zm1-27c0-33 20-50 51-44 0 29-18 46-51 44z" fill="#203d34"/>
+    <path d="m254 75 12-13 7 17 17 1-8 16 9 15-17 3-6 17-13-12-17 4 2-18-13-11 16-8 2-17z" fill="#ffcf67"/>
+    <path d="m85 77 4 13 13 4-13 4-4 13-4-13-13-4 13-4z" fill="#fff"/>
+    <circle cx="347" cy="174" r="6" fill="#ff896f"/>
+    <path d="m324 75 9-10m-196 20 12-3m-96 87-10-6"/>
+  </g>
+</svg>

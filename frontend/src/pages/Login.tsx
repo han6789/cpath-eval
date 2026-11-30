@@ -29,7 +29,7 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
     }
   }
   return (
-    <div className="login-page login-fieldbook">
+    <div className="login-page login-growth">
       <div className="login-story">
         <div className="brand login-brand">
           <span className="brand-icon" aria-hidden="true">
@@ -41,17 +41,18 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
           </span>
           <span>CPathEval<small>课程 · 代码 · 理解</small></span>
         </div>
-        <p className="eyebrow"><span>学习札记</span><i /> FIELD NOTES · 01</p>
+        <p className="eyebrow"><i /><span>好奇心，正在发芽</span></p>
         <h1>
-          把所学的，
+          每一次尝试，
           <br />
-          写进自己的路径里。
+          <span>都长出新可能。</span>
         </h1>
         <p>
-          从课程中找到线索，在代码里验证理解。
+          从一门课程出发，在代码中探索，
           <br />
-          下一步，也由你自己选择。
+          把一个个问题，变成自己的理解。
         </p>
+        <img className="login-growth-art" src="/art/login-growth.svg" alt="" aria-hidden="true" />
         <div className="login-features">
           <span>
             <BookOpen />
@@ -66,20 +67,12 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
             学习规划
           </span>
         </div>
-        <div className="login-learning-path" aria-label="学习体验">
-          <span className="studio-overline">一段学习，三种记法</span>
-          <div><span><BookOpen size={19} /></span><p><strong>学有方向</strong><small>跟着课程循序学习，随时接着上次的进度。</small></p></div>
-          <div><span><Code2 size={19} /></span><p><strong>练有反馈</strong><small>动手写代码，在真实练习中检查理解。</small></p></div>
-          <div><span><Route size={19} /></span><p><strong>回顾有节奏</strong><small>逐步闯关或螺旋巩固，选择适合自己的方式。</small></p></div>
-        </div>
-        <img className="login-atlas-art" src="/art/login-atlas.svg" alt="" aria-hidden="true" />
-        <span className="login-folio" aria-hidden="true">C / 01</span>
       </div>
       <div className="login-form-wrap">
         <form className="login-card" onSubmit={submit} aria-busy={busy}>
-          <span className="eyebrow"><i />欢迎回来</span>
-          <h2>登录 CPathEval</h2>
-          <p className="muted">教师与学生使用自己的账户登录</p>
+          <span className="eyebrow">你的学习与教学空间</span>
+          <h2>欢迎回来<span>。</span></h2>
+          <p className="muted">登录 CPathEval，接着探索与创造。</p>
           <label>
             用户名
             <input
