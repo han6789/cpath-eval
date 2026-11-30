@@ -1,0 +1,549 @@
+/* Companion, record and account pages — three quiet pages in the same atlas. */
+.study-notebook,
+.study-ledger,
+.study-account {
+  --study-ink: #203b32;
+  --study-paper: #fbf8ef;
+  --study-line: #d5cebe;
+  --study-muted: #6c7164;
+  --study-clay: #a9563f;
+  --study-brass: #9a7840;
+  min-width: 0;
+}
+
+.workspace-shell :is(.study-notebook, .study-ledger, .study-account) .page-title {
+  align-items: flex-end;
+  margin-bottom: 30px;
+}
+.workspace-shell :is(.study-notebook, .study-ledger, .study-account) .page-title h1 {
+  font-family: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 500;
+  letter-spacing: -.035em;
+}
+.workspace-shell :is(.study-notebook, .study-ledger, .study-account) .page-title .muted {
+  max-width: 660px;
+  line-height: 1.9;
+}
+.workspace-shell :is(.study-notebook, .study-ledger, .study-account) .panel-head h2 {
+  color: var(--study-ink);
+  font: 500 21px/1.45 Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  letter-spacing: -.02em;
+}
+.workspace-shell :is(.study-notebook, .study-ledger, .study-account) :is(button, a, select, input, textarea):focus-visible {
+  outline: 2px solid var(--study-clay);
+  outline-offset: 4px;
+}
+
+/* A session index in the margin, and a generous sheet for the conversation. */
+.workspace-shell .study-notebook .chat-layout {
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.workspace-shell .study-notebook .chat-sidebar {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--study-line);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 22px 0 0;
+}
+.workspace-shell .study-notebook .chat-sidebar .panel-head {
+  margin-bottom: 20px;
+  padding: 0 0 0 4px;
+  border: 0;
+}
+.workspace-shell .study-notebook .chat-sidebar .panel-head h2 {
+  font-size: 18px;
+}
+.workspace-shell .study-notebook .chat-sidebar > .secondary {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 13px;
+  background: #e7e5d7;
+  border-color: #c8c5b5;
+  color: #365342;
+}
+.workspace-shell .study-notebook .session-list {
+  margin-top: 20px;
+  max-height: 560px;
+  overflow-y: auto;
+}
+.workspace-shell .study-notebook .session-list > button {
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 60px;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  padding: 14px 10px;
+  color: #5b6858;
+  font-size: 13px;
+  line-height: 1.5;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.workspace-shell .study-notebook .session-list > button svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #72684e;
+}
+.workspace-shell .study-notebook .session-list > button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workspace-shell .study-notebook .session-list > button:hover,
+.workspace-shell .study-notebook .session-list > button.active {
+  color: #203b32;
+  background: #e7e5d8;
+  border-left-color: #a9563f;
+}
+.workspace-shell .study-notebook .session-list small {
+  margin-top: 5px;
+  color: #696a5d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.workspace-shell .study-notebook .chat-main {
+  min-width: 0;
+  border: 1px solid #c9c4b4;
+  border-top: 3px solid #a9563f;
+  border-radius: 1px;
+  background: var(--study-paper);
+  padding: 25px 28px 20px;
+  box-shadow: 0 4px 0 #e5e0d2;
+}
+.workspace-shell .study-notebook .chat-options {
+  grid-template-columns: minmax(170px, .8fr) minmax(160px, 1fr);
+  align-items: end;
+  gap: 26px;
+  padding-bottom: 20px;
+  border-bottom-color: #ddd6c6;
+}
+.workspace-shell .study-notebook .chat-options label {
+  margin-bottom: 0;
+  font-size: 12px;
+  letter-spacing: .035em;
+  color: #666b5a;
+}
+.workspace-shell .study-notebook .chat-options select {
+  min-height: 42px;
+  margin-top: 9px;
+  padding: 9px 11px;
+  font-size: 13px;
+  background-color: #f3efe3;
+  color: var(--study-ink);
+  border-color: #cbc5b5;
+}
+.workspace-shell .study-notebook .chat-options > .fine {
+  max-width: 280px;
+  padding-bottom: 7px;
+  font-size: 12px;
+  color: #6b6a5d;
+}
+.workspace-shell .study-notebook .messages {
+  height: clamp(370px, 48vh, 590px);
+  padding: 28px 0;
+  scrollbar-color: #c3bda9 transparent;
+  scrollbar-width: thin;
+}
+.workspace-shell .study-notebook .messages > .empty {
+  position: relative;
+  min-height: 100%;
+  padding: 25px 16px;
+  gap: 17px;
+  background: transparent;
+  border: 0;
+}
+.workspace-shell .study-notebook .messages > .empty > svg {
+  box-sizing: content-box;
+  width: 35px;
+  height: 35px;
+  padding: 19px;
+  color: #a15c41;
+  stroke-width: 1.2;
+  border: 1px solid #c8b38c;
+  border-radius: 50%;
+  background: #f2ecdc;
+  outline: 1px solid #ded4be;
+  outline-offset: 6px;
+  margin-bottom: 10px;
+}
+.workspace-shell .study-notebook .messages > .empty > h2 {
+  font: 500 26px/1.5 Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  letter-spacing: -.03em;
+  color: #2b4739;
+}
+.workspace-shell .study-notebook .messages > .empty > p {
+  max-width: 370px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: #676a5d;
+}
+.workspace-shell .study-notebook .messages > .empty .tags {
+  justify-content: center;
+  max-width: 470px;
+  gap: 8px 14px;
+  margin-top: 4px;
+}
+.workspace-shell .study-notebook .messages > .empty .secondary {
+  min-height: 36px;
+  white-space: normal;
+  text-align: center;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid #c9bc9e;
+  border-radius: 0;
+  background: transparent;
+  color: #78613e;
+  font-size: 12px;
+}
+.workspace-shell .study-notebook .messages > .empty .secondary:hover {
+  color: #a9563f;
+  border-bottom-color: #a9563f;
+}
+.workspace-shell .study-notebook .message {
+  margin: 0 0 27px;
+  gap: 13px;
+}
+.workspace-shell .study-notebook .message > svg {
+  background: #ebe9da;
+  color: #47634c;
+  border-radius: 1px;
+  padding: 7px;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.5;
+}
+.workspace-shell .study-notebook .message > div {
+  max-width: calc(100% - 47px);
+  padding: 0 0 14px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #e4ddcd;
+  border-radius: 0;
+}
+.workspace-shell .study-notebook .message.user > div {
+  max-width: 88%;
+  padding: 15px 19px;
+  background: #ece8d9;
+  border: 0;
+  border-left: 2px solid #a79670;
+  border-radius: 1px;
+}
+.workspace-shell .study-notebook .message .badge {
+  padding: 0;
+  background: transparent;
+  color: #646c58;
+  font-size: 12px;
+  letter-spacing: .06em;
+}
+.workspace-shell .study-notebook .message p {
+  color: #354b3d;
+  font-size: 13px;
+  line-height: 1.95;
+}
+.workspace-shell .study-notebook .message pre {
+  background: #eeece0;
+  border: 1px solid #d8d3c2;
+  border-radius: 1px;
+  font-size: 12px;
+}
+.workspace-shell .study-notebook .stream-progress {
+  background: #eeeadd;
+  color: #47604b;
+  border-left-color: #a88649;
+}
+.workspace-shell .study-notebook .chat-compose {
+  gap: 14px;
+  border: 1px solid #bdb8a4;
+  border-radius: 1px;
+  background: #f7f3e7;
+  padding: 12px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.workspace-shell .study-notebook .chat-compose:focus-within {
+  border-color: #7a8a6a;
+  box-shadow: 0 0 0 3px #315b4910;
+}
+.workspace-shell .study-notebook .chat-compose textarea {
+  min-width: 0;
+  min-height: 76px;
+  padding: 3px;
+  color: #203b32;
+  background: transparent;
+  line-height: 1.8;
+  font-size: 13px;
+  border: 0;
+}
+.workspace-shell .study-notebook .chat-compose .primary {
+  flex-shrink: 0;
+  min-height: 42px;
+  background: #a9563f;
+  border-color: #a9563f;
+  color: #fff9e9;
+}
+.workspace-shell .study-notebook .chat-compose .primary:hover:not(:disabled) {
+  background: #904832;
+}
+.workspace-shell .study-notebook .chat-main > .fine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  color: #6b6a5d;
+  font-size: 12px;
+}
+.workspace-shell .study-notebook .chat-main > .fine a {
+  margin-left: 0;
+  color: #81543b;
+}
+
+/* The record is a ledger: a single numeric strip and ruled, legible rows. */
+.workspace-shell .study-ledger .stats-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid #bdb7a4;
+  border-bottom: 1px solid #bdb7a4;
+  margin: 28px 0 36px;
+}
+.workspace-shell .study-ledger .stat-card {
+  position: relative;
+  padding: 25px 28px 27px;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid #d5cebe;
+  border-radius: 0;
+  box-shadow: none;
+}
+.workspace-shell .study-ledger .stat-card:first-child { padding-left: 3px; }
+.workspace-shell .study-ledger .stat-card:last-child { border-right: 0; }
+.workspace-shell .study-ledger .stat-card > div {
+  color: #5d6b59;
+  font-size: 13px;
+}
+.workspace-shell .study-ledger .stat-card strong {
+  font: 400 clamp(34px, 3.8vw, 55px)/1.2 Georgia, "Songti SC", serif;
+  color: #294c3b;
+  letter-spacing: -.05em;
+  font-variant-numeric: lining-nums tabular-nums;
+  margin: 14px 0 8px;
+}
+.workspace-shell .study-ledger .stat-card:last-child strong { color: #a15b41; }
+.workspace-shell .study-ledger .stat-card small { color: #686a5d; font-size: 12px; }
+.workspace-shell .study-ledger > .panel {
+  margin-bottom: 30px;
+  border: 0;
+  border-top: 2px solid #6a795e;
+  border-radius: 0;
+  padding: 23px 0 0;
+  background: transparent;
+  box-shadow: none;
+}
+.workspace-shell .study-ledger > .panel .panel-head {
+  margin-bottom: 20px;
+  padding: 0;
+  border-bottom: 0;
+}
+.workspace-shell .study-ledger > .ledger-trend {
+  padding: 24px 24px 10px;
+  border: 1px solid #d2ccba;
+  background: #f8f5eb;
+}
+.workspace-shell .study-ledger > .ledger-onboarding {
+  position: relative;
+  padding: 27px 30px 29px;
+  border: 0;
+  border-left: 3px solid #aa8950;
+  background: #e9e4d2;
+}
+.workspace-shell .study-ledger .ledger-onboarding p {
+  max-width: 650px;
+  font-size: 13px;
+  color: #666b5a;
+  line-height: 1.9;
+}
+.workspace-shell .study-ledger .ledger-onboarding .tags { gap: 12px; margin-top: 22px; }
+.workspace-shell .study-ledger .table-scroll { border-top: 1px solid #cbc5b3; }
+.workspace-shell .study-ledger table { font-size: 13px; color: #3c5142; }
+.workspace-shell .study-ledger th {
+  padding: 13px 18px;
+  color: #676b59;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .05em;
+  background: #eae6d9;
+}
+.workspace-shell .study-ledger td {
+  padding: 19px 18px;
+  line-height: 1.7;
+  border-bottom-color: #d9d3c2;
+}
+.workspace-shell .study-ledger td:first-child {
+  font-size: 12px;
+  color: #6b6a5a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.workspace-shell .study-ledger tbody tr { transition: background-color .18s ease; }
+.workspace-shell .study-ledger tbody tr:hover { background: #eae7d9; }
+.workspace-shell .study-ledger td a { color: #356044; text-decoration-color: #b0b89b; }
+.workspace-shell .study-ledger td a:hover { color: #a9563f; text-decoration: underline; text-underline-offset: 4px; }
+.workspace-shell .study-ledger td .badge { margin: 3px 0 3px 8px; white-space: nowrap; }
+.workspace-shell .study-ledger td:nth-child(3) .badge { margin-left: 0; }
+.workspace-shell .study-ledger .ledger-objective > .fine { margin: -7px 0 18px; }
+.workspace-shell .study-ledger .ledger-history > .empty {
+  min-height: 145px;
+  border: 0;
+  border-bottom: 1px solid #d9d3c2;
+  background: transparent;
+  color: #6a6a5a;
+  font-size: 13px;
+}
+
+/* An intimate maintenance page, with a contrasting service colophon. */
+.workspace-shell .study-account { max-width: 1120px; }
+.workspace-shell .study-account .page-title { margin-bottom: 38px; }
+.workspace-shell .study-account .two-columns {
+  grid-template-columns: minmax(0, 1.1fr) minmax(300px, .9fr);
+  align-items: start;
+  gap: 35px;
+}
+.workspace-shell .study-account .account-password {
+  border: 0;
+  border-top: 2px solid #738267;
+  border-radius: 0;
+  padding: 28px 12px 0 0;
+  background: transparent;
+  box-shadow: none;
+}
+.workspace-shell .study-account .account-password .panel-head {
+  margin-bottom: 30px;
+  padding: 0;
+  border: 0;
+}
+.workspace-shell .study-account .account-password form { max-width: 440px; }
+.workspace-shell .study-account .account-password label {
+  margin-bottom: 25px;
+  color: #56664f;
+  font-size: 13px;
+  letter-spacing: .015em;
+}
+.workspace-shell .study-account .account-password input {
+  min-height: 47px;
+  margin-top: 11px;
+  border-color: #c1beaa;
+  background: #faf6eb;
+  border-radius: 1px;
+  color: #203b32;
+}
+.workspace-shell .study-account .account-password .primary {
+  margin-top: 5px;
+  padding: 12px 20px;
+  min-height: 46px;
+}
+.workspace-shell .study-account .account-service {
+  padding: 29px 28px 27px;
+  border: 0;
+  border-radius: 1px;
+  background: #2a4438;
+  color: #eae7d7;
+  box-shadow: 6px 6px 0 #ded7c3;
+}
+.workspace-shell .study-account .account-service .panel-head {
+  border-bottom: 1px solid #5b6a53;
+  padding-bottom: 19px;
+  margin-bottom: 0;
+}
+.workspace-shell .study-account .account-service .panel-head h2 { color: #f5edda; }
+.workspace-shell .study-account .service-list {
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 22px 18px;
+  align-items: start;
+  border-color: #5b6a53;
+  padding: 26px 0;
+}
+.workspace-shell .study-account .service-list dt { color: #bdc4a9; font-size: 12px; line-height: 1.8; }
+.workspace-shell .study-account .service-list dd {
+  margin: 0;
+  color: #f2ecd9;
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.workspace-shell .study-account .account-service > .fine {
+  margin-top: 20px;
+  color: #bfc7ad;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+@media (max-width: 1200px) {
+  .workspace-shell .study-notebook .chat-layout { grid-template-columns: 175px minmax(0, 1fr); gap: 20px; }
+  .workspace-shell .study-notebook .chat-main { padding-inline: 22px; }
+  .workspace-shell .study-account .two-columns { gap: 26px; }
+}
+@media (max-width: 1000px) {
+  .workspace-shell .study-notebook .chat-layout { grid-template-columns: 1fr; gap: 22px; }
+  .workspace-shell .study-notebook .chat-sidebar { padding-top: 18px; display: grid; grid-template-columns: minmax(100px, 1fr) auto; gap: 12px 18px; }
+  .workspace-shell .study-notebook .chat-sidebar .panel-head { align-self: center; margin: 0; }
+  .workspace-shell .study-notebook .chat-sidebar > .secondary { width: auto; }
+  .workspace-shell .study-notebook .chat-sidebar > .error { grid-column: 1 / -1; }
+  .workspace-shell .study-notebook .session-list { grid-column: 1 / -1; display: flex; margin: 0; overflow-x: auto; max-height: 132px; gap: 8px; }
+  .workspace-shell .study-notebook .session-list:empty { display: none; }
+  .workspace-shell .study-notebook .session-list > button { flex: 0 0 185px; min-height: 64px; border-left: 0; border-bottom: 2px solid transparent; }
+  .workspace-shell .study-notebook .session-list > button.active { border-bottom-color: #a9563f; }
+  .workspace-shell .study-account .two-columns { grid-template-columns: minmax(0, 1fr); gap: 42px; }
+  .workspace-shell .study-account .account-password { padding-right: 0; }
+  .workspace-shell .study-account .account-password form { max-width: 580px; }
+  .workspace-shell .study-account .account-service { max-width: 580px; }
+}
+@media (max-width: 650px) {
+  .workspace-shell :is(.study-notebook, .study-ledger, .study-account) .page-title { align-items: flex-start; gap: 15px; margin-bottom: 25px; }
+  .workspace-shell :is(.study-notebook, .study-ledger, .study-account) .page-title h1 { font-size: 28px; }
+  .workspace-shell :is(.study-notebook, .study-ledger, .study-account) .page-title .muted { font-size: 12px; line-height: 1.85; }
+  .workspace-shell .study-notebook .chat-main { padding: 19px 15px 15px; }
+  .workspace-shell .study-notebook .chat-options { grid-template-columns: 1fr; gap: 8px; padding-bottom: 15px; }
+  .workspace-shell .study-notebook .chat-options > .fine { max-width: none; padding-bottom: 0; font-size: 12px; }
+  .workspace-shell .study-notebook .messages { height: 410px; padding-block: 24px; }
+  .workspace-shell .study-notebook .messages > .empty { padding: 17px 2px; gap: 14px; }
+  .workspace-shell .study-notebook .messages > .empty > h2 { font-size: 23px; }
+  .workspace-shell .study-notebook .messages > .empty > p { font-size: 12px; }
+  .workspace-shell .study-notebook .messages > .empty .tags { display: grid; justify-content: stretch; gap: 5px; }
+  .workspace-shell .study-notebook .messages > .empty .secondary { width: 100%; min-height: 34px; font-size: 12px; }
+  .workspace-shell .study-notebook .message { gap: 9px; }
+  .workspace-shell .study-notebook .message > svg { width: 15px; height: 15px; padding: 5px; }
+  .workspace-shell .study-notebook .message > div { max-width: calc(100% - 34px); }
+  .workspace-shell .study-notebook .message.user > div { max-width: 95%; padding: 12px 13px; }
+  .workspace-shell .study-notebook .message p { font-size: 13px; }
+  .workspace-shell .study-notebook .chat-compose { align-items: flex-end; padding: 10px; gap: 7px; }
+  .workspace-shell .study-notebook .chat-compose textarea { min-height: 82px; font-size: 13px; }
+  .workspace-shell .study-notebook .chat-compose .primary { padding: 9px 11px; font-size: 12px; }
+  .workspace-shell .study-notebook .chat-main > .fine { align-items: flex-start; flex-direction: column; gap: 3px; font-size: 12px; }
+  .workspace-shell .study-ledger .stats-grid { margin: 22px 0 29px; }
+  .workspace-shell .study-ledger .stat-card { padding: 21px 12px; }
+  .workspace-shell .study-ledger .stat-card > div { font-size: 12px; }
+  .workspace-shell .study-ledger .stat-card strong { font-size: 32px; margin: 13px 0 7px; }
+  .workspace-shell .study-ledger .stat-card small { font-size: 9px; }
+  .workspace-shell .study-ledger > .panel .panel-head h2 { font-size: 21px; }
+  .workspace-shell .study-ledger > .ledger-onboarding { padding: 23px 20px; }
+  .workspace-shell .study-ledger .ledger-onboarding p { font-size: 13px; }
+  .workspace-shell .study-ledger > .ledger-trend { padding: 20px 10px 5px; }
+  .workspace-shell .study-ledger .ledger-trend .panel-head { padding-inline: 8px; }
+  .workspace-shell .study-ledger table { min-width: 540px; }
+  .workspace-shell .study-ledger td, .workspace-shell .study-ledger th { padding-inline: 14px; }
+  .workspace-shell .study-account .account-password { padding-top: 23px; }
+  .workspace-shell .study-account .account-password .panel-head { margin-bottom: 24px; }
+  .workspace-shell .study-account .account-password label { margin-bottom: 23px; }
+  .workspace-shell .study-account .account-service { padding: 25px 22px; box-shadow: 4px 4px 0 #ded7c3; }
+  .workspace-shell .study-account .service-list { grid-template-columns: 75px minmax(0, 1fr); gap: 20px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell :is(.study-notebook, .study-ledger, .study-account) *,
+  .workspace-shell :is(.study-notebook, .study-ledger, .study-account) *::before,
+  .workspace-shell :is(.study-notebook, .study-ledger, .study-account) *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

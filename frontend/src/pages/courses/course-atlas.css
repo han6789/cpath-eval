@@ -1,0 +1,461 @@
+/* Course fieldbook: a broad index, a course opening, then a focused reading room. */
+.course-atlas-catalogue,
+.course-atlas-overview,
+.course-atlas-reading {
+  --atlas-ink: #203b32;
+  --atlas-paper: #fbf8ef;
+  --atlas-rule: #cfc9b8;
+  --atlas-clay: #a9563f;
+  --atlas-muted: #6d7566;
+  --task-read: #416348;
+  --task-read-soft: #e5e8d9;
+  --task-objective: #86643e;
+  --task-objective-soft: #ede3cc;
+  --task-code: #a35b3e;
+  --task-code-soft: #f0e1d0;
+  min-width: 0;
+}
+.workspace-shell :is(.course-atlas-catalogue, .course-atlas-overview, .course-atlas-reading) :is(a, button, summary, select, textarea):focus-visible {
+  outline: 2px solid #a9563f;
+  outline-offset: 4px;
+}
+
+/* The catalogue fills the measure as an editorial index, even with one course. */
+.workspace-shell .course-atlas-catalogue .page-title {
+  margin-bottom: 43px;
+}
+.workspace-shell .course-atlas-catalogue .page-title h1 {
+  color: #203b32;
+  font: 500 clamp(30px, 3vw, 42px)/1.35 Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  letter-spacing: -.04em;
+}
+.workspace-shell .course-atlas-catalogue .page-title .muted {
+  max-width: 600px;
+  font-size: 12px;
+  line-height: 1.9;
+}
+.atlas-course-index { border-top: 1px solid #aeb39c; }
+.atlas-index-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 2px;
+  color: #656b5b;
+  font-size: 12px;
+  letter-spacing: .035em;
+  border-bottom: 1px solid #ccc7b6;
+}
+.atlas-index-heading > span:last-child {
+  color: #94794e;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-course-entry {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 34px;
+  padding: 40px 33px 42px 26px;
+  min-height: 238px;
+  border-bottom: 1px solid #c9c3b1;
+  background: #eeebdf;
+  transition: background-color .22s ease;
+}
+.atlas-course-entry:nth-of-type(even) { background: #f7f3e8; }
+.atlas-course-entry:hover { background: #e8e5d6; }
+.atlas-course-folio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  justify-content: center;
+  border-right: 1px solid #cbc0a5;
+  color: #a45c40;
+}
+.atlas-course-folio > span {
+  color: #75684e;
+  font-size: 12px;
+  letter-spacing: .16em;
+  margin-bottom: 10px;
+}
+.atlas-course-folio strong {
+  font: 400 57px/1 Georgia, "Songti SC", serif;
+  letter-spacing: -.065em;
+}
+.atlas-course-copy { padding-block: 3px; }
+.atlas-course-copy h2 {
+  max-width: 730px;
+  font: 500 clamp(24px, 2.4vw, 32px)/1.5 Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  letter-spacing: -.035em;
+  color: #294638;
+  overflow-wrap: anywhere;
+}
+.atlas-course-copy > p {
+  max-width: 680px;
+  margin-top: 13px;
+  color: #626c5b;
+  font-size: 13px;
+  line-height: 1.95;
+  overflow-wrap: anywhere;
+}
+.atlas-course-copy > small {
+  display: block;
+  margin-top: 21px;
+  color: #6c6a5a;
+  font-size: 12px;
+}
+.atlas-course-action { align-self: end; padding-bottom: 8px; }
+.workspace-shell .course-atlas-catalogue .atlas-course-action .primary {
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid #ad7656;
+  border-radius: 0;
+  background: transparent;
+  color: #955137;
+  box-shadow: none;
+  font-size: 12px;
+}
+.workspace-shell .course-atlas-catalogue .atlas-course-action .primary:hover {
+  color: #713f2c;
+  background: transparent;
+  border-bottom-color: #713f2c;
+}
+
+/* Course opening: a typographic first page, with a small abstract cover plate. */
+.workspace-shell .course-atlas-overview { gap: 30px; }
+.workspace-shell .course-atlas-overview .studio-course-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(200px, .38fr);
+  background: #e9e4d6;
+  border: 1px solid #d0c7b2;
+  border-radius: 1px;
+}
+.workspace-shell .course-atlas-overview .studio-course-hero-content { padding: 37px 39px 33px; }
+.workspace-shell .course-atlas-overview .studio-course-hero-content h1 {
+  max-width: 770px;
+  font-size: clamp(29px, 2.7vw, 39px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.workspace-shell .course-atlas-overview .studio-course-hero-content > p {
+  max-width: 690px;
+  line-height: 1.95;
+  font-size: 12px;
+}
+.workspace-shell .course-atlas-overview .studio-course-facts {
+  gap: 11px 22px;
+  color: #656c59;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.workspace-shell .course-atlas-overview .studio-course-facts svg { color: #937347; width: 15px; }
+.workspace-shell .course-atlas-overview .studio-hero-actions { gap: 11px; margin-top: 27px; }
+.workspace-shell .course-atlas-overview .studio-resume-note {
+  gap: 6px;
+  margin-top: 19px;
+  color: #666b58;
+  font-size: 12px;
+}
+.workspace-shell .course-atlas-overview .studio-course-cover {
+  position: relative;
+  min-height: 270px;
+  gap: 12px;
+  padding: 25px;
+  order: 0;
+  background: #29483b;
+  border-left: 1px solid #58715a;
+}
+.workspace-shell .course-atlas-overview .studio-course-cover::before {
+  inset: auto;
+  width: 280px;
+  height: 280px;
+  right: -114px;
+  top: -132px;
+  opacity: .7;
+  background: none;
+  border: 1px solid #c8b17c;
+  border-radius: 50%;
+}
+.workspace-shell .course-atlas-overview .studio-course-cover::after {
+  inset: auto;
+  width: 224px;
+  height: 224px;
+  left: -145px;
+  bottom: -89px;
+  border: 1px solid #ba9c67;
+  background: none;
+  opacity: .7;
+}
+.workspace-shell .course-atlas-overview .cover-c { font-size: 90px; }
+.workspace-shell .course-atlas-overview .cover-bracket { font-size: 64px; }
+.workspace-shell .course-atlas-overview .cover-caption { padding: 18px; font-size: 8px; gap: 8px; }
+.workspace-shell .course-atlas-overview .studio-course-overview-grid {
+  grid-template-columns: minmax(0, 1fr) 272px;
+  gap: 38px;
+}
+.workspace-shell .course-atlas-overview .studio-course-syllabus > .studio-section-heading { padding-bottom: 16px; margin-bottom: 10px; }
+.workspace-shell .course-atlas-overview .studio-course-syllabus > .studio-section-heading p { font-size: 12px; line-height: 1.8; }
+.workspace-shell .course-atlas-overview .studio-chapter { margin-bottom: 0; border-bottom-color: #cec7b6; }
+.workspace-shell .course-atlas-overview .studio-chapter > summary { min-height: 80px; padding: 20px 3px; gap: 15px; }
+.workspace-shell .course-atlas-overview .studio-chapter-number {
+  flex-shrink: 0;
+  width: 34px;
+  height: 41px;
+  background: transparent;
+  border-right: 1px solid #c9bea4;
+  color: #a45b40;
+  font: 400 22px/1 Georgia, serif;
+}
+.workspace-shell .course-atlas-overview .studio-chapter h3 { font-size: 18px; line-height: 1.6; }
+.workspace-shell .course-atlas-overview .studio-chapter small { font-size: 12px; color: #686b5c; }
+.workspace-shell .course-atlas-overview .studio-chapter ul { padding: 0 10px 14px 53px; }
+.workspace-shell .course-atlas-overview .studio-chapter li a { gap: 11px; padding: 14px 0; min-height: 48px; font-size: 12px; }
+.workspace-shell .course-atlas-overview .studio-chapter li a > svg:first-child { color: #706955; width: 14px; flex-shrink: 0; }
+.workspace-shell .course-atlas-overview .studio-chapter li a:hover { color: #a9563f; }
+.workspace-shell .course-atlas-overview .studio-course-sidebar { gap: 24px; padding-top: 8px; }
+.workspace-shell .course-atlas-overview .studio-course-sidebar > .panel {
+  padding: 23px 0 0;
+  border: 0;
+  border-top: 1px solid #a8ae96;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.workspace-shell .course-atlas-overview .studio-course-sidebar .panel-head h2 {
+  font: 500 18px/1.45 Georgia, "Songti SC", serif;
+  color: #34513d;
+}
+.workspace-shell .course-atlas-overview .studio-course-sidebar > .studio-progress-card {
+  padding: 24px;
+  background: #2c493b;
+  border: 0;
+  color: #eee7d3;
+}
+.workspace-shell .course-atlas-overview .studio-progress-card .panel-head h2 { color: #efe7d2; }
+.workspace-shell .course-atlas-overview .studio-progress-value strong { color: #f1ddb0; font: 500 43px/1.1 Georgia, serif; }
+.workspace-shell .course-atlas-overview .studio-progress-value strong small { color: #b7bea3; font: 400 17px/1 Georgia, serif; }
+.workspace-shell .course-atlas-overview .studio-progress-value > span { color: #c2c8ad; font-size: 12px; }
+.workspace-shell .course-atlas-overview .studio-progress-card progress { accent-color: #d8b876; height: 4px; }
+.workspace-shell .course-atlas-overview .studio-progress-card .fine { color: #c4cab0; font-size: 12px; }
+.workspace-shell .course-atlas-overview .studio-progress-card > small { color: #acb69a; font-size: 12px; line-height: 1.8; }
+.workspace-shell .course-atlas-overview .studio-ai-card {
+  padding: 23px 21px;
+  background: #e9e0cd;
+  border: 1px solid #cfbfa3;
+  border-radius: 0;
+}
+.workspace-shell .course-atlas-overview .studio-ai-card .studio-icon-ai { background: transparent; color: #a45b40; padding: 0; }
+.workspace-shell .course-atlas-overview .studio-ai-card h2 { font: 500 20px/1.5 Georgia, "Songti SC", serif; color: #5e5037; }
+.workspace-shell .course-atlas-overview .studio-ai-card p { color: #706854; font-size: 12px; line-height: 1.9; }
+.workspace-shell .course-atlas-overview .studio-ai-card .studio-ai-link { color: #945138; }
+.workspace-shell .course-atlas-overview .studio-quick-links a { color: #53684e; border-bottom-color: #d8d2c2; }
+.workspace-shell .course-atlas-overview .studio-quick-links svg:first-child { color: #9c744b; }
+
+/* Give the text its own measure. Auxiliary material moves below before it narrows. */
+.workspace-shell .course-atlas-reading .studio-reading-heading { align-items: flex-end; margin-block: 27px 26px; }
+.workspace-shell .course-atlas-reading .studio-reading-heading > div { min-width: 0; }
+.workspace-shell .course-atlas-reading .studio-reading-heading h1 { overflow-wrap: anywhere; line-height: 1.5; }
+.workspace-shell .course-atlas-reading .studio-reading-heading > a { min-height: 42px; align-items: center; font-size: 12px; }
+.workspace-shell .course-atlas-reading .studio-reading-layout.lesson-layout {
+  grid-template-columns: 166px minmax(0, 1fr) 254px;
+  align-items: start;
+  gap: 24px;
+}
+.workspace-shell .course-atlas-reading .studio-learning-outline {
+  position: sticky;
+  grid-column: auto;
+  top: 20px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.workspace-shell .course-atlas-reading .studio-learning-outline > summary { min-height: 48px; padding: 10px 0 17px; }
+.workspace-shell .course-atlas-reading .studio-learning-outline nav { display: block; padding-bottom: 0; }
+.workspace-shell .course-atlas-reading .outline-chapter { padding-top: 18px; }
+.workspace-shell .course-atlas-reading .outline-chapter > p { color: #606d58; font-weight: 500; }
+.workspace-shell .course-atlas-reading .outline-chapter a { padding: 11px 7px; border-radius: 0; line-height: 1.7; color: #646c5a; }
+.workspace-shell .course-atlas-reading .outline-chapter a[aria-current="page"] { border-left: 2px solid #aa684a; background: #e4e1d2; color: #31533e; }
+.workspace-shell .course-atlas-reading .lesson-main {
+  min-width: 0;
+  padding: 30px clamp(24px, 2.5vw, 40px);
+  background: #faf7ed;
+  border: 1px solid #d2ccbc;
+  border-radius: 1px;
+  box-shadow: 3px 4px 0 #ded8c73d;
+}
+.workspace-shell .course-atlas-reading .studio-reading-label { color: #8c7955; font-size: 12px; }
+.workspace-shell .course-atlas-reading .studio-reading-label > span { color: #6b6a5b; }
+.workspace-shell .course-atlas-reading .task-bar {
+  gap: 8px;
+  padding: 11px 0;
+  background: #f1eddf;
+  border: 0;
+  border-top: 1px solid #cfc6af;
+  border-bottom: 1px solid #cfc6af;
+  border-radius: 0;
+  box-shadow: none;
+}
+.workspace-shell .course-atlas-reading .task-bar-label { color: #626c57; padding-left: 8px; }
+.workspace-shell .course-atlas-reading .task-bar .task-chip {
+  min-height: 38px;
+  padding: 5px 12px 5px 0;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid #d2c8af;
+  border-radius: 0;
+  color: #51674d;
+  font-size: 12px;
+  box-shadow: none;
+}
+.workspace-shell .course-atlas-reading .task-bar .task-chip:last-child { border-right: 0; padding-right: 0; }
+.workspace-shell .course-atlas-reading .task-bar .task-chip.objective { color: #87673f; }
+.workspace-shell .course-atlas-reading .task-bar .task-chip.code { color: #a15c40; }
+.workspace-shell .course-atlas-reading .task-bar .task-chip em { opacity: 1; }
+.workspace-shell .course-atlas-reading .task-bar button.task-chip:hover { color: #a9563f; transform: none; box-shadow: none; }
+.workspace-shell .course-atlas-reading .task-bar .task-chip.done { text-decoration: underline; text-underline-offset: 4px; }
+.workspace-shell .course-atlas-reading .lesson-meta { gap: 6px; font-size: 12px; padding-bottom: 20px; margin-bottom: 27px; }
+.workspace-shell .course-atlas-reading .lesson-meta .badge { font-size: 12px; line-height: 1.7; white-space: normal; }
+.workspace-shell .course-atlas-reading .lesson-block { padding-bottom: 30px; margin-bottom: 30px; border: 0; border-bottom: 1px solid #d8d1bf; background: transparent; border-radius: 0; box-shadow: none; }
+.workspace-shell .course-atlas-reading .learning-scaffold ~ .lesson-blocks > .lesson-block { scroll-margin-top: 285px; }
+.workspace-shell .course-atlas-reading .lesson-block-head { align-items: baseline; gap: 8px 14px; margin-bottom: 17px; }
+.workspace-shell .course-atlas-reading .lesson-block-head h3 { font-size: 22px; line-height: 1.6; }
+.workspace-shell .course-atlas-reading .lesson-block-head .text-link { min-height: 40px; font-size: 12px; color: #975a40; }
+.workspace-shell .course-atlas-reading .lesson-attributed p { font-size: 14px; color: #455941; line-height: 2.05; }
+.workspace-shell .course-atlas-reading .lesson-attributed h4 { margin: 18px 0 8px; color: #9c724b; font-weight: 500; font-size: 12px; }
+.workspace-shell .course-atlas-reading .lesson-code { padding: 20px; background: #294336; font-size: 12px; line-height: 1.95; border-radius: 0; color: #f2ecd8; }
+.workspace-shell .course-atlas-reading .lesson-citations { font-size: 12px; line-height: 1.8; color: #6a6a58; }
+.workspace-shell .course-atlas-reading .lesson-check { gap: 11px; margin-top: 20px; }
+.workspace-shell .course-atlas-reading .lesson-check label { font-size: 12px; color: #646c58; }
+.workspace-shell .course-atlas-reading .lesson-check textarea { min-height: 110px; padding: 13px; background: #f4efdf; line-height: 1.8; font-size: 13px; border-color: #c8c0a9; border-radius: 1px; }
+.workspace-shell .course-atlas-reading .lesson-check .secondary { font-size: 12px; padding: 9px 13px; min-height: 42px; }
+.workspace-shell .course-atlas-reading .lesson-side { gap: 24px; }
+.workspace-shell .course-atlas-reading .lesson-side > .panel { padding: 21px 0 0; background: transparent; border: 0; border-top: 1px solid #b6b8a0; box-shadow: none; }
+.workspace-shell .course-atlas-reading .lesson-side > .panel .panel-head h2 { font: 500 18px/1.4 Georgia, "Songti SC", serif; color: #425a41; }
+.workspace-shell .course-atlas-reading .lesson-tutor.lesson-tutor {
+  padding: 20px;
+  border: 1px solid #cfbca1;
+  border-top: 3px solid #b27855;
+  border-radius: 0;
+  background: #eae3d4;
+}
+.workspace-shell .course-atlas-reading .lesson-tutor .workspace-heading { gap: 9px; margin-bottom: 12px; }
+.workspace-shell .course-atlas-reading .lesson-tutor .fine,
+.workspace-shell .course-atlas-reading .lesson-tutor label { color: #74644d; font-size: 12px; line-height: 1.85; }
+.workspace-shell .course-atlas-reading .lesson-tutor .secondary { min-height: 38px; font-size: 12px; }
+.workspace-shell .course-atlas-reading .lesson-tutor .primary { min-height: 42px; font-size: 12px; background: #9f563e; border-color: #9f563e; }
+.workspace-shell .course-atlas-reading .lesson-tutor select { min-height: 42px; font-size: 12px; padding: 10px; }
+.workspace-shell .course-atlas-reading .lesson-tutor textarea { min-height: 105px; border-radius: 1px; font-size: 12px; line-height: 1.9; }
+.workspace-shell .course-atlas-reading .lesson-tutor .chat-compose { border-color: #c8bda3; border-radius: 1px; padding: 8px; }
+.workspace-shell .course-atlas-reading .lesson-tutor .lesson-chat-context { gap: 8px; }
+.workspace-shell .course-atlas-reading .lesson-side .lesson-resources li { border-bottom-color: #d4cebd; color: #686b59; font-size: 12px; line-height: 1.9; }
+.workspace-shell .course-atlas-reading .lesson-side .lesson-resources .text-link { text-align: left; white-space: normal; line-height: 1.8; }
+.workspace-shell .course-atlas-reading .lesson-graph-canvas { background: #f4f0e4; border-color: #cdc6b2; border-radius: 0; }
+.workspace-shell .course-atlas-reading .lesson-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 15px; margin-top: 30px; }
+.workspace-shell .course-atlas-reading .lesson-nav .secondary { width: 100%; white-space: normal; justify-content: flex-start; font-size: 12px; line-height: 1.8; min-height: 46px; }
+.workspace-shell .course-atlas-reading .lesson-nav .secondary:last-child { justify-content: flex-end; text-align: right; }
+
+@media (max-width: 1380px) {
+  .workspace-shell .course-atlas-reading .studio-reading-layout.lesson-layout { grid-template-columns: minmax(0, 1fr) 252px; gap: 22px; }
+  .workspace-shell .course-atlas-reading .studio-learning-outline { position: static; grid-column: 1 / -1; padding: 0 17px; background: #e9e5d7; border: 1px solid #cec5ae; }
+  .workspace-shell .course-atlas-reading .studio-learning-outline > summary { padding-block: 12px; border-bottom: 0; }
+  .workspace-shell .course-atlas-reading .studio-learning-outline[open] > summary { border-bottom: 1px solid #cfc7b2; }
+  .workspace-shell .course-atlas-reading .studio-learning-outline nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding-bottom: 17px; }
+}
+@media (max-width: 1160px) {
+  .atlas-course-entry { grid-template-columns: 77px minmax(0, 1fr); gap: 25px; padding: 30px 25px; }
+  .atlas-course-folio { grid-row: span 2; }
+  .atlas-course-folio strong { font-size: 50px; }
+  .atlas-course-action { grid-column: 2; padding: 0; margin-top: -8px; }
+  .atlas-course-copy > small { margin-top: 15px; }
+  .workspace-shell .course-atlas-overview .studio-course-overview-grid { grid-template-columns: 1fr; gap: 32px; }
+  .workspace-shell .course-atlas-overview .studio-course-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+  .workspace-shell .course-atlas-overview .studio-course-hero { grid-template-columns: minmax(0, 1fr) 180px; }
+  .workspace-shell .course-atlas-overview .studio-course-hero-content { padding: 30px; }
+  .workspace-shell .course-atlas-overview .cover-c { font-size: 78px; }
+  .workspace-shell .course-atlas-overview .cover-bracket { font-size: 48px; }
+  .workspace-shell .course-atlas-overview .studio-course-cover { min-height: 255px; gap: 8px; padding: 18px; }
+}
+@media (max-width: 1100px) {
+  .workspace-shell .course-atlas-reading .studio-reading-layout.lesson-layout { grid-template-columns: minmax(0, 1fr); gap: 23px; }
+  .workspace-shell .course-atlas-reading .studio-learning-outline nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-shell .course-atlas-reading .lesson-main { padding: 31px; }
+  .workspace-shell .course-atlas-reading .lesson-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 25px; }
+  .workspace-shell .course-atlas-reading .lesson-side > .lesson-tutor { grid-column: 1 / -1; }
+}
+@media (max-width: 780px) {
+  .workspace-shell .course-atlas-catalogue .page-title { margin-bottom: 31px; }
+  .atlas-course-entry { gap: 22px; padding: 30px 19px; }
+  .atlas-course-copy h2 { font-size: 25px; }
+  .atlas-course-copy > p { font-size: 12px; }
+  .workspace-shell .course-atlas-overview .studio-course-hero { grid-template-columns: 1fr; }
+  .workspace-shell .course-atlas-overview .studio-course-cover { min-height: 113px; padding: 14px 28px; gap: 18px; justify-content: flex-start; border-left: 0; border-top: 1px solid #657459; }
+  .workspace-shell .course-atlas-overview .cover-c { font-size: 55px; }
+  .workspace-shell .course-atlas-overview .cover-c > span { font-size: 7px; letter-spacing: .15em; }
+  .workspace-shell .course-atlas-overview .cover-bracket { font-size: 42px; }
+  .workspace-shell .course-atlas-overview .cover-caption { flex-direction: column; align-items: flex-end; justify-content: center; inset: 0 26px 0 auto; width: auto; padding: 0; gap: 9px; font-size: 8px; }
+  .workspace-shell .course-atlas-overview .studio-course-hero-content { padding: 27px; }
+  .workspace-shell .course-atlas-overview .studio-course-hero-content h1 { font-size: 29px; }
+  .workspace-shell .course-atlas-overview .studio-course-sidebar { grid-template-columns: 1fr; }
+  .workspace-shell .course-atlas-reading .studio-reading-layout.lesson-layout { grid-template-columns: minmax(0, 1fr); }
+  .workspace-shell .course-atlas-reading .studio-reading-heading { align-items: flex-start; flex-direction: column; gap: 17px; }
+  .workspace-shell .course-atlas-reading .studio-reading-heading h1 { font-size: 28px; }
+  .workspace-shell .course-atlas-reading .lesson-side { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 650px) {
+  .workspace-shell .course-atlas-catalogue .page-title h1 { font-size: 31px; }
+  .workspace-shell .course-atlas-catalogue .page-title .muted { font-size: 12px; }
+  .atlas-index-heading { font-size: 12px; padding-block: 14px; }
+  .atlas-course-entry { grid-template-columns: 49px minmax(0, 1fr); gap: 20px; padding: 28px 8px 29px 0; min-height: 230px; background: transparent; }
+  .atlas-course-entry:nth-of-type(even) { background: transparent; }
+  .atlas-course-folio { justify-content: flex-start; padding-top: 9px; }
+  .atlas-course-folio > span { font-size: 7px; letter-spacing: .06em; margin-bottom: 8px; }
+  .atlas-course-folio strong { font-size: 36px; }
+  .atlas-course-copy h2 { font-size: 23px; }
+  .atlas-course-copy > p { font-size: 12px; margin-top: 12px; }
+  .atlas-course-copy > small { font-size: 12px; margin-top: 18px; }
+  .atlas-course-action { margin-top: -8px; }
+  .workspace-shell .course-atlas-overview { gap: 24px; }
+  .workspace-shell .course-atlas-overview .studio-course-hero-content { padding: 26px 21px; }
+  .workspace-shell .course-atlas-overview .studio-course-hero-content h1 { font-size: 27px; }
+  .workspace-shell .course-atlas-overview .studio-course-facts { gap: 10px 17px; font-size: 12px; }
+  .workspace-shell .course-atlas-overview .studio-hero-actions { display: grid; grid-template-columns: 1fr; gap: 9px; }
+  .workspace-shell .course-atlas-overview .studio-hero-actions > a { white-space: normal; text-align: center; width: 100%; min-height: 45px; font-size: 12px; }
+  .workspace-shell .course-atlas-overview .studio-course-cover { min-height: 101px; }
+  .workspace-shell .course-atlas-overview .studio-resume-note { align-items: flex-start; font-size: 12px; line-height: 1.8; }
+  .workspace-shell .course-atlas-overview .studio-resume-note svg { flex-shrink: 0; margin-top: 4px; }
+  .workspace-shell .course-atlas-overview .studio-chapter > summary { gap: 11px; }
+  .workspace-shell .course-atlas-overview .studio-chapter h3 { font-size: 17px; }
+  .workspace-shell .course-atlas-overview .studio-chapter ul { padding-left: 45px; padding-right: 0; }
+  .workspace-shell .course-atlas-overview .studio-chapter li a { flex-wrap: wrap; gap: 7px; font-size: 12px; padding-block: 13px; }
+  .workspace-shell .course-atlas-overview .studio-chapter li a > span:first-of-type { flex-basis: calc(100% - 29px); }
+  .workspace-shell .course-atlas-overview .studio-chapter li a > small,
+  .workspace-shell .course-atlas-overview .studio-chapter li a > .studio-reading-done { margin-left: 22px; }
+  .workspace-shell .course-atlas-overview .studio-chapter li a > svg:last-child { margin-left: auto; }
+  .workspace-shell .course-atlas-reading .lesson-breadcrumb { font-size: 12px; gap: 6px; line-height: 1.9; }
+  .workspace-shell .course-atlas-reading .studio-reading-heading { margin-block: 24px; }
+  .workspace-shell .course-atlas-reading .studio-reading-heading h1 { font-size: 26px; }
+  .workspace-shell .course-atlas-reading .studio-learning-outline { padding-inline: 14px; }
+  .workspace-shell .course-atlas-reading .studio-learning-outline nav { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .workspace-shell .course-atlas-reading .lesson-main { padding: 22px 18px; box-shadow: none; }
+  .workspace-shell .course-atlas-reading .studio-reading-label { margin-bottom: 16px; }
+  .workspace-shell .course-atlas-reading .studio-reading-label > span { display: none; }
+  .workspace-shell .course-atlas-reading .task-bar { top: 6px; padding-block: 9px; gap: 7px; }
+  .workspace-shell .course-atlas-reading .task-bar-label { flex-basis: 100%; padding-left: 7px; font-size: 12px; }
+  .workspace-shell .course-atlas-reading .lesson-block { scroll-margin-top: 135px; }
+  .workspace-shell .course-atlas-reading .learning-scaffold ~ .lesson-blocks > .lesson-block { scroll-margin-top: 360px; }
+  .workspace-shell .course-atlas-reading .lesson-block-head { align-items: center; }
+  .workspace-shell .course-atlas-reading .lesson-block-head h3 { font-size: 20px; }
+  .workspace-shell .course-atlas-reading .lesson-attributed p { font-size: 14px; line-height: 2.05; }
+  .workspace-shell .course-atlas-reading .lesson-code { padding: 16px; font-size: 13px; line-height: 1.9; }
+  .workspace-shell .course-atlas-reading .lesson-nav { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .workspace-shell .course-atlas-reading .lesson-nav > span { display: none; }
+  .workspace-shell .course-atlas-reading .lesson-nav .secondary:last-child { text-align: left; justify-content: flex-start; }
+  .workspace-shell .course-atlas-reading .lesson-tutor.lesson-tutor { padding: 20px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.course-atlas-catalogue, .course-atlas-overview, .course-atlas-reading) *,
+  :is(.course-atlas-catalogue, .course-atlas-overview, .course-atlas-reading) *::before,
+  :is(.course-atlas-catalogue, .course-atlas-overview, .course-atlas-reading) *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

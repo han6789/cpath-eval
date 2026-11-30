@@ -18,6 +18,7 @@ import TutorReplyView from "../components/tutor/TutorReplyView";
 import TutorErrorNotice from "../components/tutor/TutorErrorNotice";
 import { mapSendError } from "../components/tutor/displayModel";
 import { streamTutorMessage } from "../tutorStream";
+import "./study-atelier.css";
 type Message = {
   role: string;
   content: string;
@@ -81,7 +82,7 @@ export default function Chat() {
     setParams(next, { replace: true });
   };
   return (
-    <>
+    <div className="study-notebook">
       <PageTitle
         eyebrow="学习助手"
         title="AI 学伴"
@@ -223,6 +224,6 @@ export default function Chat() {
           </p>
         </Panel>
       </div>
-    </>
+    </div>
   );
 }

@@ -42,6 +42,7 @@ import type {
 import SubmissionResult from "./SubmissionResult";
 import { SelfTestResult, Waiting } from "./ExecutionStatus";
 import WorkbenchTutor from "./WorkbenchTutor";
+import "./practice-atelier.css";
 import ProblemPicker from "../components/ProblemPicker";
 import QuestionTypeNav from "../components/QuestionTypeNav";
 import ObjectivePractice from "./ObjectivePractice";
@@ -232,7 +233,7 @@ export default function Practice() {
     if (courses.error) return <ErrorBox error={courses.error} />;
     const selectedType = params.get("type") || "programming";
     const exerciseKind: ExerciseKind = Object.prototype.hasOwnProperty.call(QUESTION_KINDS, selectedType) ? selectedType as ExerciseKind : "programming";
-    return <>
+    return <div className="practice-atelier practice-catalogue">
       <PageTitle eyebrow="编程练习" title={exerciseKind === "programming" ? "编程练习" : `${QUESTION_KINDS[exerciseKind]}练习`}
         description="搜索真实题目，依据知识标签、难度和自己的评测记录选择练习。" />
       <QuestionTypeNav value={exerciseKind} onChange={kind => { const next = new URLSearchParams(params); next.set("type", kind); next.delete("question"); next.delete("attempt"); navigate(`/practice?${next}`); }} />
@@ -242,7 +243,7 @@ export default function Practice() {
         courses={courses.data ?? []} showSectionFilter
         selection={[]} onChange={() => undefined} searchLabel="搜索题目"
         onOpen={p => navigate(scopedHref(`/practice/${encodeURIComponent(p.id)}`, { courseId: p.course_id, editionId: p.course_id === params.get("course") ? params.get("edition") || undefined : undefined }))} />}
-    </>;
+    </div>;
   }
   if (problem.isLoading) return <Loading />;
   if (problem.error) return <ErrorBox error={problem.error} />;
@@ -269,7 +270,7 @@ export default function Practice() {
     });
   };
   return (
-    <>
+    <div className="practice-atelier practice-laboratory">
       <PageTitle
         eyebrow="代码工作台"
         title={p.title}
@@ -653,6 +654,6 @@ export default function Practice() {
           }}
         />
       </div>
-    </>
+    </div>
   );
 }

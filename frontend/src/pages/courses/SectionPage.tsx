@@ -23,6 +23,7 @@ import { objectivePracticeHref, objectiveProgress, type ReadingState } from "./t
 import { useCourseTasks } from "./useCourseTasks";
 import { usePositionSync } from "./usePositionSync";
 import "./studentLearning.css";
+import "./course-atlas.css";
 import LearningContext from "../../features/adaptive-learning/LearningContext";
 import LearningScaffold from "../../features/adaptive-learning/LearningScaffold";
 
@@ -379,7 +380,7 @@ export default function SectionPage() {
   };
 
   return (
-    <div className="studio-reading-page">
+    <div className="studio-reading-page course-atlas-reading">
       <nav className="lesson-breadcrumb" aria-label="课程位置">
         <Link to={scopedHref(`/courses/${courseId}`, { editionId: activeEdition || undefined })}>{structure.title}</Link>
         <span>/</span>

@@ -5,6 +5,7 @@ import type { EChartsOption } from "echarts";
 import { api, statusLabel } from "../api";
 import { Badge, Chart, Empty, ErrorBox, Loading, PageTitle, Panel } from "../components";
 import { planHref } from "../features/adaptive-learning/api";
+import "./study-atelier.css";
 
 
 type ReportData = {
@@ -60,18 +61,32 @@ export default function Report() {
   const trendOption = useMemo<EChartsOption | null>(() => {
     if (!scored.length) return null;
     return {
-      color: ["#0f766e"],
-      tooltip: { trigger: "axis" },
-      grid: { left: 40, right: 20, top: 30, bottom: 40 },
-      xAxis: { type: "category", data: scored.map((_, i) => `第${i + 1}次`) },
-      yAxis: { type: "value", min: 0, max: 100 },
+      color: ["#315b49"],
+      animation: false,
+      textStyle: { fontFamily: '"Segoe UI", "Microsoft YaHei", sans-serif' },
+      tooltip: { trigger: "axis", backgroundColor: "#fbf8ef", borderColor: "#c9c4b4", textStyle: { color: "#203b32" } },
+      grid: { left: 42, right: 24, top: 28, bottom: 40 },
+      xAxis: {
+        type: "category",
+        data: scored.map((_, i) => `第${i + 1}次`),
+        axisLine: { lineStyle: { color: "#c9c4b4" } },
+        axisTick: { show: false },
+        axisLabel: { color: "#6b7062", fontSize: 11, margin: 14 },
+      },
+      yAxis: {
+        type: "value", min: 0, max: 100,
+        axisLabel: { color: "#6b7062", fontSize: 11 },
+        splitLine: { lineStyle: { color: "#ded9ca", type: "dashed" } },
+      },
       series: [
         {
           type: "line",
           smooth: false,
           data: scored.map((s) => s.score),
           symbolSize: 8,
-          areaStyle: { opacity: 0.08 },
+          lineStyle: { width: 2 },
+          itemStyle: { borderColor: "#fbf8ef", borderWidth: 2 },
+          areaStyle: { opacity: 0.055 },
         },
       ],
     };
@@ -90,7 +105,7 @@ export default function Report() {
     (Array.isArray(problems.data) ? problems.data : []).map((p) => [p.id, p.title]),
   );
   return (
-    <>
+    <div className="study-ledger">
       <PageTitle
         eyebrow="学习记录"
         title={course ? "本课程学习记录" : "我的学习记录"}
@@ -120,7 +135,7 @@ export default function Report() {
         </div>
       </div>
       {!data.trend.length && (
-        <Panel title="从第一次练习开始">
+        <Panel title="从第一次练习开始" className="ledger-onboarding">
           <p>目前还没有正式提交。阅读进度保存在课程里；完成正式提交后，这里会显示评测结果和成绩。</p>
           <div className="tags">
             <Link className="primary" to="/courses">进入课程</Link>
@@ -129,12 +144,12 @@ export default function Report() {
         </Panel>
       )}
       {!!scored.length && (
-        <Panel title="成绩趋势">
+        <Panel title="成绩趋势" className="ledger-trend">
           <Chart option={trendOption!} />
         </Panel>
       )}
       {data.objective_summary?.attempt_count ? (
-        <Panel title="客观题记录">
+        <Panel title="客观题记录" className="ledger-objective">
           <p className="fine">客观题与编程题分别记录，成绩来自实际作答。</p>
           <div className="table-scroll">
             <table>
@@ -159,7 +174,7 @@ export default function Report() {
           </div>
         </Panel>
       ) : null}
-      <Panel title="提交历史">
+      <Panel title="提交历史" className="ledger-history">
         {data.trend.length ? (
           <div className="table-scroll">
             <table>
@@ -186,6 +201,6 @@ export default function Report() {
           <Empty>提交练习后会在这里记录每次尝试。</Empty>
         )}
       </Panel>
-    </>
+    </div>
   );
 }

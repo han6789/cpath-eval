@@ -13,6 +13,7 @@ import type { User } from "../../types";
 import { CourseTaskShelf, TaskBoardSummary } from "./TaskPointCards";
 import { useCourseTasks } from "./useCourseTasks";
 import "./studentLearning.css";
+import "./course-atlas.css";
 import LearningContext from "../../features/adaptive-learning/LearningContext";
 import { useAdaptivePlan } from "../../features/adaptive-learning/api";
 
@@ -121,7 +122,7 @@ export default function CourseHome() {
     return { total: list.length, read: list.filter(s => tasks.board.bySection.get(s.id)?.reading.state === "read").length };
   };
   return (
-    <div className="studio-course-home">
+    <div className="studio-course-home course-atlas-overview">
       <nav className="lesson-breadcrumb" aria-label="课程位置"><Link to="/courses">我的课程</Link><span>/</span><strong>课程概览</strong></nav>
       <section className="studio-course-hero">
         <div className="studio-course-hero-content"><span className="studio-overline">课程学习</span><Badge tone="mint">第 {structure.number} 版 · 已发布</Badge>

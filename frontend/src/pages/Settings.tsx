@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, post } from "../api";
 import { ErrorBox, PageTitle, Panel } from "../components";
 import type { Health } from "../types";
+import "./study-atelier.css";
 export default function Settings({ onChanged }: { onChanged: () => void }) {
   const [current, setCurrent] = useState(""),
     [next, setNext] = useState("");
@@ -16,14 +17,14 @@ export default function Settings({ onChanged }: { onChanged: () => void }) {
     onSuccess: onChanged,
   });
   return (
-    <>
+    <div className="study-account">
       <PageTitle
         eyebrow="账户管理"
         title="账户与运行信息"
         description="管理账户密码，了解当前服务模式。"
       />
       <div className="two-columns">
-        <Panel title="修改密码">
+        <Panel title="修改密码" className="account-password">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -57,7 +58,7 @@ export default function Settings({ onChanged }: { onChanged: () => void }) {
             {change.error && <ErrorBox error={change.error} />}
           </form>
         </Panel>
-        <Panel title="服务模式">
+        <Panel title="服务模式" className="account-service">
           {health.error ? (
             <ErrorBox error={health.error} />
           ) : (
@@ -91,6 +92,6 @@ export default function Settings({ onChanged }: { onChanged: () => void }) {
           </p>
         </Panel>
       </div>
-    </>
+    </div>
   );
 }
