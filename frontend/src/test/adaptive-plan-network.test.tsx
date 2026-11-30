@@ -256,7 +256,7 @@ it("retains the full page, mode choice and write guard when explicit offline rec
   failReads = true;
   fireEvent.click(screen.getByRole("button", { name: "读取服务器进度后再操作" }));
   await screen.findByText("test_mock 读取服务器进度失败");
-  expect(screen.getByRole("heading", { name: "找到适合自己的学习节奏" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "一关一关，把理解走扎实。" })).toBeVisible();
   expect(screen.getByRole("button", { name: "使用迭代学习" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "根据表现自动调整" })).toBeDisabled();
   expect(put).toHaveBeenCalledTimes(1);

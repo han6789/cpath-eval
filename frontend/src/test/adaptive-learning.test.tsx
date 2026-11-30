@@ -28,6 +28,28 @@ function renderBody(plan: AdaptivePlan = structuredClone(baseline), onRefresh = 
 beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(put).mockReset(); });
 
 describe("test_mock: adaptive learning", () => {
+  it("keeps the saved checkpoint workspace active until a mode choice is confirmed", async () => {
+    renderBody();
+    await userEvent.click(screen.getByRole("button", { name: /迭代学习 先建立/ }));
+    expect(screen.getByRole("heading", { name: "你的闯关路线" })).toBeVisible();
+    expect(document.querySelector("[data-learning-mode]")).toHaveAttribute("data-learning-mode", "checkpoint");
+    expect(screen.queryByRole("region", { name: "本轮学习工作面" })).not.toBeInTheDocument();
+    expect(screen.getByText(/尚未切换，当前仍显示闯关学习/)).toBeVisible();
+    expect(put).not.toHaveBeenCalled();
+  });
+  it("lets learners inspect spiral course coverage without changing their saved progress", async () => {
+    const plan = structuredClone(baseline);
+    plan.mode = "spiral";
+    plan.round_label = "快速概览";
+    plan.units[1].status = "available";
+    renderBody(plan);
+    expect(screen.getByRole("region", { name: "本轮学习工作面" })).toBeVisible();
+    const coverage = screen.getByRole("region", { name: "全课覆盖" });
+    await userEvent.click(within(coverage).getByRole("button", { name: /数组遍历/ }));
+    expect(within(screen.getByRole("region", { name: "当前查看的知识点" })).getByRole("heading", { name: "数组遍历" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "你的闯关路线" })).not.toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+  });
   it("uses the server review action after course completion and keeps model uncertainty distinct from scores", () => {
     const plan = structuredClone(baseline);
     plan.units = [{ ...plan.units[0], status: "completed", level: "support", level_reason: "test_mock 局部检查证据有限", ability: {

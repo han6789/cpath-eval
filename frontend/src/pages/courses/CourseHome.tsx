@@ -1,10 +1,9 @@
 import { ArrowRight, BookOpen, ChartNoAxesCombined, CheckCircle2, ListChecks, MapPin, Network, Sparkles } from "lucide-react";
 import { useMemo } from "react";
-import { CourseCover, StudioHeading } from "../../components/Studio";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { scopedHref } from "../../app/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Empty, ErrorBox, Loading, Panel } from "../../components";
+import { Empty, ErrorBox, Loading, Panel } from "../../components";
 import { api } from "../../api";
 import { getCourseStructure, getLearningSummary } from "../../studentLearning";
 import { sectionHref } from "../../studentLearningTypes";
@@ -14,7 +13,6 @@ import { CourseTaskShelf, TaskBoardSummary } from "./TaskPointCards";
 import { useCourseTasks } from "./useCourseTasks";
 import "./studentLearning.css";
 import "./course-atlas.css";
-import LearningContext from "../../features/adaptive-learning/LearningContext";
 import { useAdaptivePlan } from "../../features/adaptive-learning/api";
 
 // 课程首页：真实课程信息 + 已发布结构概览 + 学习摘要（后端待实现时如实降级）。
@@ -121,23 +119,25 @@ export default function CourseHome() {
     const list = sections.filter(s => s.parent_id === chapterId);
     return { total: list.length, read: list.filter(s => tasks.board.bySection.get(s.id)?.reading.state === "read").length };
   };
+  const actionable = nextAction?.href && !["advance", "complete", "content_issue"].includes(nextAction.kind);
+  const nextHref = actionable ? nextAction.href! : nextAction?.kind === "advance"
+    ? scopedHref(`/courses/${courseId}/plan`, scope)
+    : resumeUsable && resume ? resume.href! : sections[0] ? sectionHref(courseId, sections[0].id, structure.edition_id) : null;
+  const nextLabel = actionable ? nextAction.title : nextAction?.kind === "advance" ? "核对下一轮学习"
+    : resumeUsable && resume ? resumeNotice[resume.status] ?? "继续学习" : "开始学习";
   return (
     <div className="studio-course-home course-atlas-overview">
       <nav className="lesson-breadcrumb" aria-label="课程位置"><Link to="/courses">我的课程</Link><span>/</span><strong>课程概览</strong></nav>
-      <section className="studio-course-hero">
-        <div className="studio-course-hero-content"><span className="studio-overline">课程学习</span><Badge tone="mint">第 {structure.number} 版 · 已发布</Badge>
+      <div className="atlas-course-opening">
+        <header className="atlas-course-intro"><span className="studio-overline">第 {structure.number} 版 · 已发布</span>
           <h1>{structure.title}</h1><p>{courseQuery.data?.description || structure.message}</p>
           <div className="studio-course-facts"><span><BookOpen size={16} />{chapters.length} 个章节 · {sections.length} 个小节</span><span><Network size={16} />{knowledgeCount} 个知识点</span><span><ListChecks size={16} />{tasks.totals.objective.total + tasks.totals.programming.total} 道练习题</span></div>
-          <div className="studio-hero-actions">
-            {nextAction?.href && !["advance", "complete", "content_issue"].includes(nextAction.kind) ? <Link className="primary" to={nextAction.href}>{nextAction.title}<ArrowRight size={16} /></Link> : nextAction?.kind === "advance" ? <Link className="primary" to={`/courses/${courseId}/plan?edition=${structure.edition_id}`}>核对下一轮学习<ArrowRight size={16} /></Link> : resumeUsable && resume ? <Link className="primary" to={resume.href!}>{resumeNotice[resume.status] ?? "继续学习"} →</Link> : sections[0] && <Link className="primary" to={sectionHref(courseId, sections[0].id, structure.edition_id)}>开始学习 <ArrowRight size={16} /></Link>}
-            <Link className="secondary" to={scopedHref(`/courses/${courseId}/chapters`, scope)}>进入章节目录 →</Link>
-          </div>
-          {resumeUsable && resumeSection && <p className="studio-resume-note"><MapPin size={13} />上次读到《{resumeSection}》{summary?.position?.block_id ? "，正文内的位置已保存" : ""}；已阅状态以服务器记录为准。</p>}
-        </div><CourseCover />
-      </section>
-      <LearningContext courseId={courseId} editionId={structure.edition_id} />
+        </header>
+        <section className="atlas-next-step" aria-label="继续课程学习"><span className="atlas-next-kicker"><MapPin size={17} />你的下一步</span><h2>{actionable ? nextAction.title : resumeSection || sections[0]?.name || "课程内容准备中"}</h2><p>{nextAction?.reason || (resumeUsable ? "接着上次的位置，继续理解与练习。" : "从课程正文开始，先读懂，再动手。")}</p>{nextHref && <Link className="primary" to={nextHref}>{nextLabel}<ArrowRight size={18} /></Link>}<Link className="atlas-route-link" to={scopedHref(`/courses/${courseId}/plan`, scope)}>查看我的学习路线 <ArrowRight size={16} /></Link></section>
+      </div>
+      {resumeUsable && resumeSection && <p className="studio-resume-note"><MapPin size={15} />上次读到《{resumeSection}》{summary?.position?.block_id ? "，正文内的位置已保存" : ""}；已阅状态以服务器记录为准。</p>}
       <div className="studio-course-overview-grid"><section className="studio-course-syllabus">
-        <StudioHeading label="学习内容" title="课程目录"><span>按章节展开小节，循序理解与练习。</span></StudioHeading>
+        <header className="atlas-syllabus-heading"><div><span className="studio-overline">一步一步，把知识连起来</span><h2>课程目录</h2></div><Link className="text-link" to={scopedHref(`/courses/${courseId}/chapters`, scope)}>全部目录与任务 <ArrowRight size={17} /></Link></header>
         {!sections.length ? <Empty>本版还没有小节；请等待教师补充课程结构。</Empty> : chapters.map((chapter, i) => { const progress = chapterRead(chapter.id); return <details className="studio-chapter" key={chapter.id} open={i < 2}>
           <summary><span className="studio-chapter-number">{String(i + 1).padStart(2, "0")}</span><div><h3>{chapter.name}</h3><small>{progress.total} 节内容{summary ? ` · 已读完 ${progress.read}/${progress.total}` : ""}</small></div><span className="chapter-chip-progress"><span className="bar" aria-hidden="true"><i style={{ width: `${progress.total && summary ? Math.round(progress.read / progress.total * 100) : 0}%` }} /></span></span><span className="studio-expand">+</span></summary>
           <ul>{sections.filter(s => s.parent_id === chapter.id).map(s => <li key={s.id}><Link to={sectionHref(courseId, s.id, structure.edition_id)}><BookOpen size={16} /><span>{s.name}</span>{reading.get(s.id)?.reading_state === "read" ? <span className="studio-reading-done"><CheckCircle2 size={14} />已阅</span> : <small>{reading.get(s.id)?.reading_state === "in_progress" ? "学习中" : reading.get(s.id)?.reading_state === "not_started" ? "尚未开始" : "进度待确认"}</small>}<ArrowRight size={15} /></Link></li>)}</ul>
@@ -147,7 +147,7 @@ export default function CourseHome() {
       </section><aside className="studio-course-sidebar">
         <Panel title="你的学习进度" className="studio-progress-card">{summary ? <><div className="studio-progress-value"><strong>{summary.totals.read_sections}<small> / {summary.totals.sections}</small></strong><span>小节已阅</span></div><progress aria-label="课程阅读进度" value={summary.totals.read_sections} max={summary.totals.sections || 1} /><p className="fine">{`阅读进度：已阅 ${summary.totals.read_sections}/${summary.totals.sections}；当前可学习 ${summary.totals.available_sections}。`}</p><small>阅读记录与编程评测结果分别计算。</small></> : <p className="fine muted">{summaryQuery.error ? "学习进度暂不可用，请稍后重试；不影响阅读已发布正文与练习。" : "正在读取真实学习进度…"}</p>}</Panel>
         <Panel title="课程任务点" className="studio-task-card"><TaskBoardSummary tasks={tasks} /></Panel>
-        <section className="studio-ai-card"><span className="studio-icon-ai"><Sparkles size={21} /></span><h2>带着问题，继续探索</h2><p>AI 学伴结合课程正文与资料，陪你理解知识、分析代码。</p><Link className="studio-ai-link" to={scopedHref("/chat", scope)}>打开 AI 学伴 <ArrowRight size={16} /></Link></section>
+        <section className="studio-ai-card"><span className="studio-icon-ai"><Sparkles size={21} /></span><h2>带着问题，继续探索</h2><p>结合课程正文与资料，理解知识、分析代码。</p><Link className="studio-ai-link" to={scopedHref("/chat", scope)}>打开 AI 学伴 <ArrowRight size={16} /></Link></section>
         <Panel title="学习工具"><nav className="studio-quick-links"><Link to={scopedHref("/graph", scope)}><Network size={18} /><span>课程知识图谱</span><ArrowRight size={15} /></Link><Link to={scopedHref("/practice", scope)}><BookOpen size={18} /><span>编程练习</span><ArrowRight size={15} /></Link><Link to={scopedHref("/practice?type=single_choice", scope)}><BookOpen size={18} /><span>客观题练习</span><ArrowRight size={15} /></Link><Link to={scopedHref("/report", scope)}><ChartNoAxesCombined size={18} /><span>学习报告</span><ArrowRight size={15} /></Link></nav></Panel>
       </aside></div>
     </div>

@@ -11,6 +11,7 @@ import { TaskBoardSummary, TaskChips, CourseTaskShelf } from "./TaskPointCards";
 import { READING_STATE_LABEL, readingProgress, type ReadingState } from "./taskPoints";
 import { useCourseTasks } from "./useCourseTasks";
 import "./studentLearning.css";
+import "./course-atlas.css";
 
 const READING_TONE: Record<ReadingState, string> = {
   read: "mint",
@@ -148,7 +149,7 @@ export default function CourseChapters() {
   const filtering = !!kw || !!readingFilter;
 
   return (
-    <>
+    <div className="course-atlas-chapters">
       <nav className="lesson-breadcrumb" aria-label="课程位置">
         <Link to={scopedHref(`/courses/${courseId}`, { editionId: params.get("edition") || structure.edition_id || undefined })}>{structure.title}</Link>
         <span>/</span>
@@ -280,6 +281,6 @@ export default function CourseChapters() {
         )}
         <CourseTaskShelf board={tasks.board} courseId={courseId} editionId={structure.edition_id} />
       </Panel>
-    </>
+    </div>
   );
 }

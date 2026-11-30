@@ -400,11 +400,11 @@ export default function SectionPage() {
         </p>
       )}
       <header className="studio-reading-heading"><div><span className="studio-overline">第 {index + 1} / {sections.length} 节 · 小节学习</span><h1>{lesson.title}</h1></div><a className="studio-ai-link" href="#lesson-tutor"><Sparkles size={17} />本节 AI 学伴</a></header>
-      <LearningContext courseId={courseId} editionId={lessonRead.edition_id} sectionId={sectionId} />
       <div className="lesson-layout studio-reading-layout">
         <LearningOutline structure={structure} courseId={courseId!} sectionId={sectionId!} readSectionIds={position.summary?.sections.filter(s => s.reading_state === "read").map(s => s.section_id)} />
         <div className="lesson-main">
           <p className="studio-reading-label"><BookOpen size={15} />课程正文 <span>阅读、思考，再动手练习</span></p>
+          <LearningContext courseId={courseId} editionId={lessonRead.edition_id} sectionId={sectionId} />
           <SectionTaskBar
             reading={{ done: readingDone, total: lesson.blocks.length, state: readingState }}
             readingUnknown={readingUnknown}

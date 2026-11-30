@@ -99,7 +99,7 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
   return <section className="km-page" aria-label="课程知识地图">
     <nav className="tabs" aria-label="知识图谱视图"><button className={params.get("map_view") !== "engine" ? "active" : ""} onClick={() => update({ map_view: null })}>课程目录地图</button><button className={params.get("map_view") === "engine" ? "active" : ""} onClick={() => update({ map_view: "engine" })}>引擎实体关系图</button></nav>
     {params.get("map_view") === "engine" ? <EngineGraph key={course} course={course} teacher={teacher} initialScope={params.get("engine_scope") === "staff" ? "staff" : "student"} highlight={params.get("engine_node") || ""} /> : <>
-    {!teacher && <header className="km-heading"><div><span className="km-eyebrow">COURSE KNOWLEDGE MAP</span><h1>课程知识地图</h1><p>从课程全貌出发，逐层找到你想理解的知识。</p></div>
+    {!teacher && <header className="km-heading"><div><span className="km-eyebrow">把知识连起来</span><h1>课程知识地图</h1><p>从章节走到知识点，找到每个想法的位置。</p></div>
       {data?.status === "published" && <span className="km-edition">第 {data.number} 版 · 已发布</span>}</header>}
     <div className="km-toolbar">
       <label>当前课程<select aria-label="知识地图课程" value={course} onChange={e => changeCourse(e.target.value)}>
@@ -117,9 +117,9 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
     {!course && !courses.isLoading && !courses.error && <Empty>你还没有可访问的课程。</Empty>}
     {data?.status === "unpublished" && <div className="km-node-empty"><Empty>{data.message}</Empty>{!teacher && <p><Link className="text-link" to="/courses">返回课程列表 →</Link></p>}</div>}
     {data?.status === "published" && model && <>
-      <div className="km-layout"><div className="km-stage"><div className="km-stage-top">课程 → 章节 → 小节 → 知识点</div>
-        <MapCanvas key={`${teacher}:${course}:${data.edition_id}`} ref={canvas} model={model} selected={selected} focusId={focusId} storageKey={`knowledge-map:${identity}:${teacher}:${course}:${data.edition_id}`} onSelect={id => choose(id)} />
+      <div className="km-layout"><div className="km-stage"><div className="km-stage-top">{path.length ? path.map((node, i) => <span key={node.id}><button onClick={() => choose(node.id, true)}>{node.name}</button>{i < path.length - 1 && <ChevronRight size={12} />}</span>) : <span>课程 <ChevronRight size={12} />章节 <ChevronRight size={12} />小节 <ChevronRight size={12} />知识点</span>}</div>
         <div className="km-controls" aria-label="地图视图控制"><button aria-label="放大地图" title="放大" onClick={() => canvas.current?.zoomBy(1.25)}><Plus size={17} /></button><button aria-label="缩小地图" title="缩小" onClick={() => canvas.current?.zoomBy(.8)}><Minus size={17} /></button><button aria-label="适配全部已展开节点" title="适配全图" onClick={() => canvas.current?.fit()}><Focus size={17} /></button><button className="km-reset" onClick={() => { setFocus(""); update({ map_open: null, map_node: null, center: null }); }}>收起到章节</button></div>
+        <MapCanvas key={`${teacher}:${course}:${data.edition_id}`} ref={canvas} model={model} selected={selected} focusId={focusId} storageKey={`knowledge-map:${identity}:${teacher}:${course}:${data.edition_id}`} onSelect={id => choose(id)} />
         <div className="km-legend">{(["Course", "Chapter", "Section", "KnowledgePoint"] as const).map(k => <span key={k}><i className={`km-swatch ${k.toLowerCase()}`} />{kindLabel[k]}</span>)}<span>连接线表示目录归属 · 拖动画布平移</span></div>
       </div><aside className="km-detail" aria-label="地图节点详情">
         {selectedNode ? <><div className="km-breadcrumb">{path.map(n => n.name).join(" / ")}</div><span className="km-kind">{kindLabel[selectedNode.kind]}</span><h2>{selectedNode.name}</h2><p>{selectedNode.description || "本发布版尚未填写简介。"}</p>

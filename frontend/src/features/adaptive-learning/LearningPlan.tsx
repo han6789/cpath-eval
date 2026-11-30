@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, BookOpen, Check, CheckCircle2, ChevronRight, Code2, Flag, Layers3, Lightbulb, ListChecks, LockKeyhole, RefreshCw, Route, Sparkles } from "lucide-react";
@@ -56,16 +57,13 @@ function TaskGroups({ tasks, labelPrefix }: { tasks: AdaptiveTask[]; labelPrefix
   })}</div>;
 }
 
-function Unit({ unit, index, plan }: { unit: AdaptiveUnit; index: number; plan: AdaptivePlan }) {
+function UnitContent({ unit, plan }: { unit: AdaptiveUnit; plan: AdaptivePlan }) {
   const locked = unit.status === "locked";
   const recommended = unit.tasks.filter(task => task.recommended);
   const others = unit.tasks.filter(task => !task.recommended);
   const readingRound = plan.mode === "spiral" && plan.round === 1;
   const names = unit.prerequisite_ids.map(id => plan.units.find(u => u.id === id)?.title).filter(Boolean);
-  return <details className={`learning-unit ${unit.status}`} open={unit.status === "current" || unit.status === "needs_content" || unit.ability?.review_due}>
-    <summary><span className="learning-unit-number">{unit.status === "completed" ? <Check size={19} /> : locked ? <LockKeyhole size={17} /> : String(index + 1).padStart(2, "0")}</span>
-      <span className="learning-unit-title"><strong>{unit.title}</strong><small>{unit.reason}</small><small className="learning-unit-check-count">{readingRound ? "本轮先确认阅读" : unit.required_checks > 0 ? `本关需通过 ${unit.required_checks} 项检查` : "检查要求待教师补充"}<span>已通过 {unit.passed_checks} 项</span></small></span><span className="learning-unit-status">{statusLabel[unit.status]}</span><ChevronRight size={17} className="learning-unit-chevron" /></summary>
-    <div className="learning-unit-body">
+  return <div className="learning-unit-body">
       {unit.execution_support && <p className="learning-content-gap">先订正代码执行问题。编译错误不作为该知识点的独立能力观察。</p>}
       {unit.level && <p className="learning-unit-level"><span className={`learning-level ${unit.level}`}>{unit.level_label || LEVEL_LABEL[unit.level]}</span> {unit.level_reason}</p>}
       <AbilityEvidence ability={unit.ability} title={unit.title} />
@@ -79,7 +77,16 @@ function Unit({ unit, index, plan }: { unit: AdaptiveUnit; index: number; plan: 
         {others.length > 0 && <details className="learning-more-tasks"><summary>更多练习<span>{others.length} 项</span></summary><TaskGroups tasks={others} labelPrefix="更多" /></details>}
         {!unit.tasks.length && <p className="learning-empty-check">本知识点暂无适合本轮的检查题，请先学习讲解并等待教师补充。不会自动记为通过。</p>}
       </>}
-    </div>
+    </div>;
+}
+
+function Unit({ unit, index, plan, featured, primaryAction }: { unit: AdaptiveUnit; index: number; plan: AdaptivePlan; featured?: boolean; primaryAction?: ReactNode }) {
+  const locked = unit.status === "locked";
+  return <details id={`learning-unit-${unit.id}`} className={`learning-unit ${unit.status}${featured ? " learning-current-workspace" : ""}`} open={featured || unit.status === "current" || unit.status === "needs_content" || unit.ability?.review_due}>
+    <summary><span className="learning-unit-number">{unit.status === "completed" ? <Check size={19} /> : locked ? <LockKeyhole size={17} /> : String(index + 1).padStart(2, "0")}</span>
+      <span className="learning-unit-title">{featured && <span className="learning-current-label">{plan.next_action?.kind === "review" ? "回顾这一关" : "当前这一关"}</span>}<strong>{unit.title}</strong><small>{unit.reason}</small><small className="learning-unit-check-count">{unit.required_checks > 0 ? `本关需通过 ${unit.required_checks} 项检查` : "检查要求待教师补充"}<span>已通过 {unit.passed_checks} 项</span></small></span><span className="learning-unit-status">{statusLabel[unit.status]}</span><ChevronRight size={17} className="learning-unit-chevron" /></summary>
+    {primaryAction && <div className="learning-current-action">{primaryAction}</div>}
+    <UnitContent unit={unit} plan={plan} />
   </details>;
 }
 
@@ -96,6 +103,8 @@ export function LearningPlanBody({ plan, courseTitle, onRefresh, readError }: { 
     && (key[3] === attempt.value.edition_id || key[3] === null);
   const [params] = useSearchParams();
   const [choice, setChoice] = useState<LearningMode | null>(requestedMode(params.get("mode")) ?? null);
+  const [inspectedUnitId, setInspectedUnitId] = useState<string | null>(null);
+  const spiralInspectionRef = useRef<HTMLElement>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<unknown>(null);
   const selected = choice ?? plan.mode;
@@ -145,26 +154,38 @@ export function LearningPlanBody({ plan, courseTitle, onRefresh, readError }: { 
   const actionTitle = action ? action.title : plan.mode === "spiral" && plan.round === 1 ? "开始本节概览" : current?.reading_complete && nextTask ? "完成本关检查" : "继续学习";
   const observed = plan.units.filter(unit => unit.ability && unit.ability.state !== "unobserved").length;
   const due = plan.units.filter(unit => unit.ability?.review_due).length;
+  const focusUnit = action?.kind === "review" ? plan.units.find(unit => unit.id === action.unit_id && unit.status !== "locked") ?? current : current;
+  const inspected = plan.units.find(unit => unit.id === inspectedUnitId) ?? focusUnit ?? plan.units.find(unit => unit.status !== "locked") ?? plan.units[0];
+  const actionLink = actionHref && (action ? !["advance", "complete", "content_issue"].includes(action.kind) : !finished && current)
+    ? <Link className="primary" to={actionHref}>{actionTitle}<ArrowRight size={16} /></Link> : null;
+  const advanceControl = plan.mode === "spiral" && plan.round < 3 ? <div className="learning-round-advance"><button className="primary" disabled={!plan.can_advance || writingDisabled || plan.revision === 0} onClick={() => submit({ action: "advance" })}>{save.isPending ? "正在核对…" : `进入第 ${plan.round + 1} 轮`}<ArrowRight size={16} /></button>{plan.revision === 0 ? <p className="learning-save-first" role="status">请先在上方保存学习方式，再进入下一轮。</p> : !plan.can_advance && <small>完成本轮要求后，再进入下一轮。</small>}</div> : null;
+  const nextPanel = <section className="learning-next-card"><span className="learning-next-icon">{fullyFinished && action?.kind !== "review" ? <CheckCircle2 size={26} /> : <Route size={26} />}</span><div><span className="learning-eyebrow">{MODE_LABEL[plan.mode]} · {plan.mode === "spiral" ? plan.round_label : "逐点理解，逐关前进"}</span><h2>{action?.kind === "review" ? "回顾一下，保持理解" : finished ? completionTitle : current ? current.title : "从清楚的下一步开始"}</h2><p>{action?.reason || (finished ? fullyFinished ? "你已经完成本课程的学习流程要求，随时可以回顾讲解与练习。" : "你已经完成本轮要求，准备好后可以进入下一轮。" : current?.reason || "课程暂未具备可开始的知识点，下面会显示需要补充的内容。")}</p>{actionLink}</div></section>;
   if (!plan.edition_id) return <section className="learning-plan-page learning-plan-unavailable learning-awaiting-publication">
     <BookOpen size={32} /><span className="learning-eyebrow">等待课程就绪</span><h1>课程待发布</h1><p>{courseTitle}尚未有可用的正式版本。教师发布课程后，就可以选择学习方式并开始规划。</p>
     {readFailure != null && <ErrorBox error={readFailure} />}
     <div><Link className="primary" to={`/courses/${encodeURIComponent(plan.course_id)}`}>返回课程<ArrowRight size={15} /></Link><button className="secondary" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} />{refreshing ? "正在读取…" : "重新读取发布状态"}</button></div>
   </section>;
-  return <div className="learning-plan-page">
+  return <div className={`learning-plan-page learning-plan-${plan.mode}`} data-learning-mode={plan.mode}>
     <nav className="lesson-breadcrumb" aria-label="课程位置"><Link to="/courses">我的课程</Link><span>/</span><Link to={`/courses/${plan.course_id}`}>{courseTitle}</Link><span>/</span><strong>学习规划</strong></nav>
-    <header className="learning-page-heading"><div><span className="learning-eyebrow">YOUR LEARNING JOURNEY</span><h1>找到适合自己的学习节奏</h1><p>每次练习都会帮助你调整下一步。可以走得快，也可以停下来把基础学扎实。</p></div><button className="secondary" type="button" disabled={save.isPending || refreshing} onClick={() => void refresh()}><RefreshCw size={15} />{refreshing ? "正在更新…" : "更新进度"}</button></header>
+    <header className="learning-page-heading"><div><span className="learning-eyebrow">{MODE_LABEL[plan.mode]} · 当前{plan.revision > 0 ? "已保存" : "待保存"}</span><h1>{plan.mode === "checkpoint" ? "一关一关，把理解走扎实。" : "一轮一轮，让知识连起来。"}</h1><p>{plan.mode === "checkpoint" ? "先专注眼前这一关，读懂、动手，再向前一步。" : "先看全貌，再巩固与应用；每轮都回到这门课的完整知识范围。"}</p></div><button className="secondary" type="button" disabled={save.isPending || refreshing} onClick={() => void refresh()}><RefreshCw size={15} />{refreshing ? "正在更新…" : "更新进度"}</button></header>
     <ModeChoice selected={selected} disabled={writingDisabled} onChange={setChoice} />
-    {(selected !== plan.mode || plan.revision === 0) && <div className="learning-mode-confirm"><p>{selected !== plan.mode ? "切换方式会从新方式的第一轮开始，已有阅读和作答记录会保留。" : "选择你的学习方式，保存后可以在不同设备继续。"}</p><button className="primary" disabled={writingDisabled} onClick={() => submit({ mode: selected })}>{save.isPending ? "正在保存…" : `使用${MODE_LABEL[selected]}`}<ArrowRight size={15} /></button></div>}
+    {(selected !== plan.mode || plan.revision === 0) && <div className="learning-mode-confirm" role="status"><p>{selected !== plan.mode ? <>尚未切换，当前仍显示{MODE_LABEL[plan.mode]}。保存后从新方式的第一轮开始，已有阅读和作答记录会保留。</> : "选择你的学习方式，保存后可以在不同设备继续。"}</p><button className="primary" disabled={writingDisabled} onClick={() => submit({ mode: selected })}>{save.isPending ? "正在保存…" : `使用${MODE_LABEL[selected]}`}<ArrowRight size={15} /></button></div>}
     {readFailure != null && <ErrorBox error={readFailure} />}
     {save.error && <div className="learning-write-error"><ErrorBox error={save.error} />{needsReconcile && <button className="secondary" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? "正在读取…" : "读取服务器进度后再操作"}</button>}</div>}
-    <div className="learning-plan-columns"><section>
-      <section className="learning-next-card"><span className="learning-next-icon">{fullyFinished && action?.kind !== "review" ? <CheckCircle2 size={26} /> : <Route size={26} />}</span><div><span className="learning-eyebrow">{MODE_LABEL[plan.mode]} · {plan.mode === "spiral" ? plan.round_label : "逐点理解，逐关前进"}</span><h2>{action?.kind === "review" ? "回顾一下，保持理解" : finished ? completionTitle : current ? current.title : "从清楚的下一步开始"}</h2><p>{action?.reason || (finished ? fullyFinished ? "你已经完成本课程的学习流程要求，随时可以回顾讲解与练习。" : "你已经完成本轮要求，准备好后可以进入下一轮。" : current?.reason || "课程暂未具备可开始的知识点，下面会显示需要补充的内容。")}</p>
-        {actionHref && (action ? !["advance", "complete", "content_issue"].includes(action.kind) : !finished && current) && <Link className="primary" to={actionHref}>{actionTitle}<ArrowRight size={16} /></Link>}
-        {plan.mode === "spiral" && plan.round < 3 && <><button className="primary" disabled={!plan.can_advance || writingDisabled || plan.revision === 0} onClick={() => submit({ action: "advance" })}>{save.isPending ? "正在核对…" : `进入第 ${plan.round + 1} 轮`}<ArrowRight size={16} /></button>{plan.revision === 0 && <p className="learning-save-first" role="status">请先在上方保存学习方式，再进入下一轮。</p>}</>}
-      </div></section>
-      {plan.mode === "spiral" && <ol className="learning-rounds" aria-label="迭代学习轮次">{["快速概览", "练习巩固", "进阶应用"].map((name, i) => <li key={name} className={plan.round === i + 1 ? "current" : plan.round > i + 1 ? "done" : ""}><span>{plan.round > i + 1 ? <Check size={14} /> : i + 1}</span><div><strong>{name}</strong><small>{["先建立知识全貌", "用检查发现薄弱处", "在更复杂的题目中运用"][i]}</small></div></li>)}</ol>}
-      <div className="learning-list-heading"><h2>{plan.mode === "checkpoint" ? "你的闯关路线" : `第 ${plan.round} 轮 · ${plan.round_label}`}</h2><span>{plan.summary.completed} / {plan.summary.total} 已完成</span></div>
-      {!plan.units.length ? <Empty>本版课程还没有可规划的知识点，请联系教师完善课程。</Empty> : <div className="learning-units">{plan.units.map((unit, i) => <Unit key={unit.id} unit={unit} index={i} plan={plan} />)}</div>}
+    <div className="learning-plan-columns"><section className="learning-mode-workspace">
+      {plan.mode === "checkpoint" ? <>
+        {focusUnit && !finished ? <Unit unit={focusUnit} index={plan.units.indexOf(focusUnit)} plan={plan} featured primaryAction={<>{action?.reason && action.reason !== focusUnit.reason && <p>{action.reason}</p>}{actionLink}</>} /> : nextPanel}
+        <div className="learning-list-heading"><div><h2>你的闯关路线</h2><p>按课程顺序排列；真实先修要求在每关内说明。</p></div><span>{plan.summary.completed} / {plan.summary.total} 已完成</span></div>
+        {!plan.units.length ? <Empty>本版课程还没有可规划的知识点，请联系教师完善课程。</Empty> : <div className="learning-units learning-checkpoint-route">{plan.units.map((unit, i) => unit.id === focusUnit?.id && !finished ? <a className="learning-route-current" key={unit.id} href={`#learning-unit-${unit.id}`}><span>{String(i + 1).padStart(2, "0")}</span><strong>当前 · {unit.title}</strong><span>返回当前关<ArrowRight size={14} /></span></a> : <Unit key={unit.id} unit={unit} index={i} plan={plan} />)}</div>}
+      </> : <div className={`learning-spiral-workbench round-${plan.round}`}>
+        <ol className="learning-rounds" aria-label="迭代学习轮次">{["快速概览", "练习巩固", "进阶应用"].map((name, i) => <li key={name} className={plan.round === i + 1 ? "current" : plan.round > i + 1 ? "done" : ""} aria-current={plan.round === i + 1 ? "step" : undefined}><span>{plan.round > i + 1 ? <Check size={14} /> : i + 1}</span><div><strong>{name}</strong><small>{["先建立知识全貌", "用检查发现薄弱处", "在更复杂的题目中运用"][i]}</small></div></li>)}</ol>
+        <section className="learning-round-workspace" aria-label="本轮学习工作面">
+          <header className="learning-round-heading"><div><span className="learning-eyebrow">第 {plan.round} 轮 / 共 3 轮</span><h2>{finished ? completionTitle : plan.round_label}</h2><p>{plan.round === 1 ? "把课程先走一遍，认清每个知识点的位置。" : plan.round === 2 ? "用新作答检验理解，把不确定的地方补扎实。" : "带着更完整的理解，尝试进阶应用。"}</p></div><span className="learning-round-number" aria-hidden="true">0{plan.round}</span></header>
+          <div className="learning-round-next"><div>{action?.reason && <p>{action.reason}</p>}{actionLink}</div>{advanceControl}</div>
+          {inspected ? <section ref={spiralInspectionRef} className="learning-spiral-unit" aria-label="当前查看的知识点"><header><div><span className="learning-current-label">{inspected.id === focusUnit?.id ? "本轮下一步" : "当前查看"}</span><h3>{inspected.title}</h3></div><span className={`learning-unit-status ${inspected.status}`}>{statusLabel[inspected.status]}</span></header><p className="learning-spiral-unit-reason">{inspected.reason}</p><UnitContent unit={inspected} plan={plan} /></section> : <Empty>本版课程还没有可规划的知识点，请联系教师完善课程。</Empty>}
+        </section>
+        <section className="learning-course-coverage" aria-labelledby="learning-coverage-title"><div className="learning-list-heading"><div><h2 id="learning-coverage-title">全课覆盖</h2><p>切换知识点查看本轮要求；这里的排列表示课程顺序，不表示先修关系。</p></div><span>{plan.summary.completed} / {plan.summary.total} 已完成</span></div><div className="learning-coverage-grid">{plan.units.map((unit, i) => <button key={unit.id} type="button" className={`learning-coverage-unit ${unit.status}${unit.id === inspected?.id ? " selected" : ""}`} aria-pressed={unit.id === inspected?.id} onClick={() => { setInspectedUnitId(unit.id); spiralInspectionRef.current?.scrollIntoView?.({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}><span className="learning-coverage-index">{String(i + 1).padStart(2, "0")}{unit.status === "completed" && <Check size={16} />}</span><strong>{unit.title}</strong><span>{statusLabel[unit.status]}</span><small>{plan.round === 1 ? unit.reading_complete ? "已确认阅读" : "待确认阅读" : `本轮检查 ${unit.passed_checks} / ${unit.required_checks}`}</small></button>)}</div></section>
+      </div>}
     </section><aside className="learning-plan-aside">
       {plan.model && <section className="learning-model-summary"><h2>你的知识证据覆盖</h2><p><strong>{observed} / {plan.summary.total}</strong> 个知识点有独立作答观察</p><p>{due ? `${due} 个知识点到了复习时间` : "暂时没有到期复习"}</p><details><summary>模型与证据口径</summary><p>{plan.model.note}</p><p>{plan.model.evidence_policy}</p><small>{plan.model.version} · 尚未校准</small></details></section>}
       <section className="learning-insight-card"><span className="learning-card-icon"><Sparkles size={20} /></span><h2>这次，按你的节奏来</h2><span className={`learning-level ${plan.level}`}>{plan.level_label || LEVEL_LABEL[plan.level]}</span><p>{plan.reason}</p><div className="learning-level-actions"><button className={plan.preferred_level === "support" ? "selected" : ""} disabled={writingDisabled} aria-pressed={plan.preferred_level === "support"} onClick={() => submit({ preferred_level: "support" })}>我想先打好基础</button><button className={plan.preferred_level !== "support" ? "selected" : ""} disabled={writingDisabled} aria-pressed={plan.preferred_level !== "support"} onClick={() => submit({ preferred_level: "auto" })}>根据表现自动调整</button></div><small>{plan.evidence_note || "难度安排参考真实作答，阅读与聊天不计入能力检查。"}</small></section>

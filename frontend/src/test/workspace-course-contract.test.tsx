@@ -41,7 +41,7 @@ it.each([["home", CourseHome], ["chapters", CourseChapters]] as const)("test_moc
 
 it("test_mock: course overview keeps the verified edition in its directory link", async () => {
   mount(<CourseHome />, "/courses/a?edition=current-a");
-  expect(await screen.findByRole("link", { name: "进入章节目录 →" })).toHaveAttribute("href", "/courses/a/chapters?edition=current-a");
+  expect(await screen.findByRole("link", { name: "全部目录与任务" })).toHaveAttribute("href", "/courses/a/chapters?edition=current-a");
 });
 
 it("test_mock: teacher refuses an edition from another course and performs no writes", async () => {

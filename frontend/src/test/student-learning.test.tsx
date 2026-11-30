@@ -350,7 +350,7 @@ describe("课程列表", () => {
   it("展示授权课程卡片", async () => {
     renderAt("/courses");
     expect(await screen.findByText("C 语言程序设计")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "进入课程 →" })).toHaveAttribute("href", "/courses/c1");
+    expect(screen.getByRole("link", { name: "进入课程" })).toHaveAttribute("href", "/courses/c1");
   });
 
   it("无课程与权限错误分别显示", async () => {
@@ -384,7 +384,7 @@ describe("课程首页与章节目录", () => {
     });
     renderAt("/courses/c1");
     expect(await screen.findByText(/已阅 1\/4；当前可学习 2/)).toBeInTheDocument();
-    const resume = screen.getByRole("link", { name: /继续上次学习位置 →/ });
+    const resume = screen.getByRole("link", { name: /继续上次学习位置/ });
     expect(resume.getAttribute("href")).toBe("/courses/c1/sections/s2?edition=ed-1#block-b3");
   });
 
