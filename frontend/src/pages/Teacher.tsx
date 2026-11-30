@@ -13,6 +13,7 @@ import {
   Panel,
 } from "../components";
 import type { State } from "../types";
+import "./teacher/teacher-atelier.css";
 const ProblemAuthoring = lazy(() => import("./teacher/ProblemAuthoring"));
 const CourseMaterials = lazy(() => import("./teacher/CourseMaterials"));
 const CoursePlanningWorkspace = lazy(() => import("./teacher/CoursePlanningWorkspace"));
@@ -159,7 +160,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const d = overview.data;
   if (["projects", "reviews", "legacy-graph"].includes(tab)) return <Navigate to="/teacher/courses" replace />;
   return (
-    <>
+    <div className={`teacher-workspace teacher-workspace-${tab}`}>
       {!(tab === "curriculum" && ["edit", "draft"].includes(planning)) && !(course && tab === "materials") && <PageTitle
         eyebrow="教学管理"
         title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: planning === "body" ? "批量编写正文" : "生成课程目录", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
@@ -335,6 +336,6 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
           </nav></details>
       </div>}
       </Suspense>
-    </>
+    </div>
   );
 }
