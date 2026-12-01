@@ -1,7 +1,8 @@
 param(
     [int]$ApiPort = 8022,
     [int]$WebPort = 5184,
-    [ValidateSet('chrome', 'msedge', 'chromium')][string]$Browser = 'chrome'
+    [ValidateSet('chrome', 'msedge', 'chromium')][string]$Browser = 'chrome',
+    [ValidateSet('followup', 'teacher-profile')][string]$Scenario = 'followup'
 )
 # Real browser/API acceptance in a new test_mock database; no worker or judge.
 $ErrorActionPreference = 'Stop'
@@ -9,7 +10,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
 $backend = Join-Path $root 'backend'
 $runId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
-$evidence = Join-Path $root ('output/playwright/optimization-stage2/' + $runId)
+$stageFolder = if ($Scenario -eq 'teacher-profile') { 'optimization-stage3a' } else { 'optimization-stage2' }
+$browserScript = if ($Scenario -eq 'teacher-profile') { 'e2e/teacher-profile-acceptance.cjs' } else { 'e2e/learning-followup-acceptance.cjs' }
+$evidence = Join-Path $root ('output/playwright/' + $stageFolder + '/' + $runId)
 New-Item -ItemType Directory -Path $evidence | Out-Null
 $database = Join-Path $evidence 'test_mock_learning_followup.db'
 $credentialFile = [IO.Path]::ChangeExtension($database, '.credentials.json')
@@ -23,22 +26,27 @@ foreach ($name in $environmentNames) {
 function Write-RunResult([string]$Status, [string]$Stage, [string]$Failure = '') {
     $script:acceptanceStage = $Stage
     $result = @{run_id = $runId; status = $Status; stage = $Stage; database = $database;
-        fixture = 'test_mock'; browser = $Browser; judge0 = 'disabled'; worker = 'not_started';
+        fixture = 'test_mock'; browser = $Browser; scenario = $Scenario; judge0 = 'disabled'; worker = 'not_started';
         updated_at = [DateTime]::UtcNow.ToString('o')}
     if ($Failure) { $result.failure = $Failure }
     $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'run-results.json') -Encoding utf8
 }
 function Wait-Http([string]$Url, $Process) {
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    $lastStatus = 'no response'
     do {
         if ($Process.HasExited) { throw 'An owned service exited during startup; inspect this run logs.' }
         try {
-            $response = Invoke-WebRequest -Uri $Url -TimeoutSec 3
+            $response = Invoke-WebRequest -Uri $Url -TimeoutSec 3 -UseBasicParsing
+            $lastStatus = "HTTP $($response.StatusCode)"
             if ($response.StatusCode -eq 200) { return }
-        } catch { }
+        } catch {
+            $statusCode = $_.Exception.Response.StatusCode.value__
+            $lastStatus = if ($statusCode) { "HTTP $statusCode" } else { $_.Exception.GetType().Name }
+        }
         Start-Sleep -Milliseconds 500
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Service failed to become ready: $Url; inspect this run logs."
+    throw "Service failed to become ready: $Url ($lastStatus); inspect this run logs."
 }
 function Stop-OwnedProcess($Process) {
     if (-not $Process.HasExited) {
@@ -66,13 +74,14 @@ try {
     $node = (Get-Command node -ErrorAction Stop).Source
     Push-Location $frontend
     try {
-        & $node --check 'e2e/learning-followup-acceptance.cjs'
+        & $node --check $browserScript
         if ($LASTEXITCODE -ne 0) { throw 'Learning follow-up browser script failed syntax checking.' }
     } finally { Pop-Location }
     Write-RunResult 'running' 'api_startup'
     $env:PYTHONIOENCODING = 'utf-8'
-    $api = Start-Process -FilePath $python -ArgumentList @('tools/adaptive_preview.py', '--database', ('"' + $database + '"'),
-        '--port', $ApiPort) -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
+    $previewArguments = @('tools/adaptive_preview.py', '--database', ('"' + $database + '"'), '--port', $ApiPort)
+    if ($Scenario -eq 'teacher-profile') { $previewArguments += '--teacher-profiles' }
+    $api = Start-Process -FilePath $python -ArgumentList $previewArguments -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $evidence 'api.stdout.log') -RedirectStandardError (Join-Path $evidence 'api.stderr.log')
     $ownedProcesses += @{role = 'api'; process = $api}
     Wait-Http "http://127.0.0.1:$ApiPort/api/v1/health" $api
@@ -92,7 +101,7 @@ try {
     Write-RunResult 'running' 'browser'
     Push-Location $frontend
     try {
-        & $node 'e2e/learning-followup-acceptance.cjs'
+        & $node $browserScript
         if ($LASTEXITCODE -ne 0) { throw "Browser acceptance failed with exit $LASTEXITCODE" }
     } finally { Pop-Location }
 } catch {

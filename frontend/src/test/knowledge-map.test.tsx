@@ -1,6 +1,6 @@
 /** test_mock API/Canvas. Real Cytoscape interactions are verified in the desktop browser. */
 import { beforeEach, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -89,6 +89,26 @@ it("test_mock: global entry opens a published course ahead of an empty legacy co
   mount("/graph");
   expect(await screen.findByText("2个显示节点")).toBeVisible();
   expect(screen.getByLabelText("知识地图课程")).toHaveValue("c");
+});
+
+it("test_mock: does not pin a stale cached publication while the current map is loading", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const stale = { ...data, edition_id: "old" };
+  client.setQueryData(["course-knowledge-map", "session", "c", ""], stale);
+  let resolve!: (value: KnowledgeMapData) => void;
+  const latest = { ...data, edition_id: "current" };
+  vi.mocked(api).mockImplementation(async path => {
+    if (path === "/courses") return [{ id: "c", title: "测试课程" }] as never;
+    if (path === "/courses/c/knowledge-map") return new Promise<KnowledgeMapData>(done => { resolve = done; }) as never;
+    throw new Error("Unexpected request: " + path);
+  });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/graph?course=c"]}><CourseKnowledgeMap /><Location /></MemoryRouter></QueryClientProvider>);
+  await screen.findByText("2个显示节点");
+  await waitFor(() => expect(resolve).toBeTypeOf("function"));
+  expect(screen.getByLabelText("地图位置")).not.toHaveTextContent("edition=old");
+  await act(async () => { resolve(latest); });
+  await waitFor(() => expect(screen.getByLabelText("地图位置")).toHaveTextContent("edition=current"));
+  expect(vi.mocked(api).mock.calls.filter(([path]) => path.includes("expected_edition_id=old"))).toHaveLength(0);
 });
 
 it("test_mock: knowledge details distinguish prerequisite and related relationships", async () => {

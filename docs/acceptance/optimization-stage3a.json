@@ -1,0 +1,176 @@
+{
+  "date": "2026-12-01",
+  "stage": "3A",
+  "source_baseline": "5c596cb",
+  "fixture": "test_mock, fresh isolated SQLite, zero initial attempts",
+  "backend": {
+    "environment": "Miniconda cpatheval",
+    "tests": 1010,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 415.03,
+    "ruff": "passed: app seed tests tools postgres_acceptance"
+  },
+  "frontend": {
+    "files": 71,
+    "tests": 684,
+    "passed": 684,
+    "failed": 0,
+    "pending": 0,
+    "vitest_seconds": 25.72,
+    "build": "TypeScript/Vite passed; Vite 10.82 seconds",
+    "warnings": [
+      "Existing repeated React keys in fixture-driven tests",
+      "Vite chunks over 500 kB: charts and CodeEditor",
+      "Vitest jsdom creation performance advisory"
+    ],
+    "regression": "A stale cached course edition is not written to the map URL while its current-publication request is still fetching."
+  },
+  "browser": {
+    "run_id": "20261201T064103742Z-0a623534",
+    "status": "passed",
+    "kind": "real_browser_api",
+    "fixture": "test_mock",
+    "checks_passed": 8,
+    "checks": [
+      "Fresh student and authorized teacher share unknown knowledge evidence, with no seeded grades",
+      "Open teacher page refreshes actual attempt records and counts after student work without navigation or reload",
+      "Real correction appears in per-knowledge teacher profile; unobserved concepts stay unknown",
+      "Individual map deep link retains course version, learner, class and knowledge; teacher and student maps show the same follow-up side-panel evidence",
+      "Class selection clears learner; detail and actual CSV download stay in the same class after reload",
+      "Empty class shows zero learners without retaining the previous learner profile",
+      "Unfiltered overview, detail and CSV exclude actual attempts in another teacher class even when own other-course class is empty",
+      "Same-course cross-teacher, wrong class, student role and stale version are rejected; reads preserve evidence"
+    ],
+    "errors": [],
+    "execution_requests": [],
+    "visual_review": {
+      "screenshots": 5,
+      "files": [
+        "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/teacher-profile-pending.png",
+        "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/teacher-map-pending.png",
+        "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/student-map-pending.png",
+        "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/teacher-class2-unknown.png",
+        "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/teacher-empty-class.png"
+      ],
+      "result": "Reviewed actual screenshots. The teacher profile link expanded its chapter/section ancestors and focused the canvas target. The student acceptance URL supplied map_node only, so it verified the side-panel evidence and did not establish automatic canvas focus."
+    }
+  },
+  "cleanup": {
+    "run_id": "20261201T064103742Z-0a623534",
+    "api_and_web_stopped": true,
+    "temporary_credentials_absent": true,
+    "environment_restored": true,
+    "database_retained": true,
+    "issues": []
+  },
+  "attempt_history": [
+    {
+      "run_id": "20261201T061552568Z-8acbeef7",
+      "status": "readiness_failure",
+      "reason": "PowerShell 5 readiness check omitted -UseBasicParsing; failure occurred before application browser checks."
+    },
+    {
+      "run_id": "20261201T062111951Z-48755bd8",
+      "status": "readiness_failure",
+      "reason": "PowerShell 5 readiness check omitted -UseBasicParsing; failure occurred before application browser checks."
+    },
+    {
+      "run_id": "20261201T062340291Z-38ec6e4c",
+      "status": "browser_selector_failure",
+      "reason": "The script searched for the old label '学生'; the page exposed '学生筛选'. The locator was corrected."
+    },
+    {
+      "run_id": "20261201T062659926Z-8160a042",
+      "status": "passed_earlier_snapshot",
+      "reason": "Passed before the authorization-pairing and refresh additions; not counted as final acceptance."
+    },
+    {
+      "run_id": "20261201T063551507Z-fa1ab4c5",
+      "status": "passed_extended_scope",
+      "reason": "Passed after adding the authorization-pairing scenario; superseded by the final refreshed run."
+    }
+  ],
+  "not_accepted": [
+    "Judge0 was deliberately disabled in this stage; formal execution evidence remains in stage 1.",
+    "AI, Embedding and knowledge-engine graph quality",
+    "New learner evidence in the section-local lesson graph",
+    "Teaching tasks, roster lifecycle, durable teacher interventions and follow-up closure",
+    "Evidence-bounded prerequisite difficulty candidates",
+    "The complete production authorization matrix, load, deployment and recovery",
+    "Long-term model calibration, classroom effectiveness or learning gains"
+  ],
+  "evidence": [
+    {
+      "path": "output/verification/optimization-stage3a/backend-pytest-final.xml",
+      "sha256": "390fbc644e8ea6e131c9e2d5200ce089d0b3e010c0caabdfae02fb39c7b753c6",
+      "bytes": 159334
+    },
+    {
+      "path": "output/verification/optimization-stage3a/backend-pytest-final.log",
+      "sha256": "756d60285d7c57452b3ca15824085e9ea6e6caa5589b3498f5efe05e99f91ed5",
+      "bytes": 1353
+    },
+    {
+      "path": "output/verification/optimization-stage3a/backend-ruff-final.log",
+      "sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0",
+      "bytes": 20
+    },
+    {
+      "path": "output/verification/optimization-stage3a/frontend-tests-final-after-map-fix.json",
+      "sha256": "9b25dc9ae94c35e28408da984270f7a0611ff5c4bbb2f44d0f8633852c3d40ba",
+      "bytes": 223936
+    },
+    {
+      "path": "output/verification/optimization-stage3a/frontend-tests-final-after-map-fix.log",
+      "sha256": "1ed374ce5eef06a3b079d5f85eb108902253bb7ec2653c2bea015612ceb211dc",
+      "bytes": 283
+    },
+    {
+      "path": "output/verification/optimization-stage3a/frontend-build-final-after-map-fix.log",
+      "sha256": "631ad12236da1e687273f9cb402d43feeec7ac07662bbaffdb780f00cfc74990",
+      "bytes": 7589
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/browser-results.json",
+      "sha256": "45c341c879eccba32e4ae3b230f440de2346bb9bc4c924b87da7663e86ce66dc",
+      "bytes": 1062
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/cleanup.json",
+      "sha256": "f93316be45eb00eea31137600655298617a91737dfbf4facbf944128e8f26db1",
+      "bytes": 652
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/run-results.json",
+      "sha256": "e806e615c5706370ef89b7fc8763e8415ddc39886ccf90ae58b40baab6697c0b",
+      "bytes": 454
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/teacher-profile-pending.png",
+      "sha256": "f4c3acaff05fac22b1a3fb7452c71205254cb7d88ea531086b882653a43e1837",
+      "bytes": 287867
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/teacher-map-pending.png",
+      "sha256": "46bb8fb14d09a8593aee9ee717165dcc2b19a7c85a9626b7c41959fb57881c08",
+      "bytes": 183001
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/student-map-pending.png",
+      "sha256": "3044f7b1bfd400b064057684303b655fefab23c75cb6541d28074cd23ff48e99",
+      "bytes": 177669
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/teacher-class2-unknown.png",
+      "sha256": "f60bed0c83d39657a4110775810a4dc4f47275380ae874693e7ffa5216a629a9",
+      "bytes": 254174
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T064103742Z-0a623534/teacher-empty-class.png",
+      "sha256": "b6dc71c8f5e203f795b47867d0b94c07e7f371b520ed5b0add94b862dcfc850f",
+      "bytes": 123998
+    }
+  ]
+}

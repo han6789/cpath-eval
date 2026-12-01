@@ -104,8 +104,42 @@ export function useAdaptivePlan(courseId?: string, editionId?: string | null) {
 export const saveAdaptivePlan = async (courseId: string, value: PlanWrite) =>
   confirmPlanScope(await put<AdaptivePlan>(`/courses/${encodeURIComponent(courseId)}/adaptive-plan`, value), courseId, value.edition_id, true);
 
+export type TeacherLearnerPlan = AdaptivePlan & {
+  subject: { id: string; display_name: string };
+  class_id: string | null;
+  generated_at: string;
+};
+
+/** A teacher reads the learner's public projection; this hook has no write action. */
+export function useTeacherLearnerPlan(
+  courseId?: string, studentId?: string, classId?: string | null,
+  editionId?: string | null, enabled = true,
+) {
+  const me = useAdaptiveLearner();
+  const active = enabled && !!me?.id && !!courseId && !!studentId;
+  const query = useQuery({
+    queryKey: ["teacher-learner-plan", me?.id, courseId, studentId, classId || null, editionId || null],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams();
+      if (classId) params.set("class_id", classId);
+      if (editionId) params.set("expected_edition_id", editionId);
+      const plan = await api<TeacherLearnerPlan>(`/teacher/courses/${encodeURIComponent(courseId!)}/students/${encodeURIComponent(studentId!)}/adaptive-plan${params.size ? `?${params}` : ""}`, { signal });
+      if (!plan || plan.subject?.id !== studentId || plan.course_id !== courseId ||
+        plan.class_id !== (classId || null) || (editionId && plan.edition_id !== editionId)) {
+        throw new ApiError("学生画像返回的学生、课程、班级或版本与当前选择不一致，请重新读取。", 200);
+      }
+      return plan;
+    },
+    enabled: active, retry: false, staleTime: 0, networkMode: "always",
+    refetchOnWindowFocus: true, refetchOnReconnect: false,
+    refetchInterval: () => document.hidden ? false : 15000,
+  });
+  // Disabled scopes and failed refreshes must not display an earlier learner projection.
+  return { ...query, data: active && !query.error ? query.data : undefined };
+}
+
 export type AdaptiveOverview = {
-  course_id: string; edition_id: string;
+  course_id: string; edition_id: string | null; class_id: string | null;
   summary: { students: number; started: number; needs_support: number; needs_attention?: number; pending_reassessment?: number };
   students: { id: string; display_name: string; status: "not_started" | "active";
     mode: LearningMode | null; level: LearningLevel | null; completed: number; total: number;

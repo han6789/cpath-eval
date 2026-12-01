@@ -38,7 +38,7 @@ it("describes a resolved follow-up as one independent check", () => {
 });
 
 it("counts corrected students in teacher attention and respects the individual filter", async () => {
-  vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1",
+  vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1", class_id: null,
     summary: { students: 2, started: 2, needs_support: 0, needs_attention: 1, pending_reassessment: 1 },
     students: [
       { id: "u1", display_name: "test_mock 已订正学生", status: "active", mode: "checkpoint", level: "support", completed: 1, total: 2,
@@ -86,7 +86,7 @@ it("refuses to label another course's report as the selected course", async () =
 });
 
 it("teacher gaps provide existing content and personal evidence actions without creating work", async () => {
-  const overview: AdaptiveOverview = { course_id: "c1", edition_id: "e1", summary: { students: 1, started: 1, needs_support: 1 },
+  const overview: AdaptiveOverview = { course_id: "c1", edition_id: "e1", class_id: null, summary: { students: 1, started: 1, needs_support: 1 },
     students: [{ id: "u1", display_name: "test_mock 学生", status: "active", mode: "checkpoint", level: "support", completed: 0, total: 2,
       current_title: "变量", needs_support: true, observed_concepts: 1, review_due_count: 1, execution_support_count: 2, detail_href: "/teacher/analytics?course=c1&student=u1" }],
     gaps: [{ knowledge_id: "k1", title: "变量", students: 1, support_students: 1, review_due_students: 1, code_support_students: 1, actions: [{ label: "查看知识地图", href: "/teacher/courses/c1/graph?center=k1" }] }],
@@ -103,7 +103,7 @@ it("teacher gaps provide existing content and personal evidence actions without 
 });
 
 it("teacher overview separates code correction from knowledge support", async () => {
-  vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1", summary: { students: 1, started: 1, needs_support: 1 },
+  vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1", class_id: null, summary: { students: 1, started: 1, needs_support: 1 },
     students: [{ id: "u1", display_name: "test_mock 代码订正学生", status: "active", mode: "checkpoint", level: "standard", completed: 1, total: 1, current_title: "变量", needs_support: true,
       support_concepts: 0, execution_support_count: 1 }], gaps: [], notices: [] } as AdaptiveOverview);
   mount(<TeacherAdaptiveOverview courseId="c1" />);
@@ -112,7 +112,7 @@ it("teacher overview separates code correction from knowledge support", async ()
 });
 
 it("teacher overview refuses to present another course's learner evidence", async () => {
-  vi.mocked(api).mockResolvedValue({ course_id: "other", edition_id: "e1", summary: { students: 1, started: 1, needs_support: 0 },
+  vi.mocked(api).mockResolvedValue({ course_id: "other", edition_id: "e1", class_id: null, summary: { students: 1, started: 1, needs_support: 0 },
     students: [{ id: "u1", display_name: "test_mock 其他课程学生", status: "active", mode: "checkpoint", level: "standard", completed: 1, total: 1, current_title: "变量", needs_support: false }],
     gaps: [], notices: [] } as AdaptiveOverview);
   mount(<TeacherAdaptiveOverview courseId="c1" />);

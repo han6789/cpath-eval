@@ -159,17 +159,21 @@ describe("test_mock: adaptive learning", () => {
     expect(requestedMode("skip-all")).toBeUndefined();
   });
   it("teacher view shows no ability label for students without evidence", async () => {
-    vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1", summary: { students: 1, started: 0, needs_support: 0 }, students: [{ id: "u1", display_name: "测试学生", status: "not_started", mode: null, level: null, completed: 0, total: 2, current_title: null, needs_support: false }], gaps: [], notices: [] });
-    render(<QueryClientProvider client={new QueryClient()}><TeacherAdaptiveOverview courseId="c1" /></QueryClientProvider>);
+    vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1", class_id: null, summary: { students: 1, started: 0, needs_support: 0 }, students: [{ id: "u1", display_name: "测试学生", status: "not_started", mode: null, level: null, completed: 0, total: 2, current_title: null, needs_support: false }], gaps: [], notices: [] });
+    const client = new QueryClient();
+    client.setQueryData(["me"], { id: "test_mock_teacher", role: "teacher" });
+    render(<QueryClientProvider client={client}><TeacherAdaptiveOverview courseId="c1" /></QueryClientProvider>);
     expect(await screen.findByText("等待真实检查")).toBeInTheDocument();
     expect(screen.queryByText("基础支持")).not.toBeInTheDocument();
   });
   it("teacher student filtering does not retain course-wide learners or aggregate gaps", async () => {
-    vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1", summary: { students: 2, started: 1, needs_support: 1 }, students: [
+    vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1", class_id: null, summary: { students: 2, started: 1, needs_support: 1 }, students: [
       { id: "u1", display_name: "当前学生", status: "not_started", mode: null, level: null, completed: 0, total: 2, current_title: null, needs_support: false },
       { id: "u2", display_name: "其他学生", status: "active", mode: "checkpoint", level: "support", completed: 0, total: 2, current_title: "数组", needs_support: true },
     ], gaps: [{ knowledge_id: "arrays", title: "全课程复讲知识", students: 1 }], notices: [] });
-    render(<QueryClientProvider client={new QueryClient()}><TeacherAdaptiveOverview courseId="c1" studentId="u1" /></QueryClientProvider>);
+    const client = new QueryClient();
+    client.setQueryData(["me"], { id: "test_mock_teacher", role: "teacher" });
+    render(<QueryClientProvider client={client}><TeacherAdaptiveOverview courseId="c1" studentId="u1" /></QueryClientProvider>);
     expect(await screen.findByText("当前学生")).toBeVisible();
     expect(screen.queryByText("其他学生")).not.toBeInTheDocument();
     expect(screen.queryByText("全课程复讲知识")).not.toBeInTheDocument();

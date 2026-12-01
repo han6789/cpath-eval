@@ -2,12 +2,13 @@
 
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy import delete, func, select
 
 from app.models import (
-    AdaptiveLearningPlan, Classroom, CourseEdition, CourseLearningProgress, CoursePublication,
+    AdaptiveLearningPlan, Classroom, Course, CourseEdition, CourseLearningProgress, CoursePublication,
     Enrollment, GraphNode, KnowledgeState, MasteryEvidence, ObjectiveAttempt,
     ObjectiveQuestion, Problem, Submission, now,
 )
@@ -933,7 +934,7 @@ def test_teacher_interventions_aggregate_review_and_support_without_duplicate_en
     assert sum(item["id"] == "student" for item in data["students"]) == 1
     assert learner["observed_concepts"] == 2 and learner["support_concepts"] == 1
     assert learner["review_due_count"] == 2 and learner["needs_support"]
-    assert learner["detail_href"] == f"/teacher/analytics?course={COURSE}&student=student"
+    assert learner["detail_href"] == f"/teacher/analytics?course={COURSE}&student=student&edition={EDITION}"
     assert data["interventions"]["review_due_students"] == 1
     by_id = {gap["knowledge_id"]: gap for gap in data["gaps"]}
     assert by_id["adaptive-kp-1"]["students"] == 1
@@ -1523,3 +1524,125 @@ def test_follow_up_rechecks_expired_independent_evidence_without_relocking_histo
     assert unit["follow_up"]["state"] == "awaiting_independent_check" and unit["status"] == "completed"
     assert unit["follow_up"]["resolved_by"] is None and "过期" in unit["follow_up"]["reason"]
     assert unit["ability"]["estimate"] is None and unit["ability"]["independent_observations"] == 0
+
+
+@pytest.fixture
+def learner_profile_scope(factory, adaptive_course):
+    """test_mock classes share one course but have different responsible teachers."""
+    add_foreign_teacher(factory)
+    with factory() as db:
+        db.add(Course(id="profile-other-course", title="test_mock other course", description="test_mock"))
+        db.flush()
+        db.add_all([
+            Classroom(id="profile-foreign", title="test_mock foreign", course_id=COURSE, teacher_id="teacher2"),
+            Classroom(id="profile-duplicate", title="test_mock duplicate", course_id=COURSE, teacher_id="teacher"),
+            Classroom(id="profile-empty", title="test_mock empty", course_id=COURSE, teacher_id="teacher"),
+            Classroom(id="profile-other-course-class", title="test_mock other course", course_id="profile-other-course",
+                      teacher_id="teacher"),
+        ])
+        db.flush()
+        db.execute(delete(Enrollment).where(Enrollment.user_id == "student2", Enrollment.class_id == "class-demo"))
+        db.add_all([Enrollment(user_id="student2", class_id="profile-foreign"),
+                    Enrollment(user_id="student", class_id="profile-duplicate")])
+        db.commit()
+
+
+def test_teacher_learner_profile_matches_student_projection_and_reading_never_writes(
+    client, headers, factory, learner_profile_scope, monkeypatch,
+):
+    at = now() + timedelta(minutes=1)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student, teacher = headers(), headers("teacher")
+    answer(client, student, correct=False, request="test_mock_profile_error")
+    answer(client, student, request="test_mock_profile_correction")
+    plan = save(client, student, get_plan(client, student)).json()["data"]
+    before = counts(factory)
+    with factory() as db:
+        progress_count = db.scalar(select(func.count()).select_from(CourseLearningProgress))
+        row = db.scalar(select(AdaptiveLearningPlan).where(AdaptiveLearningPlan.user_id == "student"))
+        saved = (row.id, row.revision, row.mode, row.round, row.updated_at)
+    endpoint = f"/api/v1/teacher/courses/{COURSE}/students/student/adaptive-plan"
+    response = client.get(endpoint, headers=teacher, params=dict(class_id="class-demo", expected_edition_id=EDITION))
+    assert response.status_code == 200, response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    data = response.json()["data"]
+    assert data["subject"]["id"] == "student" and data["subject"]["display_name"]
+    assert data["class_id"] == "class-demo" and data["generated_at"] == at.isoformat()
+    assert {key: value for key, value in data.items() if key not in {"subject", "class_id", "generated_at"}} == plan
+    assert data["units"][0]["follow_up"]["state"] == "awaiting_independent_check"
+    assert "PRIVATE_" not in response.text and "_retained_events" not in response.text
+    unfiltered = client.get(endpoint, headers=teacher).json()["data"]
+    assert unfiltered["class_id"] is None and unfiltered["subject"] == data["subject"]
+    assert counts(factory) == before
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(CourseLearningProgress)) == progress_count
+        row = db.get(AdaptiveLearningPlan, saved[0])
+        assert (row.id, row.revision, row.mode, row.round, row.updated_at) == saved
+    assert client.put(endpoint, headers=teacher, json={}).status_code == 405
+    assert client.put(ROOT, headers=teacher, json=dict(edition_id=EDITION, revision=plan["revision"],
+        mode="spiral", preferred_level="auto")).status_code == 403
+
+
+def test_teacher_learner_profile_authorizes_subject_and_class_before_version_check(
+    client, headers, learner_profile_scope,
+):
+    endpoint = f"/api/v1/teacher/courses/{COURSE}/students/{{}}/adaptive-plan"
+    teacher = headers("teacher")
+    for subject, classroom in [
+        ("student2", None), ("missing", None), ("teacher", None),
+        ("student", "profile-foreign"), ("student", "profile-empty"),
+        ("student", "profile-other-course-class"), ("student2", "class-demo"),
+    ]:
+        params = dict(expected_edition_id="stale")
+        if classroom is not None:
+            params["class_id"] = classroom
+        assert client.get(endpoint.format(subject), headers=teacher, params=params).status_code == 404
+    assert client.get(endpoint.format("student"), headers=teacher,
+        params=dict(expected_edition_id="stale")).status_code == 409
+    assert client.get(endpoint.format("student"), headers=headers()).status_code == 403
+    assert client.get(endpoint.format("student")).status_code == 401
+    for actor in ("teacher2", "admin"):
+        response = client.get(endpoint.format("student2"), headers=headers(actor),
+            params=dict(class_id="profile-foreign", expected_edition_id=EDITION))
+        assert response.status_code == 200 and response.json()["data"]["subject"]["id"] == "student2"
+    assert client.get(endpoint.format("student"), headers=headers("teacher2")).status_code == 404
+
+
+def test_teacher_learner_profile_handles_unpublished_course_without_creating_a_plan(
+    client, headers, factory, learner_profile_scope,
+):
+    teacher = headers("teacher")
+    with factory() as db:
+        db.execute(delete(CoursePublication).where(CoursePublication.course_id == COURSE))
+        db.commit()
+    before = counts(factory)
+    endpoint = f"/api/v1/teacher/courses/{COURSE}/students/student/adaptive-plan"
+    response = client.get(endpoint, headers=teacher, params=dict(class_id="class-demo"))
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["edition_id"] is None and data["units"] == [] and data["subject"]["id"] == "student"
+    assert data["learning_contract"]["course_goal_attainment"] == "not_evaluated"
+    assert client.get(endpoint, headers=teacher, params=dict(expected_edition_id=EDITION)).status_code == 409
+    assert counts(factory) == before
+
+
+def test_adaptive_teacher_overview_preserves_class_and_edition_navigation_context(
+    client, headers, learner_profile_scope,
+):
+    endpoint = f"/api/v1/teacher/courses/{COURSE}/adaptive-overview"
+    teacher = headers("teacher")
+    result = client.get(endpoint, headers=teacher,
+        params=dict(class_id="class-demo", expected_edition_id=EDITION))
+    assert result.status_code == 200
+    data = result.json()["data"]
+    assert data["class_id"] == "class-demo" and data["edition_id"] == EDITION
+    assert [row["id"] for row in data["students"]] == ["student"]
+    link = parse_qs(urlsplit(data["students"][0]["detail_href"]).query)
+    assert link == dict(course=[COURSE], student=["student"], edition=[EDITION], **{"class": ["class-demo"]})
+    all_own = client.get(endpoint, headers=teacher).json()["data"]
+    assert all_own["class_id"] is None and all_own["summary"]["students"] == 1
+    assert client.get(endpoint, headers=teacher, params=dict(expected_edition_id="stale")).status_code == 409
+    assert client.get(endpoint, headers=teacher,
+        params=dict(class_id="profile-foreign", expected_edition_id="stale")).status_code == 404
+    empty = client.get(endpoint, headers=teacher, params=dict(class_id="profile-empty")).json()["data"]
+    assert empty["class_id"] == "profile-empty" and empty["students"] == []

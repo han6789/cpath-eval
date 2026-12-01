@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Focus, Minus, Plus, Search } from "lucide-react";
-import { api } from "../../api";
+import { api, ApiError } from "../../api";
 import { Empty, ErrorBox, Loading } from "../../components";
 import { downloadMaterial } from "../../CourseSources";
 import { teacherHref } from "../../app/navigation";
@@ -12,6 +12,8 @@ import type { KnowledgeMapData, MapNode } from "./model";
 import MapCanvas from "./MapCanvas";
 import EngineGraph from "./EngineGraph";
 import type { MapCanvasHandle } from "./MapCanvas";
+import { useAdaptiveLearner } from "../adaptive-learning/api";
+import KnowledgePointEvidence from "./KnowledgePointEvidence";
 import "./knowledge-map.css";
 
 const viewParams = ["map_open", "map_q", "map_chapter", "map_node", "center"];
@@ -19,7 +21,7 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
   teacher?: boolean; initialCourseId?: string; onCourseChange?: (id: string) => void;
 }) {
   const [params, setParams] = useSearchParams();
-  const identity = useQueryClient().getQueryData<{ id: string }>(["me"])?.id || "session";
+  const identity = useAdaptiveLearner()?.id || "session";
   const courses = useQuery({ queryKey: ["knowledge-map-courses", teacher, identity],
     queryFn: () => api<{ id: string; title: string; published_id?: string | null }[]>(teacher ? "/teacher/curriculum/courses" : "/courses") });
   const preferred = courses.data?.find(item => item.published_id) || courses.data?.[0];
@@ -30,10 +32,17 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
     // 固定版本号时 URL 会补上 edition，键变化不应让画布闪空。
     placeholderData: (previous) => previous?.course_id === course &&
       (!expectedEdition || previous.edition_id === expectedEdition) ? previous : undefined,
-    queryFn: () => api<KnowledgeMapData>(`/courses/${encodeURIComponent(course)}/knowledge-map${expectedEdition ? `?expected_edition_id=${encodeURIComponent(expectedEdition)}` : ""}`) });
+    queryFn: async () => {
+      const value = await api<KnowledgeMapData>(`/courses/${encodeURIComponent(course)}/knowledge-map${expectedEdition ? `?expected_edition_id=${encodeURIComponent(expectedEdition)}` : ""}`);
+      if (value.course_id !== course || (expectedEdition && value.edition_id !== expectedEdition))
+        throw new ApiError("知识地图返回的课程或版本与当前选择不一致，请重新读取。", 200);
+      return value;
+    } });
   const data = query.error ? undefined : query.data;
   const search = params.get("map_q") || "", chapter = params.get("map_chapter") || "";
   const selected = params.get("map_node") || params.get("center") || "";
+  const focusTarget = params.get("center") || "";
+  const student = params.get("student") || "", classId = params.get("class") || null;
   const openKey = JSON.stringify(params.getAll("map_open"));
   const expanded = useMemo(() => new Set<string>(JSON.parse(openKey)), [openKey]);
   const canvas = useRef<MapCanvasHandle>(null);
@@ -56,10 +65,20 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
     return next;
   }, { replace: true });
   useEffect(() => {
-    if (data?.edition_id && !expectedEdition) update({ edition: data.edition_id });
+    if (query.isSuccess && !query.isFetching && !query.isPlaceholderData &&
+      !query.error && data?.edition_id && !expectedEdition) update({ edition: data.edition_id });
     // Successful snapshots are pinned to their actual publication.
-  }, [data?.edition_id, expectedEdition]);
+  }, [data?.edition_id, expectedEdition, query.isSuccess, query.isFetching, query.isPlaceholderData, query.error]);
   useEffect(() => { setFocus(""); setDownloadError(null); }, [course, data?.edition_id]);
+  useEffect(() => {
+    if (!data || !focusTarget) return;
+    const path = ancestors(data.nodes, focusTarget);
+    if (!path.length) return;
+    const required = path.slice(1, -1).map(node => node.id);
+    const next = new Set([...expanded, ...required]);
+    if (next.size !== expanded.size) update({ map_open: [...next] });
+    setFocus(focusTarget);
+  }, [focusTarget, data?.course_id, data?.edition_id]);
   function choose(id: string, locate = false) {
     if (!data) return;
     const next = new Set(expanded);
@@ -74,11 +93,11 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
   }
   const changeCourse = (id: string) => {
     setFocus("");
-    if (teacher && onCourseChange) { onCourseChange(id); return; }
     setParams(previous => {
       const next = new URLSearchParams(previous);
-      [...viewParams, "edition"].forEach(key => next.delete(key)); next.set("course", id); return next;
+      [...viewParams, "edition", "student", "class"].forEach(key => next.delete(key)); next.set("course", id); return next;
     });
+    if (teacher && onCourseChange) onCourseChange(id);
   };
   const sectionHref = (id: string) => teacher
     ? teacherHref("curriculum", { courseId: course, editionId: data?.edition_id || undefined }, new URLSearchParams({ editor: "lessons", section: id }))
@@ -136,6 +155,9 @@ export default function CourseKnowledgeMap({ teacher = false, initialCourseId = 
             })}
             {!(data.relations ?? []).some(r => r.source === selectedNode.id || r.target === selectedNode.id) && <p>本发布版暂无关联关系。</p>}
           </>}
+          {selectedNode.kind === "KnowledgePoint" && data.edition_id && <KnowledgePointEvidence
+            key={`${identity}:${course}:${data.edition_id}:${student}:${classId || ""}`}
+            teacher={teacher} course={course} edition={data.edition_id} node={selectedNode.id} student={student} classId={classId} />}
           {selectedNode.source && <><h3>资料来源</h3><p>{selectedNode.source.locator || "未提供位置"}</p>{selectedNode.source.quote && <blockquote>{selectedNode.source.quote}</blockquote>}{selectedNode.source.kind === "restricted" && <p>原始资料未向当前学习视图公开。</p>}
             {teacher && selectedNode.source.kind === "document" && selectedNode.source.reference_id && <Link className="km-child" to={materialHref(course, data.edition_id || undefined, "library", selectedNode.source.reference_id)}>查看资料原文 →</Link>}
             {selectedNode.source.kind === "document" && selectedNode.source.reference_id && <button className="km-child" onClick={() => { setDownloadError(null); void downloadMaterial(selectedNode.source!.reference_id!, "课程原资料.pdf").catch(setDownloadError); }}>下载原始资料 →</button>}</>}

@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import Base, make_engine
 from app.models import (
-    Classroom, Course, CourseEdition, CoursePublication, Enrollment, GraphEdge, GraphNode,
+    Classroom, Course, CourseEdition, CourseLearningProgress, CoursePublication, Enrollment, GraphEdge, GraphNode,
     KnowledgeState, ObjectiveAttempt, ObjectiveQuestion, Problem, Submission, TestCase as Case,
     TestResult as Result, User,
 )
@@ -222,3 +222,195 @@ def test_student_report_normalizes_points_and_keeps_revision_provenance(client, 
     assert all(row["current_revision"] is False and row["question_revision"] == 1
                and row["course_id"] == "a" and row["title"] == "Historical title"
                for row in data["objective_attempts"])
+
+
+@pytest.fixture
+def class_report_scope(factory):
+    """test_mock: same-course classes, a duplicate member and another teacher."""
+    with factory() as db:
+        if not factory.published:
+            db.add(CourseEdition(id="edition-b", course_id="b", number=1, author_id="teacher",
+                status="draft", payload={}))
+        db.add_all([
+            Classroom(id="class-a-second", title="A second", teacher_id="teacher", course_id="a"),
+            Classroom(id="class-a-empty", title="A empty", teacher_id="teacher", course_id="a"),
+            Classroom(id="class-a-foreign", title="A foreign", teacher_id="teacher-b", course_id="a"),
+            Classroom(id="class-b-own", title="B own", teacher_id="teacher", course_id="b"),
+        ])
+        db.flush()
+        db.execute(delete(Enrollment).where(Enrollment.user_id == "only-a", Enrollment.class_id == "class-a"))
+        db.add_all([Enrollment(user_id="only-a", class_id="class-a-second"),
+                    Enrollment(user_id="student", class_id="class-a-second"),
+                    Enrollment(user_id="only-b", class_id="class-a-foreign")])
+        db.add(ObjectiveQuestion(id="class-report-question", course_id="a", created_by="teacher",
+            question_type="true_false", status="published", revision=1,
+            create_request_id="test_mock_class_question", create_hash="test_mock",
+            content=dict(title="test_mock class report", points=10, knowledge_ids=["ka"])))
+        db.flush()
+        for learner, correct in [("student", True), ("only-a", False)]:
+            db.add(ObjectiveAttempt(user_id=learner, question_id="class-report-question", question_revision=1,
+                request_id="test_mock_class_" + learner, request_hash="test_mock",
+                result=dict(correct=correct, score=10 if correct else 0, points=10)))
+        db.add(ObjectiveQuestion(id="foreign-course-question", course_id="b", created_by="teacher-b",
+            question_type="true_false", status="published", revision=1,
+            create_request_id="test_mock_foreign_course_question", create_hash="test_mock",
+            content=dict(title="test_mock foreign course", points=10, knowledge_ids=["kb"])))
+        db.flush()
+        db.add(ObjectiveAttempt(user_id="student", question_id="foreign-course-question", question_revision=1,
+            request_id="test_mock_foreign_course_attempt", request_hash="test_mock",
+            result=dict(correct=False, score=0, points=10)))
+        db.add(CourseLearningProgress(user_id="student", course_id="b", edition_id="edition-b",
+            revision=1, position={}, sections={}))
+        db.commit()
+
+
+def test_class_filters_match_overview_detail_and_csv_without_cross_teacher_learners(
+    client, headers, class_report_scope,
+):
+    teacher = headers("teacher")
+    params = dict(course_id="a", class_id="class-a-second")
+    response = client.get("/api/v1/teacher/overview", headers=teacher, params=params)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["filters"] == dict(course_id="a", class_id="class-a-second", student_id=None)
+    assert {s["id"] for s in data["students"]} == {"student", "only-a"}
+    assert data["objective"]["attempt_count"] == 2 and data["objective"]["accuracy"] == 0.5
+    assert data["submission_count"] == 1 and data["errors"] == {"a_ONLY_ERROR": 1}
+    detail = client.get("/api/v1/teacher/students/only-a", headers=teacher, params=params)
+    assert detail.status_code == 200
+    learner = detail.json()["data"]
+    assert learner["user"]["id"] == "only-a" and learner["course_id"] == "a"
+    assert learner["class_id"] == "class-a-second" and learner["objective"]["attempt_count"] == 1
+    report = client.get("/api/v1/teacher/report.csv", headers=teacher, params=params)
+    rows = list(csv.DictReader(io.StringIO(report.text.lstrip("\ufeff"))))
+    assert {row["学生ID"] for row in rows} == {"student", "only-a"}
+    assert sum(int(row["客观题作答数"]) for row in rows) == data["objective"]["attempt_count"]
+    assert sum(int(row["编程提交数"]) for row in rows) == data["programming"]["submission_count"]
+    filtered = client.get("/api/v1/teacher/overview", headers=teacher, params={**params, "student_id": "only-a"})
+    one = filtered.json()["data"]
+    assert [s["id"] for s in one["students"]] == ["only-a"] and one["objective"]["accuracy"] == 0
+    assert one["filters"]["student_id"] == "only-a"
+    report = client.get("/api/v1/teacher/report.csv", headers=teacher, params={**params, "student_id": "only-a"})
+    rows = list(csv.DictReader(io.StringIO(report.text.lstrip("\ufeff"))))
+    assert len(rows) == 1 and rows[0]["学生ID"] == "only-a" and rows[0]["客观题作答数"] == "1"
+    # Course aggregation deduplicates the student enrolled in both owned classes.
+    all_own = client.get("/api/v1/teacher/overview", headers=teacher, params=dict(course_id="a")).json()["data"]
+    assert len(all_own["students"]) == 2 and all_own["objective"]["attempt_count"] == 2
+    assert "only-b" not in response.text and "b_ONLY_ERROR" not in response.text
+
+
+def test_report_filter_options_remain_available_before_student_filtering(client, headers, class_report_scope):
+    teacher = headers("teacher")
+    base = dict(course_id="a", class_id="class-a-second", student_id="only-a")
+    data = client.get("/api/v1/teacher/overview", headers=teacher, params=base).json()["data"]
+    options = data["filter_options"]
+    assert {row["id"] for row in options["courses"]} == {"a", "b"}
+    assert {row["id"] for row in options["classes"]} == {"class-a", "class-a-second", "class-a-empty"}
+    assert all(row["course_id"] == "a" for row in options["classes"])
+    assert {row["id"] for row in options["students"]} == {"student", "only-a"}
+    assert all(set(row) == {"id", "display_name"} for row in options["students"])
+    first = client.get("/api/v1/teacher/overview", headers=teacher,
+        params=dict(course_id="a", class_id="class-a")).json()["data"]
+    assert [s["id"] for s in first["filter_options"]["students"]] == ["student"]
+    assert first["objective"]["attempt_count"] == 1
+    inferred = client.get("/api/v1/teacher/overview", headers=teacher,
+        params=dict(class_id="class-a-second")).json()["data"]
+    assert inferred["filters"] == dict(course_id=None, student_id=None, class_id="class-a-second")
+    assert inferred["courses"] == [dict(id="a", title="Course a")]
+    assert len(inferred["filter_options"]["classes"]) == 4
+    assert {row["id"] for row in inferred["filter_options"]["students"]} == {"student", "only-a"}
+
+
+def test_unfiltered_reports_preserve_authorized_course_learner_pairs(client, headers, class_report_scope):
+    """test_mock: owning an empty B class must not expose the learner's foreign B facts."""
+    teacher = headers("teacher")
+    response = client.get("/api/v1/teacher/overview", headers=teacher)
+    assert response.status_code == 200
+    overview = response.json()["data"]
+    assert overview["submission_count"] == 1 and overview["accepted_count"] == 1
+    assert overview["errors"] == {"a_ONLY_ERROR": 1}
+    assert overview["objective"]["attempt_count"] == 2
+    assert {row["id"] for row in overview["objective"]["by_knowledge"]} == {"ka"}
+    assert overview["progress"] == {"learners": 0, "courses": []}
+    assert {row["id"] for row in overview["filter_options"]["courses"]} == {"a", "b"}
+    assert {row["id"] for row in overview["filter_options"]["classes"]} >= {"class-a", "class-b-own"}
+    student = {row["id"]: row for row in overview["students"]}["student"]
+    assert student["objective_attempts"] == student["submissions"] == 1
+    assert student["observed_knowledge"] == 1 and student["mean_mastery"] == 0.75
+    assert student["read_sections"] == student["tracked_sections"] == 0
+    assert {state["knowledge_id"] for state in student["states"]} == {"ka"}
+    assert "kb" not in response.text and "foreign-course-question" not in response.text
+    assert "submission-b" not in response.text and "b_ONLY_ERROR" not in response.text
+
+    detail_response = client.get("/api/v1/teacher/students/student", headers=teacher)
+    assert detail_response.status_code == 200
+    detail = detail_response.json()["data"]
+    assert detail["objective"]["attempt_count"] == 1
+    assert [row["question_id"] for row in detail["objective_attempts"]] == ["class-report-question"]
+    assert [row["id"] for row in detail["submissions"]] == ["submission-a"]
+    assert detail["progress"] == {"learners": 0, "courses": []}
+    assert "kb" not in detail_response.text and "submission-b" not in detail_response.text
+
+    csv_response = client.get("/api/v1/teacher/report.csv", headers=teacher)
+    assert csv_response.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(csv_response.text.lstrip("\ufeff"))))
+    student_row = next(row for row in rows if row["学生ID"] == "student")
+    assert student_row["客观题作答数"] == "1" and student_row["编程提交数"] == "1"
+    assert "foreign-course-question" not in csv_response.text and "submission-b" not in csv_response.text
+
+    selected_response = client.get("/api/v1/teacher/overview", headers=teacher, params={"student_id": "student"})
+    assert selected_response.status_code == 200
+    selected = selected_response.json()["data"]
+    assert [row["id"] for row in selected["students"]] == ["student"]
+    assert selected["submission_count"] == selected["objective"]["attempt_count"] == 1
+    assert selected["programming"]["by_status"] == {"accepted": 1}
+    assert selected["objective"]["by_type"]["true_false"]["accuracy"] == 1
+    assert selected["progress"] == {"learners": 0, "courses": []}
+    assert "kb" not in selected_response.text and "submission-b" not in selected_response.text
+    selected_csv = client.get("/api/v1/teacher/report.csv", headers=teacher, params={"student_id": "student"})
+    selected_rows = list(csv.DictReader(io.StringIO(selected_csv.text.lstrip("\ufeff"))))
+    assert selected_rows == [student_row]
+
+    # The responsible teacher and admin retain access to B-course evidence.
+    other_teacher = client.get("/api/v1/teacher/overview", headers=headers("teacher-b")).json()["data"]
+    assert other_teacher["submission_count"] == 1
+    assert other_teacher["objective"]["attempt_count"] == 1
+    assert other_teacher["progress"]["learners"] == 1
+    admin = client.get("/api/v1/teacher/overview", headers=headers("admin")).json()["data"]
+    assert admin["submission_count"] == 2 and admin["objective"]["attempt_count"] == 3
+    assert admin["progress"]["learners"] == 1
+
+
+@pytest.mark.parametrize("endpoint", ["overview", "students/student", "report.csv"])
+def test_report_class_scope_rejects_foreign_missing_and_mismatched_classes(
+    client, headers, class_report_scope, endpoint,
+):
+    teacher = headers("teacher")
+    for classroom in ("class-a-foreign", "class-b-own", "missing"):
+        result = client.get("/api/v1/teacher/" + endpoint, headers=teacher,
+            params=dict(course_id="a", class_id=classroom))
+        assert result.status_code == 404
+    assert client.get("/api/v1/teacher/" + endpoint, headers=headers("student"),
+        params=dict(class_id="class-a")).status_code == 403
+
+
+def test_report_empty_class_and_student_class_mismatch_are_consistent(client, headers, class_report_scope):
+    teacher = headers("teacher")
+    empty = dict(course_id="a", class_id="class-a-empty")
+    data = client.get("/api/v1/teacher/overview", headers=teacher, params=empty).json()["data"]
+    assert data["students"] == [] and data["submission_count"] == data["objective"]["attempt_count"] == 0
+    assert data["filter_options"]["students"] == []
+    report = client.get("/api/v1/teacher/report.csv", headers=teacher, params=empty)
+    assert list(csv.DictReader(io.StringIO(report.text.lstrip("\ufeff")))) == []
+    assert client.get("/api/v1/teacher/students/student", headers=teacher, params=empty).status_code == 404
+    mismatch = dict(course_id="a", class_id="class-a", student_id="only-a")
+    assert client.get("/api/v1/teacher/overview", headers=teacher, params=mismatch).status_code == 404
+    assert client.get("/api/v1/teacher/report.csv", headers=teacher, params=mismatch).status_code == 404
+    assert client.get("/api/v1/teacher/students/only-a", headers=teacher,
+        params=dict(course_id="a", class_id="class-a")).status_code == 404
+    # Admin and the responsible teacher can read the other teacher's class.
+    for actor in ("admin", "teacher-b"):
+        foreign = client.get("/api/v1/teacher/overview", headers=headers(actor),
+            params=dict(course_id="a", class_id="class-a-foreign")).json()["data"]
+        assert [row["id"] for row in foreign["students"]] == ["only-b"]
+        assert foreign["submission_count"] == 0

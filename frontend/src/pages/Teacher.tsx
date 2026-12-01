@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { teacherHref, type TeacherWorkspace } from "../app/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -13,6 +13,7 @@ import {
   Panel,
 } from "../components";
 import type { State } from "../types";
+import { useAdaptiveLearner } from "../features/adaptive-learning/api";
 import "./teacher/teacher-spring.css";
 const ProblemAuthoring = lazy(() => import("./teacher/ProblemAuthoring"));
 const CourseMaterials = lazy(() => import("./teacher/CourseMaterials"));
@@ -26,6 +27,7 @@ const CourseManagement = lazy(() => import("./teacher/CourseManagement"));
 const MaterialsWorkspace = lazy(() => import("./teacher/MaterialsWorkspace"));
 const CoursePreparation = lazy(() => import("./teacher/CoursePreparation"));
 const TeacherAdaptiveOverview = lazy(() => import("../features/adaptive-learning/TeacherAdaptiveOverview"));
+const TeacherLearnerProfile = lazy(() => import("../features/adaptive-learning/TeacherLearnerProfile"));
 type Student = {
   id: string;
   display_name: string;
@@ -65,6 +67,12 @@ type Overview = {
   classes: { id: string; title: string; course_id?: string }[];
   courses?: { id: string; title: string }[];
   students: Student[];
+  filters: { course_id: string | null; class_id: string | null; student_id: string | null };
+  filter_options: {
+    courses: { id: string; title: string }[];
+    classes: { id: string; title: string; course_id: string }[];
+    students: { id: string; display_name: string }[];
+  };
   errors: Record<string, number>;
   submission_count: number;
   accepted_count: number;
@@ -80,17 +88,27 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const tab = ["home", "courses", "materials", "curriculum", "graph", "problems", "overview", "projects", "reviews", "legacy-graph"].includes(requested) ? requested : "home";
   const course = route.courseId || params.get("course") || "";
   const editionId = params.get("edition") || undefined;
+  const me = useAdaptiveLearner();
   const resume = params.get("resume") === "1" || tab === "curriculum" && !["tool", "edition", "editor", "analysis", "plan", "body_plan", "new_draft"].some(key => params.has(key));
-  const setCourse = (value: string) => navigate(teacherHref(tab, { courseId: value, editionId: value === course ? editionId : undefined }), { replace: true });
-  const [selected, setSelected] = useState(params.get("student") || "");
-  const [courseFilter, setCourseFilter] = useState(course);
-  const [studentFilter, setStudentFilter] = useState(params.get("student") || "");
-  useEffect(() => {
-    if (tab !== "overview") return;
-    setCourseFilter(course);
-    setStudentFilter(params.get("student") || "");
-    setSelected(params.get("student") || "");
-  }, [course, params.get("student"), tab]);
+  const setCourse = (value: string) => navigate(teacherHref(tab, { courseId: value, editionId: value === course ? editionId : undefined }, value === course ? params : undefined), { replace: true });
+  const courseFilter = course;
+  const classFilter = params.get("class") || "";
+  const studentFilter = params.get("student") || "";
+  const selected = studentFilter;
+  const analyticsContext = (student = selected, classId = classFilter) => {
+    const context = new URLSearchParams();
+    if (student) context.set("student", student);
+    if (classId) context.set("class", classId);
+    if (student && params.get("map_node")) context.set("map_node", params.get("map_node")!);
+    return context;
+  };
+  const reportQuery = (student = studentFilter) => {
+    const query = new URLSearchParams();
+    if (courseFilter) query.set("course_id", courseFilter);
+    if (classFilter) query.set("class_id", classFilter);
+    if (student) query.set("student_id", student);
+    return query;
+  };
   // URL 是工具位置的唯一来源；刷新、后退以及原有任务深链保持一致。
   const explicitTool = params.get("tool");
   const planning = ["edit", "extract", "body", "draft"].includes(explicitTool || "") ? explicitTool!
@@ -127,35 +145,49 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
     });
   }, [tab, resume, planning, course, editionId, curriculumEditions.data, planningCourses.data, params]);
   const overview = useQuery({
-    queryKey: ["teacher-overview", courseFilter, studentFilter],
-    queryFn: () => {
-      const query = new URLSearchParams();
-      if (courseFilter) query.set("course_id", courseFilter);
-      if (studentFilter) query.set("student_id", studentFilter);
-      return api<Overview>(`/teacher/overview${query.size ? `?${query}` : ""}`);
+    queryKey: ["teacher-overview", me?.id, courseFilter, classFilter, studentFilter, editionId || null],
+    queryFn: async ({ signal }) => {
+      const query = reportQuery();
+      const value = await api<Overview>(`/teacher/overview${query.size ? `?${query}` : ""}`, { signal });
+      if (!value || value.filters?.course_id !== (courseFilter || null) || value.filters?.class_id !== (classFilter || null) || value.filters?.student_id !== (studentFilter || null)) {
+        throw new Error("学习分析返回的课程、班级或学生范围与当前选择不一致，请重新读取。");
+      }
+      return value;
     },
-    enabled: tab === "overview",
+    enabled: tab === "overview" && !!me?.id, retry: false, staleTime: 0,
+    refetchOnWindowFocus: true, refetchInterval: () => document.hidden ? false : 15000,
   });
   const detail = useQuery({
-    queryKey: ["teacher-student", selected, courseFilter],
-    queryFn: () =>
-      api<{
-        user: { display_name: string };
+    queryKey: ["teacher-student", me?.id, selected, courseFilter, classFilter, editionId || null],
+    queryFn: async ({ signal }) => {
+      const query = reportQuery("");
+      const value = await api<{
+        user: { id: string; display_name: string };
+        course_id: string | null;
+        class_id: string | null;
         states: State[];
         submissions: ProgrammingRecord[];
         objective: ObjectiveStat;
         programming: ProgrammingStat;
         objective_attempts: ObjectiveAttempt[];
         progress: Overview["progress"];
-      }>(`/teacher/students/${selected}${courseFilter ? `?course_id=${encodeURIComponent(courseFilter)}` : ""}`),
-    enabled: !!selected,
+      }>(`/teacher/students/${encodeURIComponent(selected)}${query.size ? `?${query}` : ""}`, { signal });
+      if (!value || value.user?.id !== selected || value.course_id !== (courseFilter || null) || value.class_id !== (classFilter || null)) {
+        throw new Error("学生记录返回的学生、课程或班级范围与当前选择不一致，请重新读取。");
+      }
+      return value;
+    },
+    enabled: tab === "overview" && !!selected && !!me?.id, retry: false, staleTime: 0,
+    refetchOnWindowFocus: true, refetchInterval: () => document.hidden ? false : 15000,
   });
   const download = useMutation({
-    mutationFn: async () =>
+    mutationFn: async () => {
+      const query = reportQuery();
       downloadBlob(
-        await apiBlob(`/teacher/report.csv${courseFilter || studentFilter ? `?${new URLSearchParams({ ...(courseFilter ? { course_id: courseFilter } : {}), ...(studentFilter ? { student_id: studentFilter } : {}) })}` : ""}`, "报告导出失败"),
+        await apiBlob(`/teacher/report.csv${query.size ? `?${query}` : ""}`, "报告导出失败"),
         "cpatheval-report.csv",
-      ),
+      );
+    },
   });
   const d = overview.data;
   if (["projects", "reviews", "legacy-graph"].includes(tab)) return <Navigate to="/teacher/courses" replace />;
@@ -164,7 +196,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       {tab !== "home" && !(tab === "curriculum" && ["edit", "draft"].includes(planning)) && !(course && tab === "materials") && <PageTitle
         eyebrow="教学工作区"
         title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: planning === "body" ? "批量编写正文" : "生成课程目录", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
-        description={tab === "courses" ? "让课程持续生长。继续备课，或开始一门新的课程。" : tab === "overview" ? "按课程和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : tab === "problems" ? "编写与维护练习，让每一次尝试都有清楚的反馈。" : "从真实资料到课程发布，按步骤完成教学准备。"}
+        description={tab === "courses" ? "让课程持续生长。继续备课，或开始一门新的课程。" : tab === "overview" ? "按课程、班级和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : tab === "problems" ? "编写与维护练习，让每一次尝试都有清楚的反馈。" : "从真实资料到课程发布，按步骤完成教学准备。"}
         action={
           tab === "overview" ?
           <button
@@ -194,21 +226,31 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
               <Panel className="analytics-filters">
                 <div className="analytics-filter-row">
                   <label><ListFilter size={16} />课程
-                    <select value={courseFilter} onChange={(event) => { const value = event.target.value; setCourseFilter(value); setStudentFilter(""); setSelected(""); navigate(teacherHref("overview", value ? { courseId: value } : {}), { replace: true }); }}>
+                    <select aria-label="课程筛选" value={courseFilter} onChange={(event) => { const value = event.target.value; navigate(teacherHref("overview", value ? { courseId: value } : {})); }}>
                       <option value="">全部授权课程</option>
-                      {(d.courses || Array.from(new Map(d.classes.map((item) => [item.course_id || item.id, { id: item.course_id || item.id, title: item.title }])).values())).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                      {d.filter_options.courses.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                    </select>
+                  </label>
+                  <label><Users size={16} />班级
+                    <select aria-label="班级筛选" value={classFilter} onChange={(event) => {
+                      const classId = event.target.value;
+                      const classCourse = d.filter_options.classes.find(item => item.id === classId)?.course_id;
+                      navigate(teacherHref("overview", { courseId: courseFilter || classCourse, editionId }, analyticsContext("", classId)));
+                    }}>
+                      <option value="">全部授权班级</option>
+                      {d.filter_options.classes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
                     </select>
                   </label>
                   <label><Users size={16} />学生
-                    <select value={studentFilter} onChange={(event) => { const student = event.target.value; setStudentFilter(student); setSelected(student); navigate(teacherHref("overview", courseFilter ? { courseId: courseFilter } : {}, new URLSearchParams(student ? { student } : {})), { replace: true }); }}>
+                    <select aria-label="学生筛选" value={studentFilter} onChange={(event) => { navigate(teacherHref("overview", { courseId: courseFilter, editionId }, analyticsContext(event.target.value))); }}>
                       <option value="">全部学生</option>
-                      {d.students.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}
+                      {d.filter_options.students.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}
                     </select>
                   </label>
-                  <span className="analytics-filter-scope">{courseFilter ? "当前课程" : "全部授权课程"} · {studentFilter ? "当前学生" : "全部授权学生"}</span>
+                  <span className="analytics-filter-scope">{courseFilter ? "当前课程" : "全部授权课程"} · {classFilter ? "当前班级" : "全部授权班级"} · {studentFilter ? "当前学生" : "全部授权学生"}</span>
                 </div>
               </Panel>
-              {courseFilter && <Suspense fallback={<Loading />}><TeacherAdaptiveOverview courseId={courseFilter} studentId={studentFilter || undefined} /></Suspense>}
+              {courseFilter && <Suspense fallback={<Loading />}><TeacherAdaptiveOverview courseId={courseFilter} studentId={studentFilter || undefined} classId={classFilter || undefined} editionId={editionId} /></Suspense>}
               <div className="stats-grid">
                 <div className="stat-card">
                   <div>
@@ -261,7 +303,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                           <td>
                             <button
                               className="text-link"
-                              onClick={() => { setSelected(s.id); navigate(teacherHref("overview", courseFilter ? { courseId: courseFilter } : {}, new URLSearchParams({ student: s.id }))); }}
+                              onClick={() => navigate(teacherHref("overview", { courseId: courseFilter, editionId }, analyticsContext(s.id)))}
                             >
                               查看证据 →
                             </button>
@@ -273,7 +315,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                 </div>
               </Panel>
               {selected && (
-                <Panel title={`学生详情 · ${detail.data?.user?.display_name || selected}`} action={<div className="analytics-detail-actions"><button className="text-link" onClick={() => { setSelected(""); setStudentFilter(""); navigate(teacherHref("overview", courseFilter ? { courseId: courseFilter } : {}), { replace: true }); }}>收起详情</button>{courseFilter && <Link className="text-link" to={teacherHref("curriculum", { courseId: courseFilter })}>回到课程编排 →</Link>}</div>}>
+                <Panel title={`学生详情 · ${!detail.error && detail.data?.user?.display_name || selected}`} action={<div className="analytics-detail-actions"><button className="text-link" onClick={() => navigate(teacherHref("overview", { courseId: courseFilter, editionId }, analyticsContext("")))}>收起详情</button>{courseFilter && <Link className="text-link" to={teacherHref("curriculum", { courseId: courseFilter, editionId }, analyticsContext())}>回到课程编排 →</Link>}</div>}>
                   {detail.isLoading ? (
                     <Loading />
                   ) : detail.error ? (
@@ -285,7 +327,8 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
                         <div><span>编程提交</span><strong>{detail.data?.programming.submission_count ?? 0}</strong><small>{detail.data?.programming.pass_rate == null ? "暂无通过率" : `通过率 ${Math.round(detail.data.programming.pass_rate * 100)}%`}</small></div>
                         <div><span>阅读过的小节</span><strong>{detail.data?.progress?.courses.reduce((sum, item) => sum + item.read_sections, 0) ?? 0}</strong><small>已记录小节</small></div>
                       </div>
-                      {courseFilter && <div className="analytics-detail-links"><Link className="secondary" to={teacherHref("problems", { courseId: courseFilter })}>查看本课题目</Link><Link className="secondary" to={teacherHref("graph", { courseId: courseFilter })}>查看本课知识地图</Link><span className="fine">详情数据来自当前课程筛选范围内的真实作答、Judge0 提交与阅读记录。</span></div>}
+                      {courseFilter && <div className="analytics-detail-links"><Link className="secondary" to={teacherHref("problems", { courseId: courseFilter, editionId }, analyticsContext())}>查看本课题目</Link><Link className="secondary" to={teacherHref("graph", { courseId: courseFilter, editionId }, analyticsContext())}>查看本课知识地图</Link><span className="fine">详情数据来自当前课程和班级筛选范围内的真实作答、Judge0 提交与阅读记录。</span></div>}
+                      <Suspense fallback={<Loading />}><TeacherLearnerProfile key={`${me?.id}:${courseFilter}:${classFilter}:${selected}:${editionId || ""}`} courseId={courseFilter || undefined} studentId={selected} classId={classFilter || undefined} editionId={editionId} /></Suspense>
                       <div className="table-scroll analytics-records"><table><thead><tr><th>时间</th><th>类型</th><th>题目</th><th>结果</th><th>评测</th></tr></thead><tbody>
                         {(detail.data?.objective_attempts || []).slice(0, 12).map((item) => <tr key={`objective-${item.id}`}><td>{new Date(item.created_at).toLocaleString()}</td><td><Badge>客观题</Badge></td><td>{item.title}</td><td>{item.correct ? <Badge tone="mint">正确 · {item.score}/{item.points}</Badge> : <Badge tone="orange">错误 · {item.score}/{item.points}</Badge>}</td><td>{item.knowledge_points?.map((point) => point.name).join("、") || "—"}</td></tr>)}
                         {(detail.data?.submissions || []).slice(0, 12).map((item) => <tr key={`submission-${item.id}`}><td>{new Date(item.created_at).toLocaleString()}</td><td><Badge tone="mint"><Code2 size={12} />编程题</Badge></td><td>{item.problem_title}</td><td>{item.status} · {item.score == null ? "—" : `${item.score}分`}</td><td>{item.judge_mode === "judge0" ? <span className="record-mode"><CheckCircle2 size={13} /> Judge0 · {item.test_results.filter((test) => test.passed).length}/{item.test_results.length || 0}</span> : item.judge_mode}</td></tr>)}

@@ -17,11 +17,11 @@ from sqlalchemy.exc import IntegrityError
 from app.algorithms import adaptive as learner_model
 from app.course_contract import parse_curriculum
 from app.models import (
-    AdaptiveLearningPlan, Classroom, CourseLearningProgress, Enrollment,
+    AdaptiveLearningPlan, CourseLearningProgress,
     ObjectiveAttempt, ObjectiveQuestion, Problem, Submission, User, now,
 )
 from app.question_contract import ObjectiveContent
-from app.services import course_scope, curriculum, lesson_content
+from app.services import course_scope, curriculum, lesson_content, teaching_scope
 
 LEVEL_LABELS = {"support": "基础巩固", "standard": "稳步学习", "challenge": "进阶挑战"}
 ROUND_LABELS = {1: "快速概览", 2: "逐点练习", 3: "深化挑战"}
@@ -609,6 +609,20 @@ def read(db, user, course_id, expected=None):
     return _build(db, user, course_id, head, _row(db, user.id, course_id, head.id) if head else None)
 
 
+def read_learner(db, user, course_id, student_id, class_id=None, expected=None):
+    # Authorize the target before checking publication/version metadata. A
+    # teacher's access to one class does not expose another class's learners.
+    classes = teaching_scope.classes(db, user, course_id, class_id)
+    learner = db.scalar(select(User).where(User.id == student_id, User.role == "student",
+        User.id.in_(teaching_scope.student_ids(db, classes))))
+    if learner is None:
+        raise HTTPException(404, "学生不在可访问教学班")
+    head = _head(db, user, course_id, expected)
+    plan = _build(db, learner, course_id, head, _row(db, learner.id, course_id, head.id) if head else None)
+    return {**plan, "subject": dict(id=learner.id, display_name=learner.display_name),
+            "class_id": class_id, "generated_at": _utc(now()).isoformat()}
+
+
 def write(db, user, course_id, payload):
     if user.role != "student":
         raise HTTPException(403, "仅学生可以修改自己的学习模式")
@@ -708,20 +722,13 @@ def _teacher_content_gaps(course_id, context, *, published=True, unreadable=Fals
     return gaps
 
 
-def overview(db, user, course_id, class_id=None):
+def overview(db, user, course_id, class_id=None, expected=None):
     if user.role not in {"teacher", "admin"}:
         raise HTTPException(403, "学习督导概览仅供授权教师使用")
-    head = _head(db, user, course_id)
-    classes = select(Classroom.id).where(Classroom.course_id == course_id)
-    if user.role != "admin":
-        classes = classes.where(Classroom.teacher_id == user.id)
-    ids = set(db.scalars(classes))
-    if class_id is not None:
-        if class_id not in ids:
-            raise HTTPException(404, "教学班不存在或没有权限")
-        ids = {class_id}
-    learners = list(db.scalars(select(User).join(Enrollment, Enrollment.user_id == User.id).where(
-        Enrollment.class_id.in_(ids), User.role == "student").distinct().order_by(User.display_name, User.id)))
+    classes = teaching_scope.classes(db, user, course_id, class_id)
+    head = _head(db, user, course_id, expected)
+    learners = list(db.scalars(select(User).where(
+        User.id.in_(teaching_scope.student_ids(db, classes)), User.role == "student").order_by(User.display_name, User.id)))
     learner_ids = {learner.id for learner in learners}
     unreadable = False
     try:
@@ -759,7 +766,12 @@ def overview(db, user, course_id, class_id=None):
         pending = [unit for unit in plan["units"] if unit["follow_up"]["state"] == "awaiting_independent_check"]
         pending_ids = {unit["id"] for unit in pending}
         support_ids, observed_ids = {unit["id"] for unit in support}, {unit["id"] for unit in observed}
-        details = "/teacher/analytics?" + urlencode(dict(course=course_id, student=learner.id))
+        detail_params = dict(course=course_id, student=learner.id)
+        if head:
+            detail_params["edition"] = head.id
+        if class_id is not None:
+            detail_params["class"] = class_id
+        details = "/teacher/analytics?" + urlencode(detail_params)
         students.append(dict(id=learner.id, display_name=learner.display_name,
             status="active" if started else "not_started", mode=plan["mode"] if started else None,
             level=plan["level"] if started and not unreadable else None, revision=plan["revision"], round=plan["round"],
@@ -790,7 +802,7 @@ def overview(db, user, course_id, class_id=None):
             entry["distinct_checks"] += unit["ability"]["distinct_items"]
             if needs_support or due:
                 entry["recommended_difficulties"].update(task["difficulty"] for task in unit["tasks"] if task["recommended"])
-    return dict(version="adaptive-overview.v1", course_id=course_id, edition_id=head.id if head else None,
+    return dict(version="adaptive-overview.v1", course_id=course_id, edition_id=head.id if head else None, class_id=class_id,
                 students=students, summary=dict(students=len(students),
                     started=sum(s["status"] == "active" for s in students),
                     needs_support=sum(s["needs_support"] for s in students),

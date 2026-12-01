@@ -37,7 +37,19 @@ def write_plan(
 def overview(
     course_id: StableId, response: Response,
     class_id: str | None = Query(default=None, max_length=80),
+    expected_edition_id: StableId | None = None,
     user: User = Depends(teacher), db: Session = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "no-store"
-    return ok(adaptive_learning.overview(db, user, course_id, class_id))
+    return ok(adaptive_learning.overview(db, user, course_id, class_id, expected_edition_id))
+
+
+@router.get("/teacher/courses/{course_id}/students/{student_id}/adaptive-plan")
+def read_learner_plan(
+    course_id: StableId, student_id: StableId, response: Response,
+    class_id: str | None = Query(default=None, max_length=80),
+    expected_edition_id: StableId | None = None,
+    user: User = Depends(teacher), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return ok(adaptive_learning.read_learner(db, user, course_id, student_id, class_id, expected_edition_id))

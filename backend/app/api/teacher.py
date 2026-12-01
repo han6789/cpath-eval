@@ -5,14 +5,14 @@ from collections import Counter, defaultdict
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.course_contract import parse_curriculum
 from app.models import (
-    Classroom,
     Course,
     CourseLearningProgress,
+    Classroom,
     Enrollment,
     GraphEdge,
     GraphNode,
@@ -31,17 +31,14 @@ from app.repositories.catalog import problem_public, validate_knowledge_ids
 from app.schemas import ProblemInput
 from app.security import teacher
 from app.services.learning import states
-from app.services import course_scope, lesson_content
+from app.services import course_scope, lesson_content, teaching_scope
 from .routes import ok, require, user_public
 
 router = APIRouter(prefix="/api/v1/teacher", dependencies=[Depends(teacher)])
 
 
 def allowed_classes(db, user):
-    query = select(Classroom)
-    if user.role != "admin":
-        query = query.where(Classroom.teacher_id == user.id)
-    return list(db.scalars(query))
+    return teaching_scope.classes(db, user)
 
 
 def allowed_students(db, user):
@@ -55,32 +52,73 @@ def course_access(db, user, course_id):
         raise HTTPException(403, "不能管理其他教师的课程资源")
 
 
-def report_scope(db, user, course_id=None, student_id=None):
-    """Resolve the teacher's course/student scope once for every report query."""
+def report_pair_scope(db, classes, student_id=None):
+    """Return distinct course/learner pairs authorized by the selected classes."""
+    class_ids = [classroom.id for classroom in classes]
+    if not class_ids:
+        return None
+    query = (
+        select(Classroom.course_id.label("course_id"), Enrollment.user_id.label("user_id"))
+        .join(Enrollment, Enrollment.class_id == Classroom.id)
+        .where(Classroom.id.in_(class_ids))
+    )
+    if student_id is not None:
+        query = query.where(Enrollment.user_id == student_id)
+    return query.distinct().subquery()
+
+
+def report_scope(db, user, course_id=None, student_id=None, class_id=None):
+    """Resolve the teacher's course/learner scope once for every report query."""
     classes = allowed_classes(db, user)
     if course_id is not None:
         course_access(db, user, course_id)
         classes = [c for c in classes if c.course_id == course_id]
+    if class_id is not None:
+        classes = [c for c in classes if c.id == class_id]
+        if not classes:
+            raise HTTPException(404, "教学班不存在或没有权限")
     course_ids = sorted({c.course_id for c in classes})
-    class_ids = [c.id for c in classes]
-    students = (
-        set(db.scalars(select(Enrollment.user_id).where(Enrollment.class_id.in_(class_ids)))) if class_ids else set()
-    )
+    students = teaching_scope.student_ids(db, classes)
     if student_id is not None and student_id not in students:
         raise HTTPException(404, "学生不在可访问课程")
     if student_id is not None:
         students = {student_id}
-    return classes, course_ids, students
+    return classes, course_ids, students, report_pair_scope(db, classes, student_id)
 
 
-def report_submissions(db, user, courses=None):
-    # A student can also attend another teacher's course. Class membership
-    # grants access to that learner, not to all of their submissions.
-    courses = course_scope.course_ids(db, user) if courses is None else courses
-    return select(Submission).join(Problem).where(Problem.course_id.in_(courses))
+def report_filter_options(db, user, course_id=None, class_id=None):
+    """Keep selection options independent of the selected learner's statistics."""
+    classes = [c for c in allowed_classes(db, user) if course_id is None or c.course_id == course_id]
+    scoped = [c for c in classes if class_id is None or c.id == class_id]
+    students = teaching_scope.student_ids(db, scoped)
+    return {
+        "courses": [dict(id=c.id, title=c.title) for c in db.scalars(
+            select(Course).where(Course.id.in_(course_scope.course_ids(db, user))).order_by(Course.id))],
+        "classes": [dict(id=c.id, title=c.title, course_id=c.course_id) for c in classes],
+        "students": [dict(id=s.id, display_name=s.display_name) for s in db.scalars(
+            select(User).where(User.id.in_(students)).order_by(User.display_name, User.id))],
+    }
 
 
-def report_states(db, user, student_id, courses=None):
+def report_submissions(db, pair_scope):
+    if pair_scope is None:
+        return select(Submission).where(False)
+    return (
+        select(Submission)
+        .join(Problem)
+        .join(
+            pair_scope,
+            and_(Problem.course_id == pair_scope.c.course_id, Submission.user_id == pair_scope.c.user_id),
+        )
+    )
+
+
+def report_states(db, user, student_id, pair_scope):
+    if pair_scope is None:
+        return []
+    courses = list(db.scalars(
+        select(pair_scope.c.course_id).where(pair_scope.c.user_id == student_id).distinct()
+    ))
     visible = course_scope.knowledge_ids(db, user, courses)
     return [state for state in states(db, student_id) if state["knowledge_id"] in visible]
 
@@ -106,15 +144,22 @@ def _empty_objective_stats():
     }
 
 
-def _objective_stats(db, courses, students, limit=200):
+def _objective_stats(db, pair_scope, students, limit=200):
     result = _empty_objective_stats()
-    if not courses or not students:
+    if pair_scope is None or not students:
         return result
     rows = list(
         db.scalars(
             select(ObjectiveAttempt)
             .join(ObjectiveQuestion, ObjectiveQuestion.id == ObjectiveAttempt.question_id)
-            .where(ObjectiveQuestion.course_id.in_(courses), ObjectiveAttempt.user_id.in_(students))
+            .join(
+                pair_scope,
+                and_(
+                    ObjectiveQuestion.course_id == pair_scope.c.course_id,
+                    ObjectiveAttempt.user_id == pair_scope.c.user_id,
+                ),
+            )
+            .where(ObjectiveAttempt.user_id.in_(students))
             .order_by(ObjectiveAttempt.created_at.desc(), ObjectiveAttempt.id.desc())
         )
     )
@@ -252,7 +297,7 @@ def _submission_public(db, submission, include_code=False):
     return data
 
 
-def _programming_stats(db, courses, students, limit=200):
+def _programming_stats(db, pair_scope, students, limit=200):
     result = {
         "submission_count": 0,
         "accepted_count": 0,
@@ -263,13 +308,17 @@ def _programming_stats(db, courses, students, limit=200):
         "by_knowledge": [],
         "recent": [],
     }
-    if not courses or not students:
+    if pair_scope is None or not students:
         return result
     rows = list(
         db.scalars(
             select(Submission)
             .join(Problem)
-            .where(Problem.course_id.in_(courses), Submission.user_id.in_(students))
+            .join(
+                pair_scope,
+                and_(Problem.course_id == pair_scope.c.course_id, Submission.user_id == pair_scope.c.user_id),
+            )
+            .where(Submission.user_id.in_(students))
             .order_by(Submission.created_at.desc(), Submission.id.desc())
         )
     )
@@ -332,14 +381,20 @@ def _current_readable_sections(db, courses):
     return available_by_edition
 
 
-def _progress_stats(db, courses, students, available_by_edition=None):
-    if not courses or not students:
+def _progress_stats(db, pair_scope, courses, students, available_by_edition=None):
+    if pair_scope is None or not students:
         return {"learners": 0, "courses": []}
     rows = list(
         db.scalars(
-            select(CourseLearningProgress).where(
-                CourseLearningProgress.course_id.in_(courses), CourseLearningProgress.user_id.in_(students)
+            select(CourseLearningProgress)
+            .join(
+                pair_scope,
+                and_(
+                    CourseLearningProgress.course_id == pair_scope.c.course_id,
+                    CourseLearningProgress.user_id == pair_scope.c.user_id,
+                ),
             )
+            .where(CourseLearningProgress.user_id.in_(students))
         )
     )
     by_course = defaultdict(lambda: {"students": set(), "read_sections": 0, "tracked_sections": 0})
@@ -384,26 +439,28 @@ def _progress_stats(db, courses, students, available_by_edition=None):
 def overview(
     course_id: str | None = None,
     student_id: str | None = None,
+    class_id: str | None = None,
     user: User = Depends(teacher),
     db: Session = Depends(get_db),
 ):
-    classes, courses, students = report_scope(db, user, course_id, student_id)
+    classes, courses, students, pair_scope = report_scope(db, user, course_id, student_id, class_id)
+    filter_options = report_filter_options(db, user, course_id, class_id)
     rows = (
-        list(db.scalars(report_submissions(db, user, courses).where(Submission.user_id.in_(students))))
+        list(db.scalars(report_submissions(db, pair_scope).where(Submission.user_id.in_(students))))
         if students
         else []
     )
     errors = Counter(d["error_pattern"] for s in rows for d in s.diagnostics)
-    objective = _objective_stats(db, courses, students)
-    programming = _programming_stats(db, courses, students)
+    objective = _objective_stats(db, pair_scope, students)
+    programming = _programming_stats(db, pair_scope, students)
     readable_sections = _current_readable_sections(db, courses)
-    progress = _progress_stats(db, courses, students, readable_sections)
+    progress = _progress_stats(db, pair_scope, courses, students, readable_sections)
     learners = []
     for id in sorted(students):
-        observed = [s for s in report_states(db, user, id, courses) if s["observations"]]
-        objective_attempts = _objective_stats(db, courses, {id})["attempt_count"]
+        observed = [s for s in report_states(db, user, id, pair_scope) if s["observations"]]
+        objective_attempts = _objective_stats(db, pair_scope, {id})["attempt_count"]
         programming_submissions = sum(s.user_id == id for s in rows)
-        learner_progress = _progress_stats(db, courses, {id}, readable_sections)
+        learner_progress = _progress_stats(db, pair_scope, courses, {id}, readable_sections)
         learner_read_sections = sum(item["read_sections"] for item in learner_progress["courses"])
         learner_tracked_sections = sum(item["tracked_sections"] for item in learner_progress["courses"])
         learners.append(
@@ -430,20 +487,22 @@ def overview(
             "objective": objective,
             "programming": programming,
             "progress": progress,
-            "filters": {"course_id": course_id, "student_id": student_id},
+            "filters": {"course_id": course_id, "student_id": student_id, "class_id": class_id},
+            "filter_options": filter_options,
             "data_note": "仅展示授权课程内的真实作答、Judge0 提交和阅读进度；客观题与编程题分别统计，阅读进度按已确认的小节记录。",
         }
     )
 
 
 @router.get("/students/{id}")
-def student_detail(id: str, course_id: str | None = None, user: User = Depends(teacher), db: Session = Depends(get_db)):
-    _, courses, _ = report_scope(db, user, course_id, id)
-    objective = _objective_stats(db, courses, {id})
-    programming = _programming_stats(db, courses, {id})
+def student_detail(id: str, course_id: str | None = None, class_id: str | None = None,
+                   user: User = Depends(teacher), db: Session = Depends(get_db)):
+    _, courses, _, pair_scope = report_scope(db, user, course_id, id, class_id)
+    objective = _objective_stats(db, pair_scope, {id})
+    programming = _programming_stats(db, pair_scope, {id})
     rows = list(
         db.scalars(
-            report_submissions(db, user, courses)
+            report_submissions(db, pair_scope)
             .where(Submission.user_id == id)
             .order_by(Submission.created_at.desc())
             .limit(100)
@@ -453,12 +512,13 @@ def student_detail(id: str, course_id: str | None = None, user: User = Depends(t
         {
             "user": user_public(db.get(User, id)),
             "course_id": course_id,
-            "states": report_states(db, user, id, courses),
+            "class_id": class_id,
+            "states": report_states(db, user, id, pair_scope),
             "objective": objective,
             "programming": programming,
             "submissions": [_submission_public(db, s, include_code=True) for s in rows],
             "objective_attempts": objective["recent"],
-            "progress": _progress_stats(db, courses, {id}),
+            "progress": _progress_stats(db, pair_scope, courses, {id}),
         }
     )
 
@@ -467,10 +527,11 @@ def student_detail(id: str, course_id: str | None = None, user: User = Depends(t
 def export(
     course_id: str | None = None,
     student_id: str | None = None,
+    class_id: str | None = None,
     user: User = Depends(teacher),
     db: Session = Depends(get_db),
 ):
-    _, courses, students = report_scope(db, user, course_id, student_id)
+    _, courses, students, pair_scope = report_scope(db, user, course_id, student_id, class_id)
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["学生ID", "姓名", "客观题作答数", "客观题正确率", "编程提交数", "编程通过率", "已阅小节数"])
@@ -481,9 +542,9 @@ def export(
         return "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
 
     for id in sorted(students):
-        objective = _objective_stats(db, courses, {id})
-        programming = _programming_stats(db, courses, {id})
-        progress = _progress_stats(db, courses, {id}, readable_sections)
+        objective = _objective_stats(db, pair_scope, {id})
+        programming = _programming_stats(db, pair_scope, {id})
+        progress = _progress_stats(db, pair_scope, courses, {id}, readable_sections)
         writer.writerow(
             [
                 safe(id),

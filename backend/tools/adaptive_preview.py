@@ -6,6 +6,7 @@ Generated local credentials are written beside the disposable DB, never logged.
 """
 
 import argparse
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,7 @@ def main():
     parser.add_argument("--port", type=int, default=8017)
     parser.add_argument("--reuse", action="store_true")
     parser.add_argument("--lesson-resources", action="store_true", help="Seed explicit test_mock lesson-resource browser cases")
+    parser.add_argument("--teacher-profiles", action="store_true", help="Seed test_mock multi-class profile permission cases")
     parser.add_argument("--judge0-live", action="store_true", help="Use configured real Judge0, in isolated DB only")
     parser.add_argument("--worker", action="store_true", help="Run the real worker against this fixture (requires --reuse)")
     args = parser.parse_args()
@@ -71,7 +73,8 @@ def main():
     else:
         password = secrets.token_urlsafe(20)
         credentials = {role: {"username": f"test_mock_{role}", "password": password}
-                       for role in ("teacher", "student", "student2")}
+                       for role in (("teacher", "student", "student2", "teacher2", "student3")
+                                    if args.teacher_profiles else ("teacher", "student", "student2"))}
         titles = ["变量与表达式", "条件判断", "循环与累加"]
         explanations = [
             "## 先给数据一个名字\n\n变量保存程序需要的数据。`int count = 3;` 声明一个整数变量，并把初始值设为 3。\n\n### 想一想\n\n执行 `count = count + 1;` 后，count 的值变成多少？先在纸上写出你的推理，再用检查题验证。",
@@ -106,15 +109,28 @@ def main():
         with SessionLocal() as db:
             for role in credentials:
                 db.add(User(id=f"test_mock_{role}", username=credentials[role]["username"],
-                    display_name={"teacher": "演示教师", "student": "演示学生", "student2": "另一位演示学生"}[role],
-                    role="teacher" if role == "teacher" else "student", password_hash=hash_password(password)))
+                    display_name={"teacher": "演示教师", "student": "演示学生", "student2": "另一位演示学生",
+                                  "teacher2": "另一班演示教师", "student3": "其他教师的演示学生"}[role],
+                    role="teacher" if role.startswith("teacher") else "student", password_hash=hash_password(password)))
             db.add(Course(id=course_id, title="C 语言 · 从理解到实践（演示）", description="这是隔离的界面验收课程。通过变量、条件与循环，体验逐关理解和多轮深化；初始没有任何学生作答或成绩。"))
             db.flush()
             db.add(Classroom(id="test_mock_class", title="界面验收教学班（演示）", teacher_id="test_mock_teacher", course_id=course_id))
             db.add_all(GraphNode(id=f"test_mock_k{i}", kind="KnowledgePoint", name=title, description=explanations[i - 1], is_demo=True,
                                 source_type="test_mock_fixture") for i, title in enumerate(titles, 1))
             db.flush()
-            db.add_all(Enrollment(user_id=f"test_mock_{role}", class_id="test_mock_class") for role in ("student", "student2"))
+            if args.teacher_profiles:
+                db.add_all([
+                    Classroom(id="test_mock_class2", title="第二教学班（演示）", teacher_id="test_mock_teacher", course_id=course_id),
+                    Classroom(id="test_mock_empty_class", title="空教学班（演示）", teacher_id="test_mock_teacher", course_id=course_id),
+                    Classroom(id="test_mock_foreign_class", title="其他教师教学班（演示）", teacher_id="test_mock_teacher2", course_id=course_id),
+                ])
+                db.flush()
+                db.add_all(Enrollment(user_id=f"test_mock_{role}", class_id=class_id) for role, class_id in [
+                    ("student", "test_mock_class"), ("student2", "test_mock_class2"),
+                    ("student3", "test_mock_foreign_class"),
+                ])
+            else:
+                db.add_all(Enrollment(user_id=f"test_mock_{role}", class_id="test_mock_class") for role in ("student", "student2"))
             db.add(Problem(id="test_mock_sum", course_id=course_id, title="把 1 到 n 加起来（演示）", description="读取一个整数 n，输出 1 到 n 的累加和。", input_description="一个整数 n，1 ≤ n ≤ 100。", output_description="输出累加和。", starter_code="#include <stdio.h>\nint main(void) {\n    // 在这里开始编写\n    return 0;\n}\n", difficulty=3, source_type="test_mock_fixture", is_demo=True))
             db.flush()
             db.add(ProblemKnowledge(problem_id="test_mock_sum", knowledge_id="test_mock_k3"))
@@ -160,6 +176,29 @@ def main():
             db.add(CourseEdition(id=edition_id, course_id=course_id, number=1, author_id="test_mock_teacher", revision=1, status="published", payload=payload))
             db.flush()
             db.add(CoursePublication(course_id=course_id, edition_id=edition_id))
+            if args.teacher_profiles:
+                # No seeded results: the browser answers this course's question
+                # to check the (course, learner) reporting permission boundary.
+                other_course, other_edition = "test_mock_other_course", "test_mock_other_edition"
+                other_payload = deepcopy(payload)
+                other_payload["nodes"][0]["parent_id"] = other_course
+                db.add(Course(id=other_course, title="另一课程（test_mock 权限验收）", description="test_mock no initial attempts"))
+                db.flush()
+                db.add_all([
+                    Classroom(id="test_mock_other_empty", title="本教师另一课空班（演示）", teacher_id="test_mock_teacher", course_id=other_course),
+                    Classroom(id="test_mock_other_foreign", title="另一教师授课班（演示）", teacher_id="test_mock_teacher2", course_id=other_course),
+                    CourseEdition(id=other_edition, course_id=other_course, number=1, author_id="test_mock_teacher2",
+                                  revision=1, status="published", payload=other_payload),
+                ])
+                db.flush()
+                db.add(Enrollment(user_id="test_mock_student", class_id="test_mock_other_foreign"))
+                db.add(CoursePublication(course_id=other_course, edition_id=other_edition))
+                db.add(ObjectiveQuestion(id="test_mock_other_question", course_id=other_course,
+                    created_by="test_mock_teacher2", question_type="true_false", status="published", revision=1,
+                    create_request_id="test_mock_other_question", create_hash="test_mock", source_type="test_mock_fixture",
+                    content=dict(kind="true_false", title="另一教师课程的检查（test_mock）", prompt="int count=1; count++; 后 count 为 2。",
+                                 correct_boolean=True, knowledge_ids=["test_mock_k1"], section_id="test_mock_s1",
+                                 difficulty=1, explanation="test_mock 权限检查题")))
             for i, title in enumerate(titles, 1):
                 for difficulty in (1, 2, 4):
                     base = dict(title=f"{title} · { {1: '基础理解', 2: '情境判断', 4: '进阶应用'}[difficulty] }",
