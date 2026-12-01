@@ -235,4 +235,6 @@ python -m tools.database_backup --source D:\CPathEval-backups\before-upgrade-唯
 
 在已安装依赖、已配置真实Judge0及C编译器的本机，从仓库根运行 `./scripts/test-product.ps1`。该脚本使用Miniconda `cpatheval`，新建明确标记 `test_mock` 的隔离课程，初始没有学生作答；启动真实API、SQL worker、Vite与Chrome，完成实际作答/自测/正式提交/迭代/教师核对，最后停止本次服务。可用 `-Browser msedge` 或 `-ApiPort 8020 -WebPort 5182` 调整浏览器和端口；端口占用会拒绝覆盖已有服务。
 
-证据在 `output/playwright/product-refactor/`；随机账户在对应隔离DB旁的 `.credentials.json`，均被Git忽略，不上传。自测与正式提交调用真实Judge0，失败会如实使验收失败；没有生产mock或宿主机C代码执行。`npm run test:e2e` 用于对已启动的隔离服务执行同一浏览器脚本，完整首次运行需设置 `CPATHEVAL_E2E_FULL=1`、`CPATHEVAL_E2E_SPIRAL=1`、`CPATHEVAL_E2E_TEACHER=1`，以及实际URL/私有凭据文件路径。
+证据在 `output/playwright/product-refactor/`；随机账户在对应隔离DB旁的 `.credentials.json`，均被Git忽略，不上传；验收脚本在退出时删除自己本轮的凭据并停止自己启动的进程。脚本完成正常路径后，重启本轮隔离API连接明确不可达的Judge0端点，验证503/按钮禁用、不污染学习记录及教师可读，最后恢复父进程环境变量；不会修改持久化配置或重启正式服务。故障可能以HTTP代理错误或连接错误呈现。清理失败也会记为失败。
+
+自测与正式提交调用真实Judge0，失败会如实使验收失败；没有生产mock或宿主机C代码执行。`npm run test:e2e` 用于对已启动的隔离服务执行同一浏览器脚本，完整首次运行需设置 `CPATHEVAL_E2E_FULL=1`、`CPATHEVAL_E2E_SPIRAL=1`、`CPATHEVAL_E2E_TEACHER=1`，以及实际URL/私有凭据文件路径。`/judge/runtime` 的HTTP200仅表示探针返回，必须同时确认 `data.status=ready`、实际编译器为C；不可用时检查服务、隧道、认证和实例语言配置，不能用宿主机或mock替代。

@@ -1,7 +1,8 @@
 import base64
+import binascii
+import math
 import re
 import time
-import math
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -43,7 +44,46 @@ def encode(text: str) -> str:
 
 
 def decode(text: str | None) -> str:
-    return base64.b64decode(text).decode(errors="replace") if text else ""
+    if text is None:
+        return ""
+    if not isinstance(text, str):
+        raise ValueError("invalid encoded output")
+    # Judge0 may wrap Base64 with ASCII whitespace; other non-alphabet bytes are invalid.
+    encoded = re.sub(r"[ \t\r\n]", "", text)
+    return base64.b64decode(encoded, validate=True).decode(errors="replace")
+
+
+_STATUS_NAMES = {
+    3: "Accepted",
+    4: "Wrong Answer",
+    5: "Time Limit Exceeded",
+    6: "Compilation Error",
+    7: "Runtime Error (SIGSEGV)",
+    8: "Runtime Error (SIGXFSZ)",
+    9: "Runtime Error (SIGFPE)",
+    10: "Runtime Error (SIGABRT)",
+    11: "Runtime Error (NZEC)",
+    12: "Runtime Error (Other)",
+}
+
+
+def _valid_token(token) -> bool:
+    return isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", token) is not None
+
+
+def _result_number(value, *, integer=False):
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError("invalid result number")
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise ValueError("invalid result number")
+    if integer:
+        if not number.is_integer():
+            raise ValueError("invalid result integer")
+        return int(number)
+    return number
 
 
 class Judge0:
@@ -92,7 +132,7 @@ class Judge0:
         except httpx.HTTPStatusError as exc:
             raise JudgeUnavailable(f"Judge0 服务 HTTP {exc.response.status_code}，请检查服务、认证和语言配置") from None
         except (httpx.HTTPError, ValueError) as exc:
-            raise JudgeUnavailable(f"Judge0 请求失败 ({type(exc).__name__})，请检查地址、认证和服务健康状态") from exc
+            raise JudgeUnavailable(f"Judge0 请求失败 ({type(exc).__name__})，请检查地址、认证和服务健康状态") from None
         finally:
             self.metrics[stage] += (time.perf_counter() - started) * 1000
 
@@ -129,55 +169,77 @@ class Judge0:
                 "enable_network": False,
             },
         )
-        token = data.get("token")
-        if not isinstance(token, str) or not token:
+        token = data.get("token") if isinstance(data, dict) else None
+        if not _valid_token(token):
             raise JudgeUnavailable("Judge0 未返回有效任务 token")
         return token
 
     def poll(self, token: str) -> JudgeResult:
+        if not _valid_token(token):
+            raise JudgeUnavailable("Judge0 任务 token 无效")
         deadline = time.monotonic() + self.settings.judge0_deadline_seconds
         for _ in range(self.settings.judge0_poll_limit):
-            if time.monotonic() >= deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 break
             self.metrics["poll_calls"] += 1
             data = self._request(
                 "GET",
                 f"/submissions/{token}?base64_encoded=true&fields=status,stdout,stderr,compile_output,time,memory,wall_time,created_at,finished_at",
+                # httpx timeouts bound I/O phases, not an entire streamed response.
+                # Also reject late responses below so they cannot become learning evidence.
+                timeout=min(15.0, remaining),
             )
+            if time.monotonic() >= deadline:
+                break
             try:
+                if not isinstance(data, dict) or not isinstance(data.get("status"), dict):
+                    raise ValueError("invalid status object")
                 status = data["status"]["id"]
+                if type(status) is not int:
+                    raise ValueError("invalid status id")
                 if status in (1, 2):
                     self.metrics["queued_observations" if status == 1 else "processing_observations"] += 1
                     sleep_started = time.perf_counter()
-                    time.sleep(self.settings.judge0_poll_interval)
+                    time.sleep(min(self.settings.judge0_poll_interval, max(0, deadline - time.monotonic())))
                     self.metrics["poll_sleep_ms"] += (time.perf_counter() - sleep_started) * 1000
                     continue
-                if status >= 13 or status < 3:
+                if status in (13, 14):
                     raise JudgeUnavailable("Judge0 内部错误，结果不作为学习证据")
-                self._record_remote_times(data)
-                return JudgeResult(
-                    status=data["status"]["description"],
+                description = data["status"].get("description")
+                if status not in _STATUS_NAMES or not isinstance(description, str) or not description.strip():
+                    raise ValueError("invalid terminal status")
+                result = JudgeResult(
+                    # The protocol's numeric ID is authoritative. Do not echo an untrusted
+                    # service description into stored/public results or depend on its wording.
+                    status=_STATUS_NAMES[status],
                     passed=status == 3,
                     token=token,
                     stdout=decode(data.get("stdout")),
                     stderr=decode(data.get("stderr")),
                     compile_output=decode(data.get("compile_output")),
-                    time=float(data["time"]) if data.get("time") is not None else None,
-                    memory=int(data["memory"]) if data.get("memory") is not None else None,
+                    time=_result_number(data.get("time")),
+                    memory=_result_number(data.get("memory"), integer=True),
                 )
-            except (KeyError, TypeError, ValueError) as exc:
-                raise JudgeUnavailable("Judge0 返回了无效结果") from exc
+            except (KeyError, TypeError, ValueError, OverflowError, binascii.Error):
+                raise JudgeUnavailable("Judge0 返回了无效结果，本次不作为学习证据") from None
+            self._record_remote_times(data)
+            return result
         raise JudgeUnavailable("Judge0 状态轮询超时，本次不计入掌握度")
 
     def _record_remote_times(self, data):
         # Missing fields remain unknown, not fabricated zero-duration compilation/queue time.
         for source, target in [("time", "reported_cpu_ms_sum"), ("wall_time", "reported_wall_ms_sum")]:
             try:
-                value = float(data[source]) * 1000
-                if math.isfinite(value) and value >= 0:
-                    self.metrics[target] = (self.metrics[target] or 0) + value
+                seconds = _result_number(data[source])
+                if seconds is None:
+                    continue
+                value = seconds * 1000
+                total = (self.metrics[target] or 0) + value
+                if math.isfinite(total):
+                    self.metrics[target] = total
                     self.metrics["reported_cpu_samples" if source == "time" else "reported_wall_samples"] += 1
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, OverflowError):
                 pass
         try:
             created = datetime.fromisoformat(data["created_at"].replace("Z", "+00:00"))

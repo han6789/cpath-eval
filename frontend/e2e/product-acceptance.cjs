@@ -13,6 +13,7 @@ let credentials;
 const course = 'test_mock_adaptive_course', edition = 'test_mock_edition_1';
 const planPath = `/courses/${course}/plan?edition=${edition}`;
 const checks = [];
+let selfTestStartedAt = 0;
 
 async function api(page, route, method = 'GET', data) {
   return page.evaluate(async ({ route, method, data }) => {
@@ -33,6 +34,78 @@ async function login(page, role) {
 async function shot(page, name) {
   await page.screenshot({ path: path.join(evidence, name + '.png'), fullPage: true });
 }
+async function planSurface(page) {
+  await page.getByRole('heading', { name: /一关一关，把理解走扎实。|一轮一轮，让知识连起来。/ }).waitFor();
+}
+async function roundSurface(page, round, label) {
+  await page.locator('.learning-round-heading').getByText(`第 ${round} 轮 / 共 3 轮`, { exact: true }).waitFor();
+  await page.locator('.learning-round-heading').getByRole('heading', { name: label, exact: true }).waitFor();
+}
+async function fillCode(page, code) {
+  const editor = page.getByRole('textbox', { name: 'Editor content' });
+  await editor.waitFor();
+  await editor.focus();
+  await editor.press('ControlOrMeta+A');
+  await page.keyboard.insertText(code);
+}
+async function readyCompiler(page) {
+  const runtime = await api(page, '/judge/runtime');
+  fs.writeFileSync(path.join(evidence, 'judge0-runtime.json'), JSON.stringify({
+    status: runtime.data?.status, language_id: runtime.data?.language_id, compiler: runtime.data?.compiler,
+  }, null, 2));
+  assert.equal(runtime.status, 200);
+  assert.equal(runtime.data?.status, 'ready', 'real Judge0 C compiler must be available; see runtime evidence and page feedback');
+  await page.getByRole('button', { name: '运行自测', exact: true }).waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '运行自测' && !button.disabled));
+}
+async function runSelfTest(page) {
+  const waitMs = Math.max(0, 2050 - (Date.now() - selfTestStartedAt));
+  if (waitMs) await page.waitForTimeout(waitMs);
+  selfTestStartedAt = Date.now();
+  const [response] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/v1/runs') && response.request().method() === 'POST', { timeout: 120000 }),
+    page.getByRole('button', { name: '运行自测', exact: true }).click(),
+  ]);
+  assert.equal(response.status(), 200, 'self-test API must succeed on real Judge0');
+  const run = (await response.json()).data;
+  assert.equal(run.judge_mode, 'judge0');
+  await page.getByRole('heading', { name: '自测结果', exact: true }).waitFor({ timeout: 60000 });
+  return run;
+}
+function evidenceSignature(plan) {
+  return plan.units.map(unit => {
+    const ability = unit.ability || {};
+    return {
+      independent_observations: ability.independent_observations,
+      distinct_items: ability.distinct_items,
+      formats: ability.formats,
+      max_difficulty: ability.max_difficulty,
+      last_evidence_at: ability.last_evidence_at,
+      review_due_at: ability.review_due_at,
+      review_due: ability.review_due,
+    };
+  });
+}
+async function formal(page, expectedStatus) {
+  const [response] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/v1/submissions') && response.request().method() === 'POST', { timeout: 30000 }),
+    page.getByRole('button', { name: '正式提交', exact: true }).click(),
+  ]);
+  assert.equal(response.status(), 201, 'formal submission must enqueue once');
+  const submissionId = (await response.json()).data.id;
+  await page.waitForFunction(id => new URLSearchParams(location.search).get('submission') === id, submissionId);
+  let result;
+  const deadline = Date.now() + 90000;
+  do {
+    result = await api(page, '/submissions/' + submissionId);
+    if (!['queued', 'judging'].includes(result.data?.status)) break;
+    await page.waitForTimeout(750);
+  } while (Date.now() < deadline);
+  assert.equal(result.data?.judge_mode, 'judge0');
+  assert.equal(result.data?.status, expectedStatus, JSON.stringify({ status: result.data?.status, error: result.error }));
+  assert.ok(!JSON.stringify(result).includes('test_mock_private_case'), 'private case identity must not leak');
+  return result.data;
+}
 async function objective(page, qid, answer) {
   const kind = qid.endsWith('_1') ? 'true_false' : qid.endsWith('_2') ? 'single_choice' : 'fill_blank';
   await page.goto(base + `/practice?type=${kind}&course=${course}&edition=${edition}&question=${qid}`);
@@ -43,24 +116,15 @@ async function objective(page, qid, answer) {
   await page.getByRole('button', { name: '提交作答并查看解析' }).click();
   await page.getByRole('heading', { name: '正确答案', exact: true }).waitFor();
   await page.getByRole('link', { name: '回到学习路线，查看下一步 →' }).click();
-  await page.getByRole('heading', { name: /你的闯关路线|第 [123] 轮 ·/ }).waitFor();
+  await planSurface(page);
   return (await api(page, `/courses/${course}/adaptive-plan`)).data;
 }
 async function program(page) {
   await page.goto(base + `/practice/test_mock_sum?course=${course}&edition=${edition}`);
-  const editor = page.getByRole('textbox', { name: 'Editor content' });
-  await editor.waitFor();
-  await editor.focus();
-  await editor.press('ControlOrMeta+A');
-  await page.keyboard.insertText('#include <stdio.h>\nint main(void) { int n; if(scanf("%d", &n)!=1) return 0; int s=0; for(int i=1;i<=n;i++) s+=i; printf("%d\\n",s); return 0; }\n');
+  await readyCompiler(page);
+  await fillCode(page, '#include <stdio.h>\nint main(void) { int n; if(scanf("%d", &n)!=1) return 0; int s=0; for(int i=1;i<=n;i++) s+=i; printf("%d\\n",s); return 0; }\n');
   await page.getByLabel('自定义输入（stdin）').fill('3\n');
-  const executionResponse = page.waitForResponse(response => response.url().endsWith('/api/v1/runs')
-    && response.request().method() === 'POST', { timeout: 120000 });
-  await page.getByRole('button', { name: '运行自测', exact: true }).click();
-  const execution = await executionResponse;
-  assert.equal(execution.status(), 200, 'self-test API must succeed on real Judge0');
-  const run = (await execution.json()).data;
-  assert.equal(run.judge_mode, 'judge0');
+  const run = await runSelfTest(page);
   assert.equal(run.status, 'Accepted');
   assert.equal(run.stdout.trim(), '6');
   await page.getByRole('heading', { name: '自测结果', exact: true }).waitFor({ timeout: 60000 });
@@ -68,25 +132,14 @@ async function program(page) {
   await shot(page, 'real-judge0-self-test');
   const before = (await api(page, `/courses/${course}/adaptive-plan`)).data;
   assert.equal(before.units[2].evidence.accepted, 0, 'self test must not count as formal evidence');
-  await page.getByRole('button', { name: '正式提交', exact: true }).click();
-  await page.waitForFunction(() => new URLSearchParams(location.search).has('submission'));
-  const submissionId = new URL(page.url()).searchParams.get('submission');
-  let result;
-  const deadline = Date.now() + 90000;
-  do {
-    result = await api(page, '/submissions/' + submissionId);
-    if (!['queued', 'judging'].includes(result.data?.status)) break;
-    await page.waitForTimeout(750);
-  } while (Date.now() < deadline);
-  assert.equal(result.data?.judge_mode, 'judge0');
-  assert.equal(result.data?.status, 'accepted', JSON.stringify({ status: result.data?.status, error: result.error }));
-  assert.equal(result.data?.pass_ratio, 1);
-  assert.ok(!JSON.stringify(result).includes('test_mock_private_case'), 'private case identity must not leak');
+  const result = await formal(page, 'accepted');
+  const submissionId = result.id;
+  assert.equal(result.pass_ratio, 1);
   await page.getByText('全部通过', { exact: true }).first().waitFor();
   await shot(page, 'real-judge0-accepted');
   fs.writeFileSync(path.join(evidence, 'judge0-result.json'), JSON.stringify({
-    id: submissionId, mode: result.data.judge_mode, status: result.data.status, pass_ratio: result.data.pass_ratio,
-    score: result.data.score, private_case_leaked: false }, null, 2));
+    id: submissionId, mode: result.judge_mode, status: result.status, pass_ratio: result.pass_ratio,
+    score: result.score, private_case_leaked: false }, null, 2));
   return submissionId;
 }
 async function spiral(page) {
@@ -96,7 +149,7 @@ async function spiral(page) {
   await page.getByRole('heading', { name: '你的闯关路线', exact: true }).waitFor();
   await page.getByRole('button', { name: /迭代学习.*先建立全貌/ }).click();
   await page.getByRole('button', { name: '使用迭代学习', exact: true }).click();
-  await page.getByRole('heading', { name: '第 1 轮 · 快速概览', exact: true }).waitFor();
+  await roundSurface(page, 1, '快速概览');
   let plan = (await api(page, `/courses/${course}/adaptive-plan`)).data;
   assert.equal(plan.round, 1);
   assert.equal(plan.can_advance, false);
@@ -110,12 +163,12 @@ async function spiral(page) {
   assert.ok(plan.units.every(unit => unit.ability.estimate === null && unit.evidence.attempts === 0));
   await page.goto(base + planPath);
   await page.getByRole('button', { name: '进入第 2 轮', exact: true }).click();
-  await page.getByRole('heading', { name: '第 2 轮 · 逐点练习', exact: true }).waitFor();
+  await roundSurface(page, 2, '逐点练习');
   for (let index = 1; index <= 3; index++) await objective(page, `test_mock_q${index}_1`, true);
   plan = (await api(page, `/courses/${course}/adaptive-plan`)).data;
   assert.equal(plan.can_advance, true);
   await page.getByRole('button', { name: '进入第 3 轮', exact: true }).click();
-  await page.getByRole('heading', { name: '第 3 轮 · 深化挑战', exact: true }).waitFor();
+  await roundSurface(page, 3, '深化挑战');
   plan = (await api(page, `/courses/${course}/adaptive-plan`)).data;
   assert.equal(plan.summary.completed, 0, 'prior round passes cannot finish a new round');
   for (let index = 1; index <= 3; index++) {
@@ -150,6 +203,83 @@ async function teacher(page) {
   checks.push('teacher overview uses the two actual students and actual activity');
   fs.writeFileSync(path.join(evidence, 'teacher-overview.json'), JSON.stringify(overview.data, null, 2));
 }
+async function executionErrors(page) {
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await login(page, 'student');
+  await page.goto(base + `/practice/test_mock_sum?course=${course}&edition=${edition}`);
+  await readyCompiler(page);
+  const before = (await api(page, `/courses/${course}/adaptive-plan`)).data;
+  const submissions = (await api(page, '/submissions')).data.map(row => row.id);
+  const outcomes = [];
+  for (const [name, code, expected] of [
+    ['compile', 'int main( { return 0; }', 'Compilation Error'],
+    ['runtime', 'int main(void) { return 7; }', 'Runtime Error (NZEC)'],
+  ]) {
+    await fillCode(page, code);
+    const run = await runSelfTest(page);
+    assert.equal(run.status, expected);
+    assert.equal(run.purpose, 'self_test');
+    assert.ok(!('score' in run) && !('passed' in run));
+    await page.locator('.self-test-result').getByText(expected, { exact: true }).waitFor();
+    await shot(page, `real-judge0-${name}-self-test`);
+    outcomes.push({ purpose: 'self_test', status: run.status, judge_mode: run.judge_mode });
+  }
+  assert.deepEqual((await api(page, '/submissions')).data.map(row => row.id), submissions);
+  let plan = (await api(page, `/courses/${course}/adaptive-plan`)).data;
+  assert.deepEqual(evidenceSignature(plan), evidenceSignature(before), 'failed self-tests must not alter ability evidence');
+  await fillCode(page, 'int main( { return 0; }');
+  const compilation = await formal(page, 'compile_error');
+  await page.getByText('代码没有通过编译：先看第一条编译错误，检查分号、括号和变量声明。', { exact: true }).waitFor();
+  await shot(page, 'real-judge0-formal-compile-error');
+  plan = (await api(page, `/courses/${course}/adaptive-plan`)).data;
+  assert.equal(plan.units[2].ability.independent_observations, before.units[2].ability.independent_observations,
+    'compiler trouble must not become concept ability evidence');
+  outcomes.push({ purpose: 'formal', status: compilation.status, judge_mode: compilation.judge_mode });
+  await fillCode(page, '#include <stdio.h>\nint main(void) { puts("-1"); return 0; }');
+  const wrong = await formal(page, 'wrong_answer');
+  assert.equal(wrong.pass_ratio, 0);
+  await page.getByText('还有样例没有通过：先核对输入范围、输出格式和边界条件，再修改后重新提交。', { exact: true }).waitFor();
+  await shot(page, 'real-judge0-formal-wrong-answer');
+  outcomes.push({ purpose: 'formal', status: wrong.status, judge_mode: wrong.judge_mode, pass_ratio: wrong.pass_ratio });
+  fs.writeFileSync(path.join(evidence, 'judge0-errors.json'), JSON.stringify(outcomes, null, 2));
+  checks.push('real compiler/runtime self-test failures create no records; formal compile error is not concept evidence; wrong answer persists');
+}
+async function dependencyOutage(page) {
+  const before = (await api(page, '/submissions')).data.map(row => row.id);
+  const planBefore = (await api(page, `/courses/${course}/adaptive-plan`)).data;
+  await page.goto(base + `/practice/test_mock_sum?course=${course}&edition=${edition}`);
+  await page.locator('.execution-error').getByRole('button', { name: '重新检查编译器', exact: true }).waitFor();
+  const runtime = await api(page, '/judge/runtime');
+  assert.equal(runtime.status, 200);
+  assert.equal(runtime.data?.status, 'unavailable');
+  await fillCode(page, 'int main(void) { return 0; }');
+  assert.equal(await page.getByRole('button', { name: '运行自测', exact: true }).isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: '正式提交', exact: true }).isDisabled(), true);
+  await page.getByRole('button', { name: '重新检查编译器', exact: true }).click();
+  await page.locator('.execution-error').getByText(/Judge0 (服务 HTTP|请求失败)/).waitFor();
+  await shot(page, 'judge0-unavailable-student');
+  const rejectedRun = await api(page, '/runs', 'POST', { problem_id: 'test_mock_sum', code: 'int main(void){return 0;}', stdin: '', language: 'c' });
+  const rejectedSubmission = await api(page, '/submissions', 'POST', { problem_id: 'test_mock_sum', code: 'int main(void){return 0;}', language: 'c' });
+  assert.equal(rejectedRun.status, 503);
+  assert.equal(rejectedSubmission.status, 503);
+  assert.deepEqual((await api(page, '/submissions')).data.map(row => row.id), before);
+  const planAfter = (await api(page, `/courses/${course}/adaptive-plan`)).data;
+  assert.deepEqual(planAfter.units.map(unit => unit.evidence), planBefore.units.map(unit => unit.evidence));
+  assert.deepEqual(evidenceSignature(planAfter), evidenceSignature(planBefore));
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await login(page, 'teacher');
+  await page.goto(base + `/teacher/analytics?course=${course}`);
+  await page.getByRole('heading', { name: /看看每个人学到哪一步/ }).waitFor();
+  const overview = await api(page, `/teacher/courses/${course}/adaptive-overview`);
+  assert.equal(overview.status, 200, 'teacher must still read learning data during a judge outage');
+  await shot(page, 'judge0-unavailable-teacher');
+  fs.writeFileSync(path.join(evidence, 'judge0-outage.json'), JSON.stringify({
+    runtime: runtime.data.status, self_test_http: rejectedRun.status, formal_http: rejectedSubmission.status,
+    submissions_unchanged: true, ability_unchanged: true, teacher_read_http: overview.status,
+    outage: 'explicit unreachable local endpoint; HTTP/proxy or connection failure; no response interception',
+  }, null, 2));
+  checks.push('real unavailable Judge0 disables execution, rejects bypass with 503, preserves records and teacher access');
+}
 async function main() {
   fs.mkdirSync(evidence, { recursive: true });
   console.log('Browser acceptance evidence for this run: ' + evidence);
@@ -164,6 +294,9 @@ async function main() {
     page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await login(page, 'student');
+    if (process.env.CPATHEVAL_E2E_OUTAGE === '1') {
+      await dependencyOutage(page);
+    } else {
     let plan = (await api(page, `/courses/${course}/adaptive-plan`)).data;
     assert.ok(plan, 'plan API must return actual data');
     const fresh = plan.units.every(unit => unit.ability?.estimate === null && unit.evidence.attempts === 0);
@@ -224,6 +357,8 @@ async function main() {
     }
     if (process.env.CPATHEVAL_E2E_SPIRAL === '1') await spiral(page);
     if (process.env.CPATHEVAL_E2E_TEACHER === '1') await teacher(page);
+    if (process.env.CPATHEVAL_E2E_FULL === '1') await executionErrors(page);
+    }
     assert.deepEqual(errors, []);
     await browser.close();
     browser = null;

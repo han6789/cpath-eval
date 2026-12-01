@@ -1,0 +1,128 @@
+{
+  "date": "2026-12-01",
+  "source_baseline": "b602c55",
+  "fixture": "test_mock, fresh isolated SQLite, zero initial attempts",
+  "real_judge": "Judge0 C (GCC 9.2.0), language 50",
+  "pytest": {
+    "tests": 980,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "frontend": {
+    "files": 69,
+    "tests": 659,
+    "passed": 659,
+    "success": true
+  },
+  "ruff": "passed: app seed tests tools postgres_acceptance",
+  "build": "passed; existing large chunks warning remains",
+  "browser": {
+    "run_id": "20261201T052732261Z-74a1a8f8",
+    "status": "passed",
+    "kind": "real_browser_api",
+    "fixture": "test_mock",
+    "checks": [
+      "fresh learner: unknown ability and zero assessments",
+      "localized support and same-day retry deduplication",
+      "two distinct actual checks unlock next concept",
+      "real Judge0 self-test excluded; formal acceptance enters evidence",
+      "failed review retains completion and becomes the next action",
+      "three spiral rounds require fresh per-round answers; reading is not ability",
+      "teacher overview uses the two actual students and actual activity",
+      "real compiler/runtime self-test failures create no records; formal compile error is not concept evidence; wrong answer persists"
+    ],
+    "errors": []
+  },
+  "outage": {
+    "run_id": "20261201T052732261Z-74a1a8f8-outage",
+    "status": "passed",
+    "kind": "real_browser_api",
+    "fixture": "test_mock",
+    "checks": [
+      "real unavailable Judge0 disables execution, rejects bypass with 503, preserves records and teacher access"
+    ],
+    "errors": []
+  },
+  "outage_evidence_correction": "The original outage JSON labels connection refused. The screenshot shows HTTP502. The observed result is real dependency unavailability at an explicitly unreachable endpoint; raw evidence is preserved. Generator wording was corrected after this run.",
+  "cleanup": {
+    "latest_owned_processes": "stopped; ports 15205 and 15206 not listening",
+    "latest_credentials": "absent",
+    "previous_failed_credentials": "one first-failed-run temporary credential remains, exact delete rejected by approval review: blocked by policy; not committed"
+  },
+  "not_accepted": [
+    "historical 2026-11-30 ConnectError root cause",
+    "persistent production deployment",
+    "all authentication/provider outage cases",
+    "PostgreSQL load and recovery",
+    "real classroom learning outcomes",
+    "AI/Embedding quality"
+  ],
+  "evidence": [
+    {
+      "path": "output/playwright/optimization-stage1/20261201T052732261Z-74a1a8f8/run-results.json",
+      "sha256": "2cf772a91d6f4ded2085c937e4ad397d4c7df9550a1f31e907ee0e1c164493a6",
+      "bytes": 264
+    },
+    {
+      "path": "output/playwright/optimization-stage1/20261201T052732261Z-74a1a8f8/browser-results.json",
+      "sha256": "7f59c71a98ac5e8d99692b51467623a9e5214a6fab1fb86aa32af217e910f4d0",
+      "bytes": 761
+    },
+    {
+      "path": "output/playwright/optimization-stage1/20261201T052732261Z-74a1a8f8/judge0-runtime.json",
+      "sha256": "81d798b08ac9f28b96d96663c0eae8454d27d1595417231cfb8bf28064c95a4e",
+      "bytes": 75
+    },
+    {
+      "path": "output/playwright/optimization-stage1/20261201T052732261Z-74a1a8f8/judge0-result.json",
+      "sha256": "5c7124d3744c950cd820131a87610932c3c43e921c8e242f10f8d739f7af6fe9",
+      "bytes": 157
+    },
+    {
+      "path": "output/playwright/optimization-stage1/20261201T052732261Z-74a1a8f8/judge0-errors.json",
+      "sha256": "828d5a86a5d98982c80afbbcb1b64652e2b74ffb54710788f80496370968dc47",
+      "bytes": 407
+    },
+    {
+      "path": "output/playwright/optimization-stage1/20261201T052732261Z-74a1a8f8/judge0-outage/browser-results.json",
+      "sha256": "bd4ddc70b629a3810c14b6f735e46bc0868f10979a82906033712128e2587eac",
+      "bytes": 278
+    },
+    {
+      "path": "output/playwright/optimization-stage1/20261201T052732261Z-74a1a8f8/judge0-outage/judge0-outage.json",
+      "sha256": "0d5a30ee1e670fb08e5e5789a030f659ae65aa58d845160abc36688d55ad5bc4",
+      "bytes": 275
+    },
+    {
+      "path": "output/verification/optimization-stage1/backend-pytest.xml",
+      "sha256": "30f349e5947df3d7355e3b87dad64f8109a98758bca35c490cece9144ed23cb4",
+      "bytes": 154298
+    },
+    {
+      "path": "output/verification/optimization-stage1/backend-pytest.log",
+      "sha256": "76faff638135c06762f3d20e0bcddf0736303109ae2a8df727addac8ae4a6fef",
+      "bytes": 1264
+    },
+    {
+      "path": "output/verification/optimization-stage1/ruff.log",
+      "sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0",
+      "bytes": 20
+    },
+    {
+      "path": "output/verification/optimization-stage1/frontend-tests.json",
+      "sha256": "c82d42ffe344f7c486f71cfc8840b25ed376b87fb416bfa756e2bbf1cd92181d",
+      "bytes": 215430
+    },
+    {
+      "path": "output/verification/optimization-stage1/frontend-tests.log",
+      "sha256": "ab43aad8d2be31270ea884f5890ed6921da0835e8ed72245908338786c0d70b0",
+      "bytes": 33587
+    },
+    {
+      "path": "output/verification/optimization-stage1/frontend-build.log",
+      "sha256": "1f3ea406b581a2563273468646c08828dbdea585d9742c0521d38450aab600e6",
+      "bytes": 7423
+    }
+  ]
+}

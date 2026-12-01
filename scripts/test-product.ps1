@@ -15,10 +15,11 @@ if (-not $EvidenceRoot) { $EvidenceRoot = Join-Path $root 'output/playwright/pro
 $evidence = Join-Path $EvidenceRoot $runId
 New-Item -ItemType Directory -Path $evidence | Out-Null
 $database = Join-Path $root ('output/playwright/product-refactor-acceptance-' + [Guid]::NewGuid().ToString('N') + '.db')
+$credentialFile = [IO.Path]::ChangeExtension($database, '.credentials.json')
 $processes = @()
 $names = @('CPATHEVAL_API_PROXY', 'CPATHEVAL_E2E_URL', 'CPATHEVAL_E2E_CREDENTIALS', 'CPATHEVAL_E2E_BROWSER',
            'CPATHEVAL_E2E_FULL', 'CPATHEVAL_E2E_SPIRAL', 'CPATHEVAL_E2E_TEACHER', 'CPATHEVAL_E2E_RESUME',
-           'CPATHEVAL_E2E_EVIDENCE', 'CPATHEVAL_E2E_RUN_ID', 'PYTHONIOENCODING')
+           'CPATHEVAL_E2E_EVIDENCE', 'CPATHEVAL_E2E_RUN_ID', 'CPATHEVAL_E2E_OUTAGE', 'JUDGE0_URL', 'PYTHONIOENCODING')
 $previous = @{}
 foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 function Write-RunResult([string]$Status, [string]$Stage, [string]$Failure = '') {
@@ -41,6 +42,20 @@ function Wait-Http([string]$Url) {
     } while ([DateTime]::UtcNow -lt $deadline)
     throw "Service failed to become ready: $Url; inspect local acceptance logs."
 }
+function Stop-OwnedProcess($Process) {
+    if (-not $Process.HasExited) {
+        Stop-Process -Id $Process.Id -ErrorAction SilentlyContinue
+        try { $Process.WaitForExit(5000) | Out-Null } catch { }
+        if (-not $Process.HasExited) { throw 'An owned acceptance process did not stop.' }
+    }
+}
+function Invoke-BrowserAcceptance {
+    Push-Location $frontend
+    try {
+        & $node 'e2e/product-acceptance.cjs'
+        if ($LASTEXITCODE -ne 0) { throw "Browser acceptance failed with exit $LASTEXITCODE" }
+    } finally { Pop-Location }
+}
 try {
     if ($ApiPort -eq $WebPort -or $ApiPort -lt 1 -or $ApiPort -gt 65535 -or $WebPort -lt 1 -or $WebPort -gt 65535) {
         throw 'API and web ports must be different valid TCP ports.'
@@ -49,6 +64,9 @@ try {
         if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
             throw "Port $port is already in use; choose another test port."
         }
+    }
+    if (Get-NetTCPConnection -State Listen -LocalPort 1 -ErrorAction SilentlyContinue) {
+        throw 'Local port 1 must be unused for the real Judge0 dependency-outage check.'
     }
     $pythonEnvs = (& conda env list --json | ConvertFrom-Json).envs
     if ($LASTEXITCODE -ne 0) { throw 'Cannot read Miniconda environments.' }
@@ -75,7 +93,7 @@ try {
     $processes += $web
     Wait-Http "http://127.0.0.1:$WebPort"
     $env:CPATHEVAL_E2E_URL = "http://127.0.0.1:$WebPort"
-    $env:CPATHEVAL_E2E_CREDENTIALS = [IO.Path]::ChangeExtension($database, '.credentials.json')
+    $env:CPATHEVAL_E2E_CREDENTIALS = $credentialFile
     $env:CPATHEVAL_E2E_BROWSER = $Browser
     $env:CPATHEVAL_E2E_EVIDENCE = $evidence
     $env:CPATHEVAL_E2E_RUN_ID = $runId
@@ -83,12 +101,26 @@ try {
     $env:CPATHEVAL_E2E_SPIRAL = '1'
     $env:CPATHEVAL_E2E_TEACHER = '1'
     $env:CPATHEVAL_E2E_RESUME = $null
+    $env:CPATHEVAL_E2E_OUTAGE = $null
     Write-RunResult 'running' 'browser'
-    Push-Location $frontend
-    try {
-        & $node 'e2e/product-acceptance.cjs'
-        if ($LASTEXITCODE -ne 0) { throw "Browser acceptance failed with exit $LASTEXITCODE" }
-    } finally { Pop-Location }
+    Invoke-BrowserAcceptance
+    # Exercise an actual unavailable dependency against this same disposable DB.
+    # No intercept, response mock, application fallback or business setting is used.
+    Write-RunResult 'running' 'dependency_outage'
+    Stop-OwnedProcess $worker
+    Stop-OwnedProcess $api
+    $env:JUDGE0_URL = 'http://127.0.0.1:1'
+    $outageEvidence = Join-Path $evidence 'judge0-outage'
+    New-Item -ItemType Directory -Path $outageEvidence | Out-Null
+    $api = Start-Process -FilePath $python -ArgumentList @('tools/adaptive_preview.py', '--database', $database,
+        '--port', $ApiPort, '--reuse', '--judge0-live') -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput (Join-Path $outageEvidence 'api.stdout.log') -RedirectStandardError (Join-Path $outageEvidence 'api.stderr.log')
+    $processes += $api
+    Wait-Http "http://127.0.0.1:$ApiPort/api/v1/health"
+    $env:CPATHEVAL_E2E_OUTAGE = '1'
+    $env:CPATHEVAL_E2E_EVIDENCE = $outageEvidence
+    $env:CPATHEVAL_E2E_RUN_ID = $runId + '-outage'
+    Invoke-BrowserAcceptance
 } catch {
     Write-RunResult 'failed' $acceptanceStage $_.Exception.Message
     throw
@@ -96,11 +128,11 @@ try {
     # These are this invocation's own processes, bound to the new isolated DB.
     $cleanupFailed = $false
     foreach ($process in $processes) {
-        if (-not $process.HasExited) {
-            Stop-Process -Id $process.Id -ErrorAction SilentlyContinue
-            try { $process.WaitForExit(5000) | Out-Null } catch { }
-            if (-not $process.HasExited) { $cleanupFailed = $true }
-        }
+        try { Stop-OwnedProcess $process } catch { $cleanupFailed = $true }
+    }
+    # This exact path belongs to the freshly generated DB; never enumerate other credentials.
+    if (Test-Path -LiteralPath $credentialFile) {
+        try { Remove-Item -LiteralPath $credentialFile -Force -ErrorAction Stop } catch { $cleanupFailed = $true }
     }
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }
     if ($cleanupFailed) {
