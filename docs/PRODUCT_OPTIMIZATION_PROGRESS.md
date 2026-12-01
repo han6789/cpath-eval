@@ -30,7 +30,7 @@
 - 完整 Pytest：**980 passed**，0 failure/error/skipped；478.75秒。Ruff五目录通过。
 - 前端：**69文件 / 659项通过**；TypeScript/Vite build通过，Vite14.89秒。保留已有图表/Monaco分包提示。
 - 最终浏览器运行 `20261201T052732261Z-74a1a8f8`：正常流程8项汇总检查及故障流程1项检查通过，`run-results.json` 为 `passed/completed`，无页面异常。真实Accepted、CE/NZEC、正式compile_error/WA均有独立JSON与截图。
-- 两次早期失败保留：第一轮因比较随时间衰减的估计值触发验收竞态；第二轮因故障分支只匹配连接错误而漏匹配真实HTTP502。已修正测试合同，使用独立证据计数和公开分类，不放宽业务验收。
+- 两次早期失败保留：第一轮 `051047...` 在前5组检查通过后，等待旧页面标题“第1轮·快速概览”超时；第二轮因故障分支只匹配连接错误而漏匹配真实HTTP502。已更新页面定位和故障分类。证据比较另已排除随时间衰减的点估计字段，保留独立证据及间隔语义；不将这项测试改动误写成第一轮失败原因。
 - Node语法、PowerShell预检失败留证回归通过；最终只读复核确认API/前端端口无监听、没有该轮隔离进程。
 
 完整本机证据：`output/verification/optimization-stage1/`、`output/playwright/optimization-stage1/`；可提交的摘要及哈希见[阶段1证据摘要](acceptance/optimization-stage1.json)。原始最终故障JSON中的 `outage` 描述写有 connection refused，截图实际为HTTP502；该历史文件保留原样，本记录和更新后的生成器已明确更正语义。
