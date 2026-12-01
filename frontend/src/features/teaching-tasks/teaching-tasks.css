@@ -1,0 +1,19 @@
+.teaching-tasks-workspace, .teaching-task-form, .teaching-task-form > fieldset { display: grid; gap: 16px; }
+.task-course-select { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.task-course-select select { max-width: 460px; }
+.teaching-task-form label:not(.task-choice) { display: grid; gap: 6px; }
+.teaching-task-form fieldset { border: 1px solid var(--line, #dce4de); border-radius: 10px; padding: 16px; min-width: 0; }
+.teaching-task-form textarea { min-height: 90px; }
+.task-choice { display: inline-flex; align-items: center; gap: 8px; margin: 8px 18px 8px 0; }
+.task-choice input { width: auto; }
+.teaching-task-card { border-bottom: 1px solid var(--line, #dce4de); padding: 20px 0; }
+.teaching-task-card:first-of-type { padding-top: 4px; }
+.teaching-task-card header, .teaching-task-card footer, .teaching-task-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.teaching-task-card h3 { margin: 0; }
+.teaching-task-card footer { justify-content: space-between; margin-top: 14px; }
+.teaching-task-instruction { white-space: pre-wrap; overflow-wrap: anywhere; }
+.teaching-task-progress { margin: 14px 0; }
+.teaching-task-progress ul { display: grid; gap: 10px; padding-left: 20px; }
+.teaching-task-progress li small { display: block; color: var(--muted, #63736a); margin-top: 4px; }
+.teaching-task-progress li a { display: inline-flex; margin-top: 6px; }
+.teaching-task-pagination { justify-content: flex-end; margin-top: 18px; }

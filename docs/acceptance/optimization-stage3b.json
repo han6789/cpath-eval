@@ -1,0 +1,243 @@
+{
+  "date": "2026-12-01",
+  "stage": "3B",
+  "source_baseline": "6527463",
+  "fixture": "test_mock, fresh isolated SQLite, zero initial attempts and teaching tasks",
+  "backend": {
+    "environment": "Miniconda cpatheval",
+    "tests": 1037,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 352.07,
+    "ruff": "passed: app seed tests tools postgres_acceptance",
+    "additional_fixture_regression": {
+      "tests": 1,
+      "passed": 1,
+      "seconds": 0.05,
+      "note": "Added after the full-suite collection; recorded separately, not included in 1037."
+    }
+  },
+  "frontend": {
+    "files": 73,
+    "tests": 700,
+    "passed": 700,
+    "failed": 0,
+    "pending": 0,
+    "vitest_seconds": 22.2,
+    "build": "TypeScript/Vite passed; Vite 9.07 seconds",
+    "warnings": [
+      "Existing repeated React keys in fixture-driven tests",
+      "Vite chunks over 500 kB: charts and CodeEditor",
+      "Vitest jsdom creation performance advisory"
+    ],
+    "regressions": [
+      "HTTP 408 and structured 504 retain the same request ID and frozen complete payload until explicit reconciliation.",
+      "Account and course cache separation; no deferred offline write replay.",
+      "Account response loss freezes the original account, initial password, class and roster token; explicit successful roster read precedes confirmation with the original request. Real first-password login verified."
+    ]
+  },
+  "browser": {
+    "run_id": "20261201T083633951Z-916c24c1",
+    "status": "passed",
+    "kind": "real_browser_api",
+    "fixture": "test_mock",
+    "checks_passed": 10,
+    "checks": [
+      "fresh test_mock accounts have zero task records and no seeded knowledge observations",
+      "teacher creates a classroom and a new student on the page; new account can log in with zero grades and no old task, and public response omits password",
+      "explicit network_fault_injection loses a real committed account response; frozen original request is manually reconciled and confirmed, and the first password really logs in",
+      "teacher actually publishes a version-bound task for one student and one knowledge point through the page",
+      "target student receives the task; non-target same-course learner receives no task or recipient identities",
+      "actual failure then correction on original practice page updates both task pages; activity completes without independent evidence or follow-up inflation",
+      "same request is idempotent; changed duplicate, wrong class member, cross-teacher, student writes and stale publication are denied",
+      "pre-publication attempts do not auto-complete a new task; cancelling retains original learning and task completion facts",
+      "leaving the last course class revokes task/plan access, keeps real learning history, and re-entry does not revive the old enrollment task",
+      "normal reviewed publication replacement stops old task actions and progress; new-version answers cannot silently complete the old task"
+    ],
+    "errors": [],
+    "execution_requests": [],
+    "boundaries": [
+      "Real Chrome and Uvicorn/Vite, fresh explicitly test_mock SQLite; all scores come from actual objective-page submissions.",
+      "Teacher page publishes the targeted task; original practice page performs student answers; task and learner projections use real API responses. One explicitly marked network_fault_injection drops a real committed account response; no server data or learning outcome is mocked.",
+      "Teacher page creates a class and a new account, edits class membership and confirms cancellation. Supplementary idempotency, permission and normal draft/review/publication transitions use authenticated production APIs in this isolated fixture.",
+      "Judge0, worker, LLM and Embedding are disabled; this run does not replace stage1 live Judge0 evidence or prove classroom learning effects."
+    ],
+    "visual_review": {
+      "screenshots": 5,
+      "files": [
+        "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/student-targeted-task-pending.png",
+        "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/student-task-completed-followup-retained.png",
+        "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/teacher-task-completed-after-real-answer.png",
+        "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/teacher-version-changed-task.png",
+        "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/student-version-changed-task.png"
+      ],
+      "result": "Reviewed actual screenshots: targeted activity 0/1 to completed 1/1, teacher refresh and stopped version-changed tasks without exercise actions. The card does not yet provide durable independent reassessment or teacher closure; those belong to stage 4."
+    }
+  },
+  "profile_browser_regression": {
+    "run_id": "20261201T082540884Z-a64d2d3a",
+    "status": "passed",
+    "checks_passed": 8,
+    "reason": "Re-ran prior teacher-profile acceptance because the shared isolated fixture changed. This is separate regression evidence, not a rewrite of stage 3A acceptance."
+  },
+  "cleanup": {
+    "run_id": "20261201T083633951Z-916c24c1",
+    "api_and_web_stopped": true,
+    "temporary_credentials_absent": true,
+    "environment_restored": true,
+    "database_retained": true,
+    "issues": [],
+    "profile_regression_cleanup": "API/Web stopped, credentials absent, environment restored, issues=[]"
+  },
+  "attempt_history": [
+    {
+      "run_id": "20261201T081340980Z-f7505eba",
+      "status": "browser_selector_failure",
+      "checks_passed_before_failure": 1,
+      "reason": "Class-management select lacked the exact accessible label expected by the browser scenario. Added explicit aria-labels; preserved failed run.",
+      "cleanup": "API/Web stopped, credentials absent, issues=[]"
+    },
+    {
+      "run_id": "20261201T081531225Z-b2429a3e",
+      "status": "isolated_fixture_failure",
+      "checks_passed_before_failure": 8,
+      "reason": "Normal publication correctly returned 409 because the test_mock second course reused primary-course stable IDs and resources. Fixed only the isolated fixture to use independent identifiers and added a helper regression. Production publication validation was preserved.",
+      "cleanup": "API/Web stopped, credentials absent, issues=[]"
+    },
+    {
+      "run_id": "20261201T082439008Z-5413db8c",
+      "status": "passed_superseded",
+      "checks_passed": 9,
+      "reason": "Passed before the final uncertain-account-request UI repair. Superseded by the final 10-check browser run, which additionally loses a real committed account response and verifies original-password login.",
+      "cleanup": "API/Web stopped, credentials absent, environment restored, issues=[]"
+    }
+  ],
+  "contracts": [
+    "Version, class, recipient enrollment epoch and resource revisions are pinned at publication.",
+    "Activity only projects new original successful attempts; no duplicate grade or ability record.",
+    "First edition replacement or cancellation bounds the evidence window; later replacement or cancellation cannot expand it.",
+    "Withdrawal retains accounts and learning records; re-entry does not revive tasks from the old enrollment.",
+    "Migration 0020 creates only two new teaching-task tables; isolated upgrade/downgrade preserves existing rows. No production migration executed.",
+    "Uncertain account creation preserves the full original request and first password; a roster read alone does not imply success, and replay never resets the account password."
+  ],
+  "not_accepted": [
+    "Judge0, worker, LLM and Embedding disabled in this stage; formal execution evidence remains in stage 1.",
+    "Durable difficulty interventions, independent reassessment actions and teacher feedback/closure (stage 4).",
+    "Evidence-bounded prerequisite difficulty candidates and differentiated learning content (stage 5).",
+    "Complete production authorization matrix, load, deployment, PostgreSQL and recovery.",
+    "Long-term calibration, classroom effectiveness or learning gains."
+  ],
+  "evidence": [
+    {
+      "path": "output/verification/optimization-stage3b/pytest-final.xml",
+      "sha256": "b21794120e1ef90edecd9429d5557b25d6ceb32750909c81f1da5cd068becbcd",
+      "bytes": 162802
+    },
+    {
+      "path": "output/verification/optimization-stage3b/pytest-final.log",
+      "sha256": "2063aaaaa559f409dc56c96c990b6b5ef728db87ea989c81be12488637c77252",
+      "bytes": 1345
+    },
+    {
+      "path": "output/verification/optimization-stage3b/ruff-final.log",
+      "sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0",
+      "bytes": 20
+    },
+    {
+      "path": "output/verification/optimization-stage3b/frontend-release.xml",
+      "sha256": "861c6a2a6aa5e4617dc840b167646c97e6bfa83a35408c15d4b3145abb939c94",
+      "bytes": 154564
+    },
+    {
+      "path": "output/verification/optimization-stage3b/frontend-tests-release.log",
+      "sha256": "4cdcfc555961638ce0bacc07f2d0f3a5020dd1342f5b316c8404572f7c6baab4",
+      "bytes": 26730
+    },
+    {
+      "path": "output/verification/optimization-stage3b/build-release.log",
+      "sha256": "a012b70a447f2580044e9c91b70f0fd67cf862726a8cf2b5f30cd2a3c27506f6",
+      "bytes": 7671
+    },
+    {
+      "path": "output/verification/optimization-stage3b/preview-fixture.xml",
+      "sha256": "2c417f5fb6e7ffaa8b9a41107e84defa7c6dce5b67958323b1b331612d536275",
+      "bytes": 382
+    },
+    {
+      "path": "output/verification/optimization-stage3b/preview-fixture.log",
+      "sha256": "20f2382b1136d6c4a3adcdf09cfe2f1441a472e3d9e453d6123ae4e78323c4dd",
+      "bytes": 199
+    },
+    {
+      "path": "output/verification/optimization-stage3b/profile-regression.log",
+      "sha256": "fe57d14fdd9fca8dd4df8f9487a0dd262349e457711408df72e754b81872a438",
+      "bytes": 388
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/browser-results.json",
+      "sha256": "87954f6d43326edeb50f75e31e9426bff3c16bb2dd0388d060980559ad5868e4",
+      "bytes": 2384
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/run-results.json",
+      "sha256": "96c40ba55bafc77657f80dbb60744ce6c884408af1ebaa1716f616c9a0b61619",
+      "bytes": 420
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/cleanup.json",
+      "sha256": "98748b5ada5caa2987a6fd9f94eb8015ecf18168603442c618c53a7ce64e2fae",
+      "bytes": 395
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/normal-reviewed-publication.json",
+      "sha256": "6b05c0c0b3ca787a62caaf681c4b52e518e4ddf958d91619d0475186a109b161",
+      "bytes": 752
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/student-targeted-task-pending.png",
+      "sha256": "7b5aa679724c2297a14c98934c2b06f1ce730b8f5e5fc11c47b5f8c869ce1419",
+      "bytes": 89103
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/student-task-completed-followup-retained.png",
+      "sha256": "bf5343d29f57e9f94320950bf6294915674aa85bff1bd962148352c0ead3454d",
+      "bytes": 90544
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/teacher-task-completed-after-real-answer.png",
+      "sha256": "6ba73d611cb727dced64597826a52e4cf32eb7158f561b50c44e6d0f21b46707",
+      "bytes": 210921
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/teacher-version-changed-task.png",
+      "sha256": "22abf798522fc9306f7ec305d2772035cf9bfa0a21026e1715c396afd7b5d68b",
+      "bytes": 250054
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/student-version-changed-task.png",
+      "sha256": "1fd2e9330782d3b281c1b5e03422747f17ced98614a169c8b98060df3b697d02",
+      "bytes": 97958
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T082540884Z-a64d2d3a/browser-results.json",
+      "sha256": "965a71b7d22b76c6193eaeea3bda12b65c7c6a822ab9e06b1d5fca405b647b7d",
+      "bytes": 1062
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T082540884Z-a64d2d3a/run-results.json",
+      "sha256": "90e9ca557e045feb58f1fecf6aa0e4abfc8bbc969fef91fbc345d2331e5502d0",
+      "bytes": 421
+    },
+    {
+      "path": "output/playwright/optimization-stage3a/20261201T082540884Z-a64d2d3a/cleanup.json",
+      "sha256": "d45ed74118b672c132e82f1ba89f7a302e45d6c4d40e597941c52481caeef80f",
+      "bytes": 395
+    },
+    {
+      "path": "output/playwright/optimization-stage3b/20261201T083633951Z-916c24c1/account-response-loss.json",
+      "sha256": "5129598bb375fdf5323154a91d6924043b2f5becbce1af07f438dcfe5b4881bb",
+      "bytes": 283
+    }
+  ]
+}

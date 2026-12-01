@@ -33,6 +33,7 @@ const CourseHome = lazy(() => import("./pages/courses/CourseHome"));
 const CourseChapters = lazy(() => import("./pages/courses/CourseChapters"));
 const SectionPage = lazy(() => import("./pages/courses/SectionPage"));
 const LearningPlan = lazy(() => import("./features/adaptive-learning/LearningPlan"));
+const TeachingTasks = lazy(() => import("./features/teaching-tasks/TeachingTasks"));
 
 export default function App() {
   const client = useQueryClient();
@@ -112,6 +113,7 @@ export default function App() {
         <Route index element={<Dashboard user={u} />} />
         <Route path="courses" element={<Courses />} />
         <Route path="plan" element={<LearningPlan />} />
+        <Route path="tasks" element={<TeachingTasks />} />
         <Route path="courses/:courseId" element={<CourseRouteOutlet />}>
           <Route index element={<CourseHome />} />
           <Route path="chapters" element={<CourseChapters />} />

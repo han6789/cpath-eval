@@ -19,6 +19,39 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def teacher_profile_payload(payload, course_id):
+    """Return a separate test_mock course; never share graph or resource identities."""
+    from app.course_contract import parse_curriculum
+    from app.services.lesson_content import compute_gaps
+
+    result = deepcopy(payload)
+    ids = {node["id"]: "test_mock_other_" + node["id"].removeprefix("test_mock_")
+           for node in result["nodes"]}
+    for node in result["nodes"]:
+        node["id"] = ids[node["id"]]
+        parent = node.get("parent_id")
+        node["parent_id"] = course_id if node["kind"] == "Chapter" else ids.get(parent, parent)
+    for relation in result["relations"]:
+        relation["source"] = ids[relation["source"]]
+        relation["target"] = ids[relation["target"]]
+    result["resources"] = []
+    for lesson in result["lessons"]:
+        lesson["section_id"] = ids[lesson["section_id"]]
+        lesson["knowledge_ids"] = [ids[kid] for kid in lesson["knowledge_ids"]]
+        for relation in lesson["relation_refs"]:
+            relation["source"] = ids[relation["source"]]
+            relation["target"] = ids[relation["target"]]
+        for block in lesson["blocks"]:
+            block["id"] = "test_mock_other_" + block["id"].removeprefix("test_mock_")
+        lesson["resource_links"] = []
+        if lesson.get("last_edit"):
+            lesson["last_edit"]["actor_id"] = "test_mock_teacher2"
+    curriculum = parse_curriculum(result)
+    for lesson in curriculum.lessons:
+        lesson.resource_gaps = compute_gaps(curriculum, lesson.resource_links)
+    return curriculum.model_dump()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", required=True)
@@ -180,8 +213,7 @@ def main():
                 # No seeded results: the browser answers this course's question
                 # to check the (course, learner) reporting permission boundary.
                 other_course, other_edition = "test_mock_other_course", "test_mock_other_edition"
-                other_payload = deepcopy(payload)
-                other_payload["nodes"][0]["parent_id"] = other_course
+                other_payload = teacher_profile_payload(payload, other_course)
                 db.add(Course(id=other_course, title="另一课程（test_mock 权限验收）", description="test_mock no initial attempts"))
                 db.flush()
                 db.add_all([
@@ -190,6 +222,9 @@ def main():
                     CourseEdition(id=other_edition, course_id=other_course, number=1, author_id="test_mock_teacher2",
                                   revision=1, status="published", payload=other_payload),
                 ])
+                db.add_all(GraphNode(id=node["id"], kind=node["kind"], name=node["name"],
+                    description=node["description"], is_demo=True, source_type="test_mock_fixture")
+                    for node in other_payload["nodes"] if node["kind"] == "KnowledgePoint")
                 db.flush()
                 db.add(Enrollment(user_id="test_mock_student", class_id="test_mock_other_foreign"))
                 db.add(CoursePublication(course_id=other_course, edition_id=other_edition))
@@ -197,7 +232,7 @@ def main():
                     created_by="test_mock_teacher2", question_type="true_false", status="published", revision=1,
                     create_request_id="test_mock_other_question", create_hash="test_mock", source_type="test_mock_fixture",
                     content=dict(kind="true_false", title="另一教师课程的检查（test_mock）", prompt="int count=1; count++; 后 count 为 2。",
-                                 correct_boolean=True, knowledge_ids=["test_mock_k1"], section_id="test_mock_s1",
+                                 correct_boolean=True, knowledge_ids=["test_mock_other_k1"], section_id="test_mock_other_s1",
                                  difficulty=1, explanation="test_mock 权限检查题")))
             for i, title in enumerate(titles, 1):
                 for difficulty in (1, 2, 4):

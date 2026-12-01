@@ -28,6 +28,7 @@ const MaterialsWorkspace = lazy(() => import("./teacher/MaterialsWorkspace"));
 const CoursePreparation = lazy(() => import("./teacher/CoursePreparation"));
 const TeacherAdaptiveOverview = lazy(() => import("../features/adaptive-learning/TeacherAdaptiveOverview"));
 const TeacherLearnerProfile = lazy(() => import("../features/adaptive-learning/TeacherLearnerProfile"));
+const TeachingTasks = lazy(() => import("../features/teaching-tasks/TeachingTasks"));
 type Student = {
   id: string;
   display_name: string;
@@ -85,7 +86,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
   const [params] = useSearchParams();
   const route = useParams(), navigate = useNavigate();
   const requested = workspace || params.get("workspace") || "home";
-  const tab = ["home", "courses", "materials", "curriculum", "graph", "problems", "overview", "projects", "reviews", "legacy-graph"].includes(requested) ? requested : "home";
+  const tab = ["home", "courses", "materials", "curriculum", "graph", "problems", "overview", "tasks", "projects", "reviews", "legacy-graph"].includes(requested) ? requested : "home";
   const course = route.courseId || params.get("course") || "";
   const editionId = params.get("edition") || undefined;
   const me = useAdaptiveLearner();
@@ -195,7 +196,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
     <div className={`teacher-workspace teacher-workspace-${tab}`}>
       {tab !== "home" && !(tab === "curriculum" && ["edit", "draft"].includes(planning)) && !(course && tab === "materials") && <PageTitle
         eyebrow="教学工作区"
-        title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: planning === "body" ? "批量编写正文" : "生成课程目录", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
+        title={({ home: "教学工作台", courses: "我的课程", materials: "课程资料", curriculum: planning === "body" ? "批量编写正文" : "生成课程目录", graph: "课程知识地图", problems: "题目管理", overview: "学习分析", tasks: "教学任务与班级", projects: "实践项目管理", reviews: "项目审核" } as Record<string, string>)[tab] || "知识库维护"}
         description={tab === "courses" ? "让课程持续生长。继续备课，或开始一门新的课程。" : tab === "overview" ? "按课程、班级和学生查看真实作答、评测证据与学习进度。" : tab === "materials" ? "上传大纲、教材或课件，查看解析与索引结果，再开始 AI 课程规划。" : tab === "problems" ? "编写与维护练习，让每一次尝试都有清楚的反馈。" : "从真实资料到课程发布，按步骤完成教学准备。"}
         action={
           tab === "overview" ?
@@ -214,7 +215,7 @@ export default function Teacher({ workspace }: { workspace?: TeacherWorkspace } 
       {tab === "curriculum" && resume && !course && (planningCourses.isLoading ? <Loading /> : planningCourses.error ? <ErrorBox error={planningCourses.error} /> : !planningCourses.data?.length ? <Empty>还没有可备课的课程。<Link to="/teacher/courses">前往我的课程创建课程</Link></Empty> : null)}
       {course && ["materials", "curriculum", "problems"].includes(tab) && <Suspense fallback={<Loading />}><CoursePreparation key={`${course}:${params.toString()}`} course={course} editionId={editionId} resume={resume} current={tab === "materials" ? "materials" : tab === "curriculum" ? planning === "body" || params.get("editor") === "lessons" ? "body" : params.get("editor") === "release" ? "release" : "outline" : ""} /></Suspense>}
       <Suspense fallback={<Loading />}>
-      {tab === "home" ? <TeachingHome /> : tab === "courses" ? <CourseManagement /> : tab === "overview" ? (
+      {tab === "home" ? <TeachingHome /> : tab === "courses" ? <CourseManagement /> : tab === "tasks" ? <TeachingTasks teacher /> : tab === "overview" ? (
         overview.isLoading ? (
           <Loading />
         ) : overview.error ? (

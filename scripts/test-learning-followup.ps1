@@ -2,7 +2,7 @@ param(
     [int]$ApiPort = 8022,
     [int]$WebPort = 5184,
     [ValidateSet('chrome', 'msedge', 'chromium')][string]$Browser = 'chrome',
-    [ValidateSet('followup', 'teacher-profile')][string]$Scenario = 'followup'
+    [ValidateSet('followup', 'teacher-profile', 'teaching-tasks')][string]$Scenario = 'followup'
 )
 # Real browser/API acceptance in a new test_mock database; no worker or judge.
 $ErrorActionPreference = 'Stop'
@@ -10,8 +10,16 @@ $root = Split-Path -Parent $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
 $backend = Join-Path $root 'backend'
 $runId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
-$stageFolder = if ($Scenario -eq 'teacher-profile') { 'optimization-stage3a' } else { 'optimization-stage2' }
-$browserScript = if ($Scenario -eq 'teacher-profile') { 'e2e/teacher-profile-acceptance.cjs' } else { 'e2e/learning-followup-acceptance.cjs' }
+$stageFolder = switch ($Scenario) {
+    'teacher-profile' { 'optimization-stage3a' }
+    'teaching-tasks' { 'optimization-stage3b' }
+    default { 'optimization-stage2' }
+}
+$browserScript = switch ($Scenario) {
+    'teacher-profile' { 'e2e/teacher-profile-acceptance.cjs' }
+    'teaching-tasks' { 'e2e/teaching-tasks-acceptance.cjs' }
+    default { 'e2e/learning-followup-acceptance.cjs' }
+}
 $evidence = Join-Path $root ('output/playwright/' + $stageFolder + '/' + $runId)
 New-Item -ItemType Directory -Path $evidence | Out-Null
 $database = Join-Path $evidence 'test_mock_learning_followup.db'
@@ -80,7 +88,7 @@ try {
     Write-RunResult 'running' 'api_startup'
     $env:PYTHONIOENCODING = 'utf-8'
     $previewArguments = @('tools/adaptive_preview.py', '--database', ('"' + $database + '"'), '--port', $ApiPort)
-    if ($Scenario -eq 'teacher-profile') { $previewArguments += '--teacher-profiles' }
+    if ($Scenario -in @('teacher-profile', 'teaching-tasks')) { $previewArguments += '--teacher-profiles' }
     $api = Start-Process -FilePath $python -ArgumentList $previewArguments -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $evidence 'api.stdout.log') -RedirectStandardError (Join-Path $evidence 'api.stderr.log')
     $ownedProcesses += @{role = 'api'; process = $api}

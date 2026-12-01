@@ -791,3 +791,37 @@ class AdaptiveLearningPlan(Record, Base):
         CheckConstraint("round between 1 and 3"),
         CheckConstraint("preferred_level in ('auto','support')"),
     )
+
+
+class TeachingTask(Record, Base):
+    """Immutable teaching instructions; assessment facts remain in their source tables."""
+
+    __tablename__ = "teaching_tasks"
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id"), index=True)
+    edition_id: Mapped[str] = mapped_column(ForeignKey("course_editions.id"), index=True)
+    class_id: Mapped[str] = mapped_column(ForeignKey("classes.id"), index=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    instruction: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(30), default="knowledge_practice")
+    knowledge: Mapped[list] = mapped_column(JSON)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    request_id: Mapped[str] = mapped_column(String(80))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    __table_args__ = (
+        UniqueConstraint("created_by", "request_id"),
+        CheckConstraint("kind = 'knowledge_practice'"),
+        CheckConstraint("revision >= 0"),
+    )
+
+
+class TeachingTaskRecipient(Record, Base):
+    """A recipient snapshot bound to one enrollment epoch, not a duplicate grade."""
+
+    __tablename__ = "teaching_task_recipients"
+    task_id: Mapped[str] = mapped_column(ForeignKey("teaching_tasks.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    enrollment_id: Mapped[str] = mapped_column(String(80))
+    __table_args__ = (UniqueConstraint("task_id", "user_id"),)

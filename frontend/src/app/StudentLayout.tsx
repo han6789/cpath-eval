@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   MessagesSquare,
   Route,
+  ListChecks,
 } from "lucide-react";
 import { WorkspaceShell } from "./WorkspaceShell";
 import type { LayoutProps } from "./WorkspaceShell";
@@ -15,6 +16,7 @@ const links = [
   ["/", "学习首页", LayoutDashboard],
   ["/courses", "我的课程", BookOpen],
   ["/plan", "学习规划", Route],
+  ["/tasks", "学习待办", ListChecks],
   ["/practice", "编程练习", Code2],
   ["/chat", "AI学伴", MessagesSquare],
   ["/report", "学习记录", ChartNoAxesCombined],

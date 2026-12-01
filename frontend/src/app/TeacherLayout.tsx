@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   FilePenLine,
   Network,
+  ListChecks,
 } from "lucide-react";
 import { WorkspaceShell } from "./WorkspaceShell";
 import type { LayoutProps } from "./WorkspaceShell";
@@ -20,6 +21,7 @@ const links = [
   ["graph", "知识地图", Network],
   ["problems", "题目管理", Code2],
   ["overview", "班级学情", ChartNoAxesCombined],
+  ["tasks", "教学任务与班级", ListChecks],
 ] as const;
 export default function TeacherLayout(props: LayoutProps) {
   const location = useLocation(),

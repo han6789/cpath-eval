@@ -24,6 +24,8 @@ from app.api.book_analysis import router as book_analysis_router
 from app.api.course_plans import router as course_plans_router
 from app.api.course_bodies import router as course_bodies_router
 from app.api.adaptive_learning import router as adaptive_learning_router
+from app.api.teaching_tasks import router as teaching_tasks_router
+from app.api.classrooms import router as classrooms_router
 from app.services.oj_timing import elapsed_ms, emit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -58,6 +60,8 @@ app.include_router(book_analysis_router)
 app.include_router(course_plans_router)
 app.include_router(course_bodies_router)
 app.include_router(adaptive_learning_router)
+app.include_router(teaching_tasks_router)
+app.include_router(classrooms_router)
 
 
 @app.middleware("http")
