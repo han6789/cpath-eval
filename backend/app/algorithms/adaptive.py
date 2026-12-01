@@ -112,6 +112,9 @@ def estimate(tasks, events, at):
         "note": POLICY_NOTE,
         # Kept server-side for item selection; caller removes before serializing.
         "_distribution": distribution, "_mean": mean,
+        # Follow-up decisions must use the same 24h-filtered observations as the
+        # posterior, never the daily SQL candidates which may still be too close.
+        "_retained_events": retained,
     }
 
 

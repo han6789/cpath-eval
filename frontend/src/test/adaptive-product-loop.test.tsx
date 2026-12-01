@@ -9,6 +9,7 @@ import TeacherAdaptiveOverview from "../features/adaptive-learning/TeacherAdapti
 import LearningContext from "../features/adaptive-learning/LearningContext";
 import type { AdaptiveOverview, AdaptivePlan } from "../features/adaptive-learning/api";
 import AbilityEvidence from "../features/adaptive-learning/AbilityEvidence";
+import FollowUpEvidence from "../features/adaptive-learning/FollowUpEvidence";
 
 vi.mock("../api", async original => ({ ...(await original<object>()), api: vi.fn() }));
 vi.mock("../components", async original => ({ ...(await original<object>()), Chart: () => <p>test_mock chart</p> }));
@@ -18,6 +19,40 @@ function mount(element: React.ReactNode, path = "/") {
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>{element}</MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => vi.mocked(api).mockReset());
+
+it("keeps correction pending without implying mastery or retracting progress", () => {
+  const followUp = { state: "awaiting_independent_check" as const, reason: "test_mock 订正后仍需独立检查",
+    trigger: { kind: "objective", id: "a1", task_id: "q1", at: "2026-12-01T00:00:00Z" },
+    corrected_at: "2026-12-01T00:01:00Z", resolved_by: null };
+  mount(<FollowUpEvidence title="变量" followUp={followUp} />);
+  expect(screen.getByRole("region", { name: "变量的订正与复评" })).toHaveTextContent("已订正 · 待独立复评");
+  expect(screen.getByText(/本轮完成记录保留，可以继续学习/)).toBeVisible();
+  expect(screen.queryByText("已通过一次独立检查")).not.toBeInTheDocument();
+});
+
+it("describes a resolved follow-up as one independent check", () => {
+  mount(<FollowUpEvidence title="变量" followUp={{ state: "independently_checked", reason: "test_mock 新题通过",
+    trigger: null, corrected_at: null, resolved_by: { kind: "objective", id: "a2", task_id: "q2", at: "2026-12-01T00:02:00Z" } }} />);
+  expect(screen.getByText("已通过一次独立检查")).toBeVisible();
+  expect(screen.getByText(/知识掌握仍需结合证据范围判断/)).toBeVisible();
+});
+
+it("counts corrected students in teacher attention and respects the individual filter", async () => {
+  vi.mocked(api).mockResolvedValue({ course_id: "c1", edition_id: "e1",
+    summary: { students: 2, started: 2, needs_support: 0, needs_attention: 1, pending_reassessment: 1 },
+    students: [
+      { id: "u1", display_name: "test_mock 已订正学生", status: "active", mode: "checkpoint", level: "support", completed: 1, total: 2,
+        current_title: "条件", needs_support: false, needs_attention: true, pending_reassessment_count: 1 },
+      { id: "u2", display_name: "test_mock 其他学生", status: "active", mode: "checkpoint", level: "standard", completed: 0, total: 2,
+        current_title: "变量", needs_support: false, needs_attention: false, pending_reassessment_count: 0 },
+    ], gaps: [{ knowledge_id: "k1", title: "变量", students: 1, support_students: 0, pending_reassessment_students: 1 }], notices: [] } as AdaptiveOverview);
+  mount(<TeacherAdaptiveOverview courseId="c1" studentId="u1" />);
+  expect(await screen.findByText("1 个知识点已订正，待独立复评")).toBeVisible();
+  expect(screen.getByText("1 位学生有已订正、待独立复评的知识点。")).toBeVisible();
+  expect(screen.getByText("建议关注").previousElementSibling).toHaveTextContent("1");
+  expect(screen.queryByText("按当前安排继续")).not.toBeInTheDocument();
+  expect(screen.queryByText("test_mock 其他学生")).not.toBeInTheDocument();
+});
 
 it("historical-only evidence remains visible without inventing a current ability estimate", () => {
   mount(<AbilityEvidence title="变量" ability={{ model: "test_mock", state: "unobserved", estimate: null, interval: null,

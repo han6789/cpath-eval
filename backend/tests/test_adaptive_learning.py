@@ -1,7 +1,7 @@
 """Adaptive routes use isolated real SQL grades and explicit test_mock facts only."""
 
 from copy import deepcopy
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import delete, func, select
@@ -91,6 +91,10 @@ def test_get_is_read_only_default_and_rejects_other_course_or_role(client, heade
     assert [u["status"] for u in plan["units"]] == ["current", "locked"]
     assert plan["summary"] == dict(total=2, completed=0, available=1, needs_content=0)
     assert plan["units"][0]["evidence"]["attempts"] == 0
+    assert plan["learning_contract"]["progress"] == "current_round_activity"
+    assert plan["learning_contract"]["ability"] == "uncalibrated_evidence_estimate"
+    assert plan["learning_contract"]["course_goal_attainment"] == "not_evaluated"
+    assert plan["units"][0]["follow_up"]["state"] == "none"
     assert plan["notices"] and plan["evidence_note"]
     assert client.get(ROOT, headers=headers("teacher")).status_code == 403
     assert client.get(ROOT, headers=student, params=dict(expected_edition_id="stale")).status_code == 409
@@ -314,20 +318,21 @@ def test_teacher_overview_isolates_same_course_classes_and_counts_each_student_o
     endpoint = f"/api/v1/teacher/courses/{COURSE}/adaptive-overview"
     teacher, other = headers("teacher"), headers("teacher2")
     own = client.get(endpoint, headers=teacher).json()["data"]
-    assert own["summary"] == dict(students=1, started=0, needs_support=0)
+    assert own["summary"] == dict(students=1, started=0, needs_support=0, needs_attention=0, pending_reassessment=0)
     assert [student["id"] for student in own["students"]] == ["student"]
     assert own["students"][0]["status"] == "not_started" and own["students"][0]["level"] is None
     assert own["gaps"] == []
     foreign = client.get(endpoint, headers=other).json()["data"]
-    assert foreign["summary"] == dict(students=1, started=1, needs_support=1)
+    assert foreign["summary"] == dict(students=1, started=1, needs_support=1, needs_attention=1, pending_reassessment=0)
     assert [student["id"] for student in foreign["students"]] == ["student2"]
     assert foreign["gaps"][0]["students"] == 1
     assert client.get(endpoint, headers=teacher, params=dict(class_id="adaptive-other-teacher")).status_code == 404
     assert client.get(endpoint, headers=other, params=dict(class_id="class-demo")).status_code == 404
     empty = client.get(endpoint, headers=teacher, params=dict(class_id="adaptive-empty")).json()["data"]
-    assert empty["students"] == [] and empty["summary"] == dict(students=0, started=0, needs_support=0)
+    assert empty["students"] == [] and empty["summary"] == dict(
+        students=0, started=0, needs_support=0, needs_attention=0, pending_reassessment=0)
     all_classes = client.get(endpoint, headers=headers("admin")).json()["data"]
-    assert all_classes["summary"] == dict(students=2, started=1, needs_support=1)
+    assert all_classes["summary"] == dict(students=2, started=1, needs_support=1, needs_attention=1, pending_reassessment=0)
 
 
 def test_program_revision_timestamp_and_other_learner_cannot_unlock(client, headers, factory, adaptive_course):
@@ -1162,3 +1167,359 @@ def test_success_on_a_different_check_does_not_hide_an_unresolved_local_error(
     answer(client, student, 1, request="local-real-correction")
     unit = get_plan(client, student)["units"][0]
     assert not unit["ability"]["review_due"] and unit["level"] == "standard"
+
+
+def _follow_up_attempt(db, identifier, at, passed, question="adaptive-q-1", user="student", revision=1):
+    """Explicit test_mock scalar grade, never an external assessment result."""
+    db.add(ObjectiveAttempt(id=identifier, user_id=user, question_id=question, question_revision=revision,
+        request_id="test_mock_" + identifier, request_hash=identifier, created_at=at,
+        result=dict(correct=passed, answer="PRIVATE_FOLLOWUP_SENTINEL")))
+
+
+def _follow_up_question(db, identifier="follow-up-other", knowledge="adaptive-kp-1"):
+    original = db.get(ObjectiveQuestion, "adaptive-q-1")
+    db.add(ObjectiveQuestion(id=identifier, course_id=COURSE, created_by="teacher",
+        question_type="true_false", status="published", revision=1,
+        content={**original.content, "knowledge_ids": [knowledge]},
+        create_request_id="test_mock_" + identifier, create_hash=identifier))
+    db.flush()
+
+
+def test_follow_up_correction_retains_teacher_attention_without_relocking_or_inflating_evidence(
+    client, headers, factory, adaptive_course,
+):
+    student, teacher = headers(), headers("teacher")
+    answer(client, student, 1, correct=False, request="follow-up-initial-failure")
+    initial = get_plan(client, student)["units"][0]
+    assert initial["follow_up"]["state"] == "needs_correction"
+    assert initial["follow_up"]["trigger"]["kind"] == "objective"
+    assert initial["follow_up"]["trigger"]["task_id"] == "adaptive-q-1"
+    answer(client, student, 1, request="follow-up-corrected")
+    plan = get_plan(client, student)
+    unit = plan["units"][0]
+    assert unit["follow_up"]["state"] == "awaiting_independent_check"
+    assert unit["follow_up"]["trigger"] == initial["follow_up"]["trigger"]
+    assert unit["follow_up"]["corrected_at"] and unit["follow_up"]["resolved_by"] is None
+    assert unit["status"] == "completed" and plan["units"][1]["status"] == "current"
+    assert not unit["ability"]["review_due"] and plan["next_action"]["unit_id"] == "adaptive-kp-2"
+    assert unit["ability"]["estimate"] == initial["ability"]["estimate"]
+    assert unit["ability"]["independent_observations"] == 1
+    assert "_retained_events" not in str(plan) and "PRIVATE_FOLLOWUP" not in str(plan)
+    endpoint = f"/api/v1/teacher/courses/{COURSE}/adaptive-overview"
+    overview = client.get(endpoint, headers=teacher).json()["data"]
+    learner = next(item for item in overview["students"] if item["id"] == "student")
+    assert not learner["needs_support"] and learner["needs_attention"]
+    assert learner["support_concepts"] == learner["review_due_count"] == 0
+    assert learner["pending_reassessment_count"] == 1
+    assert overview["summary"]["needs_support"] == 0
+    assert overview["summary"]["needs_attention"] == overview["summary"]["pending_reassessment"] == 1
+    gap = next(item for item in overview["gaps"] if item["knowledge_id"] == "adaptive-kp-1")
+    assert gap["students"] == gap["pending_reassessment_students"] == 1
+    assert gap["support_students"] == gap["review_due_students"] == 0
+    assert get_plan(client, headers("student2"))["units"][0]["follow_up"]["state"] == "none"
+    add_foreign_teacher(factory)
+    assert client.get(endpoint, headers=headers("teacher2")).status_code == 404
+
+
+def test_follow_up_sees_failure_after_same_day_pass_and_keeps_first_correction_outside_recent_window(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    with factory() as db:
+        _follow_up_attempt(db, "follow-up-prior-pass", at - timedelta(hours=3), True)
+        _follow_up_attempt(db, "follow-up-unmodeled-failure", at - timedelta(hours=2), False)
+        corrected_at = at - timedelta(hours=1)
+        _follow_up_attempt(db, "follow-up-first-correction", corrected_at, True)
+        for index in range(20):
+            _follow_up_attempt(db, f"follow-up-exposed-repeat-{index}", corrected_at + timedelta(minutes=index + 1), True)
+        db.commit()
+    unit = get_plan(client, headers())["units"][0]
+    follow_up = unit["follow_up"]
+    assert follow_up["state"] == "awaiting_independent_check"
+    assert follow_up["trigger"]["id"] == "follow-up-unmodeled-failure"
+    assert follow_up["corrected_at"] == corrected_at.isoformat() and follow_up["resolved_by"] is None
+    assert unit["ability"]["independent_observations"] == 1
+    assert unit["status"] == "completed" and unit["evidence"]["attempts"] == 23
+
+
+def test_follow_up_new_different_check_resolves_after_correction_but_not_before_or_in_other_concept(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student = headers()
+    with factory() as db:
+        _follow_up_question(db)
+        _follow_up_attempt(db, "follow-up-local-failure", at - timedelta(hours=3), False)
+        _follow_up_attempt(db, "follow-up-other-before-correction", at - timedelta(hours=2), True,
+                           question="follow-up-other")
+        db.commit()
+    assert get_plan(client, student)["units"][0]["follow_up"]["state"] == "needs_correction"
+    with factory() as db:
+        _follow_up_attempt(db, "follow-up-local-correction", at - timedelta(hours=1), True)
+        _follow_up_attempt(db, "follow-up-unrelated-concept", at - timedelta(minutes=40), True, question="adaptive-q-2")
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert unit["follow_up"]["state"] == "awaiting_independent_check"
+    with factory() as db:
+        _follow_up_question(db, "follow-up-new-check")
+        _follow_up_attempt(db, "follow-up-independent-success", at - timedelta(minutes=20), True,
+                           question="follow-up-new-check")
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert unit["follow_up"]["state"] == "independently_checked"
+    assert unit["follow_up"]["resolved_by"] == dict(kind="objective", id="follow-up-independent-success",
+        task_id="follow-up-new-check", at=(at - timedelta(minutes=20)).isoformat())
+    assert "一次独立检查" in unit["follow_up"]["reason"]
+    assert unit["ability"]["estimate"] < 0.75
+    overview = client.get(f"/api/v1/teacher/courses/{COURSE}/adaptive-overview", headers=headers("teacher")).json()["data"]
+    learner = next(item for item in overview["students"] if item["id"] == "student")
+    assert not learner["needs_attention"] and learner["pending_reassessment_count"] == 0
+
+
+def test_follow_up_uses_retained_24h_events_and_same_item_spacing_from_first_correction(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student = headers()
+    failed_at, corrected_at = at - timedelta(days=2, hours=1), at - timedelta(hours=23)
+    with factory() as db:
+        _follow_up_question(db)
+        _follow_up_attempt(db, "follow-up-original-error", failed_at, False)
+        _follow_up_attempt(db, "follow-up-anchor", corrected_at, True)
+        # Both are SQL daily candidates, but the latter is within 24h of the
+        # former and is discarded by estimate; raw candidates cannot resolve.
+        _follow_up_attempt(db, "follow-up-other-previous-day", at - timedelta(hours=23, minutes=30), True,
+                           question="follow-up-other")
+        _follow_up_attempt(db, "follow-up-other-too-soon", at - timedelta(hours=11), True, question="follow-up-other")
+        db.commit()
+    assert get_plan(client, student)["units"][0]["follow_up"]["state"] == "awaiting_independent_check"
+    with factory() as db:
+        _follow_up_attempt(db, "follow-up-same-too-soon", at - timedelta(hours=1), True)
+        db.commit()
+    assert get_plan(client, student)["units"][0]["follow_up"]["state"] == "awaiting_independent_check"
+    later = at + timedelta(days=1)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: later)
+    with factory() as db:
+        _follow_up_attempt(db, "follow-up-spaced-success", later - timedelta(hours=1), True)
+        _follow_up_attempt(db, "follow-up-later-practice", later - timedelta(minutes=30), True)
+        db.commit()
+    follow_up = get_plan(client, student)["units"][0]["follow_up"]
+    assert follow_up["state"] == "independently_checked"
+    assert follow_up["corrected_at"] == corrected_at.isoformat()
+    assert follow_up["resolved_by"]["id"] == "follow-up-spaced-success"
+
+
+def test_follow_up_new_failure_reopens_and_current_question_revision_excludes_old_episode(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student = headers()
+    with factory() as db:
+        _follow_up_attempt(db, "follow-up-old-error", at - timedelta(hours=3), False)
+        _follow_up_attempt(db, "follow-up-old-correction", at - timedelta(hours=2), True)
+        _follow_up_attempt(db, "follow-up-latest-error", at - timedelta(hours=1), False)
+        db.commit()
+    follow_up = get_plan(client, student)["units"][0]["follow_up"]
+    assert follow_up["state"] == "needs_correction" and follow_up["trigger"]["id"] == "follow-up-latest-error"
+    assert follow_up["corrected_at"] is None and follow_up["resolved_by"] is None
+    with factory() as db:
+        db.get(ObjectiveQuestion, "adaptive-q-1").revision = 2
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert unit["follow_up"]["state"] == "none" and unit["follow_up"]["trigger"] is None
+    assert unit["ability"]["estimate"] is None and unit["evidence"]["attempts"] == 0
+
+
+def test_follow_up_programming_excludes_compile_mock_service_and_obsolete_facts(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student = headers()
+    with factory() as db:
+        head = db.get(CourseEdition, EDITION)
+        head.payload = {**head.payload, "resources": [dict(kind="problem", target_id="problem-001",
+            knowledge_ids=["adaptive-kp-1"], visibility="student", source=SOURCE)]}
+        db.get(Problem, "problem-001").updated_at = at - timedelta(hours=4)
+        for identifier, status, mode, hours in [
+            ("obsolete-error", "wrong_answer", "judge0", 5), ("mock-error", "wrong_answer", "test_mock", 3),
+            ("service-error", "service_error", "judge0", 2), ("compile-only", "compile_error", "judge0", 1),
+        ]:
+            db.add(Submission(id=identifier, user_id="student", problem_id="problem-001",
+                code="test_mock persisted outcome", code_hash=identifier, status=status, judge_mode=mode,
+                pass_ratio=0, created_at=at - timedelta(hours=hours)))
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert unit["execution_support"] and unit["follow_up"]["state"] == "none"
+    assert unit["ability"]["independent_observations"] == 0
+    with factory() as db:
+        for identifier, status, minutes in [
+            ("program-error", "wrong_answer", 50), ("program-correction", "accepted", 40),
+            ("program-compile-after", "compile_error", 30),
+        ]:
+            db.add(Submission(id=identifier, user_id="student", problem_id="problem-001",
+                code="test_mock persisted outcome", code_hash=identifier, status=status, judge_mode="judge0",
+                pass_ratio=1 if status == "accepted" else 0, created_at=at - timedelta(minutes=minutes)))
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert unit["execution_support"] and unit["follow_up"]["state"] == "awaiting_independent_check"
+    assert unit["follow_up"]["trigger"]["id"] == "program-error"
+    assert unit["follow_up"]["trigger"]["kind"] == "programming"
+    assert unit["follow_up"]["corrected_at"] == (at - timedelta(minutes=40)).isoformat()
+    with factory() as db:
+        db.get(Problem, "problem-001").updated_at = at - timedelta(minutes=20)
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert not unit["execution_support"] and unit["follow_up"]["state"] == "none"
+
+
+def test_follow_up_keeps_another_uncorrected_error_and_deduplicates_teacher_concept_counts(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student, teacher = headers(), headers("teacher")
+    with factory() as db:
+        _follow_up_question(db, "follow-up-second-error")
+        _follow_up_question(db, "follow-up-first-verification")
+        _follow_up_attempt(db, "follow-up-first-error", at - timedelta(hours=5), False)
+        _follow_up_attempt(db, "follow-up-second-error-event", at - timedelta(hours=4), False,
+                           question="follow-up-second-error")
+        _follow_up_attempt(db, "follow-up-first-error-corrected", at - timedelta(hours=3), True)
+        _follow_up_attempt(db, "follow-up-first-error-verified", at - timedelta(hours=2), True,
+                           question="follow-up-first-verification")
+        db.commit()
+    follow_up = get_plan(client, student)["units"][0]["follow_up"]
+    assert follow_up["state"] == "needs_correction" and follow_up["trigger"]["id"] == "follow-up-second-error-event"
+    with factory() as db:
+        _follow_up_attempt(db, "follow-up-second-error-corrected", at - timedelta(hours=1), True,
+                           question="follow-up-second-error")
+        db.commit()
+    follow_up = get_plan(client, student)["units"][0]["follow_up"]
+    assert follow_up["state"] == "awaiting_independent_check"
+    assert follow_up["trigger"]["id"] == "follow-up-second-error-event"
+    overview = client.get(f"/api/v1/teacher/courses/{COURSE}/adaptive-overview", headers=teacher).json()["data"]
+    learner = next(item for item in overview["students"] if item["id"] == "student")
+    assert learner["pending_reassessment_count"] == 1 and not learner["needs_support"]
+    gap = next(item for item in overview["gaps"] if item["knowledge_id"] == "adaptive-kp-1")
+    assert gap["students"] == gap["pending_reassessment_students"] == 1
+    with factory() as db:
+        _follow_up_question(db, "follow-up-final-verification")
+        _follow_up_attempt(db, "follow-up-final-verified", at - timedelta(minutes=30), True,
+                           question="follow-up-final-verification")
+        db.commit()
+    follow_up = get_plan(client, student)["units"][0]["follow_up"]
+    assert follow_up["state"] == "independently_checked" and follow_up["resolved_by"]["id"] == "follow-up-final-verified"
+
+
+@pytest.mark.parametrize("spacing_seconds,expected", [
+    (24 * 60 * 60 - 1, "awaiting_independent_check"), (24 * 60 * 60, "independently_checked"),
+])
+def test_follow_up_same_item_requires_full_24h_after_correction_even_when_posterior_retains_it(
+    client, headers, factory, adaptive_course, monkeypatch, spacing_seconds, expected,
+):
+    corrected_at = datetime(2026, 11, 28, 9, tzinfo=timezone.utc)
+    at = corrected_at + timedelta(days=1, hours=1)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    with factory() as db:
+        _follow_up_attempt(db, "follow-up-boundary-failure", corrected_at - timedelta(hours=1), False)
+        _follow_up_attempt(db, "follow-up-boundary-correction", corrected_at, True)
+        _follow_up_attempt(db, "follow-up-boundary-check", corrected_at + timedelta(seconds=spacing_seconds), True)
+        db.commit()
+    unit = get_plan(client, headers())["units"][0]
+    assert unit["ability"]["independent_observations"] == 2
+    assert unit["follow_up"]["state"] == expected
+    assert unit["follow_up"]["corrected_at"] == corrected_at.isoformat()
+    if expected == "independently_checked":
+        assert unit["follow_up"]["resolved_by"]["id"] == "follow-up-boundary-check"
+    else:
+        assert unit["follow_up"]["resolved_by"] is None
+
+
+def test_follow_up_programming_identical_code_does_not_resolve_but_spaced_new_code_does(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student = headers()
+    with factory() as db:
+        head = db.get(CourseEdition, EDITION)
+        head.payload = {**head.payload, "resources": [dict(kind="problem", target_id="problem-001",
+            knowledge_ids=["adaptive-kp-1"], visibility="student", source=SOURCE)]}
+        db.get(Problem, "problem-001").updated_at = at - timedelta(days=4)
+        for identifier, status, code_hash, stamp in [
+            ("follow-up-code-error", "wrong_answer", "failed-code", at - timedelta(days=3)),
+            ("follow-up-code-correction", "accepted", "corrected-code", at - timedelta(days=2)),
+            ("follow-up-code-identical", "accepted", "corrected-code", at - timedelta(hours=1)),
+        ]:
+            db.add(Submission(id=identifier, user_id="student", problem_id="problem-001", code="test_mock code",
+                code_hash=code_hash, judge_mode="judge0", status=status, pass_ratio=1 if status == "accepted" else 0,
+                created_at=stamp))
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert unit["follow_up"]["state"] == "awaiting_independent_check"
+    assert unit["ability"]["independent_observations"] == 2
+    with factory() as db:
+        db.add(Submission(id="follow-up-code-independent", user_id="student", problem_id="problem-001",
+            code="test_mock independent code", code_hash="fresh-code", judge_mode="judge0", status="accepted",
+            pass_ratio=1, created_at=at - timedelta(minutes=30)))
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert unit["follow_up"]["state"] == "independently_checked"
+    assert unit["follow_up"]["resolved_by"]["kind"] == "programming"
+    assert unit["follow_up"]["resolved_by"]["id"] == "follow-up-code-independent"
+
+
+def test_follow_up_independent_success_can_clear_attention_despite_low_estimate(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    with factory() as db:
+        # Several independent low-difficulty failures keep the posterior low;
+        # the follow-up projection still follows public events, not a cutoff.
+        for index in range(8):
+            qid = f"follow-up-low-{index}"
+            _follow_up_question(db, qid)
+            question = db.get(ObjectiveQuestion, qid)
+            question.question_type = "fill_blank"
+            question.content = dict(kind="fill_blank", title="test_mock low difficulty", prompt="test_mock",
+                blanks=[dict(accepted_answers=["test_mock"])], knowledge_ids=["adaptive-kp-1"],
+                section_id="adaptive-section-1", difficulty=1, explanation="test_mock")
+            _follow_up_attempt(db, f"follow-up-low-error-{index}", at - timedelta(hours=3), False, question=qid)
+            _follow_up_attempt(db, f"follow-up-low-correction-{index}", at - timedelta(hours=2), True, question=qid)
+        _follow_up_question(db, "follow-up-low-new-check")
+        _follow_up_attempt(db, "follow-up-low-independent", at - timedelta(hours=1), True,
+                           question="follow-up-low-new-check")
+        db.commit()
+    student, teacher = headers(), headers("teacher")
+    unit = get_plan(client, student)["units"][0]
+    assert unit["ability"]["estimate"] < 0.3
+    assert unit["follow_up"]["state"] == "independently_checked"
+    overview = client.get(f"/api/v1/teacher/courses/{COURSE}/adaptive-overview", headers=teacher).json()["data"]
+    learner = next(item for item in overview["students"] if item["id"] == "student")
+    assert not learner["needs_attention"] and learner["pending_reassessment_count"] == 0
+
+
+def test_follow_up_rechecks_expired_independent_evidence_without_relocking_historical_progress(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student = headers()
+    with factory() as db:
+        _follow_up_attempt(db, "follow-up-expiry-error", at - timedelta(days=3), False)
+        _follow_up_attempt(db, "follow-up-expiry-correction", at - timedelta(days=2), True)
+        _follow_up_attempt(db, "follow-up-expiry-check", at - timedelta(days=1), True)
+        db.commit()
+    unit = get_plan(client, student)["units"][0]
+    assert unit["follow_up"]["state"] == "independently_checked" and unit["status"] == "completed"
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at + timedelta(days=181))
+    unit = get_plan(client, student)["units"][0]
+    assert unit["follow_up"]["state"] == "awaiting_independent_check" and unit["status"] == "completed"
+    assert unit["follow_up"]["resolved_by"] is None and "过期" in unit["follow_up"]["reason"]
+    assert unit["ability"]["estimate"] is None and unit["ability"]["independent_observations"] == 0

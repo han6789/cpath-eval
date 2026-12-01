@@ -10,6 +10,7 @@ import type { User } from "../../types";
 import { LEVEL_LABEL, MODE_LABEL, planHref, saveAdaptivePlan, useAdaptiveLearner, useAdaptivePlan } from "./api";
 import type { AdaptivePlan, AdaptiveTask, AdaptiveUnit, LearningMode, PlanWrite } from "./api";
 import AbilityEvidence from "./AbilityEvidence";
+import FollowUpEvidence from "./FollowUpEvidence";
 import "./adaptive-learning.css";
 
 const modeDescription = {
@@ -67,6 +68,7 @@ function UnitContent({ unit, plan }: { unit: AdaptiveUnit; plan: AdaptivePlan })
       {unit.execution_support && <p className="learning-content-gap">先订正代码执行问题。编译错误不作为该知识点的独立能力观察。</p>}
       {unit.level && <p className="learning-unit-level"><span className={`learning-level ${unit.level}`}>{unit.level_label || LEVEL_LABEL[unit.level]}</span> {unit.level_reason}</p>}
       <AbilityEvidence ability={unit.ability} title={unit.title} />
+      <FollowUpEvidence followUp={unit.follow_up} title={unit.title} />
       {names.length > 0 && <p className="learning-prerequisites">先修知识：{names.join("、")}</p>}
       {unit.status === "needs_content" && <div className="learning-content-gap" role="status"><strong>本关需要教师补充内容或检查题</strong><p>{unit.reason}</p><small>可以复习已有课程内容；补充完成前，本关不会自动记为通过。</small></div>}
       <div className="learning-unit-actions">{!locked && unit.href && <Link className="secondary" to={unit.href}><BookOpen size={15} />{unit.status === "needs_content" ? "复习已有课程内容" : unit.reading_complete ? "回顾讲解" : "学习这个知识点"}<ArrowRight size={14} /></Link>}
@@ -190,6 +192,7 @@ export function LearningPlanBody({ plan, courseTitle, onRefresh, readError }: { 
       {plan.model && <section className="learning-model-summary"><h2>你的知识证据覆盖</h2><p><strong>{observed} / {plan.summary.total}</strong> 个知识点有独立作答观察</p><p>{due ? `${due} 个知识点到了复习时间` : "暂时没有到期复习"}</p><details><summary>模型与证据口径</summary><p>{plan.model.note}</p><p>{plan.model.evidence_policy}</p><small>{plan.model.version} · 尚未校准</small></details></section>}
       <section className="learning-insight-card"><span className="learning-card-icon"><Sparkles size={20} /></span><h2>这次，按你的节奏来</h2><span className={`learning-level ${plan.level}`}>{plan.level_label || LEVEL_LABEL[plan.level]}</span><p>{plan.reason}</p><div className="learning-level-actions"><button className={plan.preferred_level === "support" ? "selected" : ""} disabled={writingDisabled} aria-pressed={plan.preferred_level === "support"} onClick={() => submit({ preferred_level: "support" })}>我想先打好基础</button><button className={plan.preferred_level !== "support" ? "selected" : ""} disabled={writingDisabled} aria-pressed={plan.preferred_level !== "support"} onClick={() => submit({ preferred_level: "auto" })}>根据表现自动调整</button></div><small>{plan.evidence_note || "难度安排参考真实作答，阅读与聊天不计入能力检查。"}</small></section>
       <section className="learning-progress-card"><h2>一步一步，看见进步</h2><div className="learning-progress-number"><strong>{plan.summary.completed}</strong><span>/ {plan.summary.total} 个知识点</span></div><progress aria-label="本轮知识点完成进度" value={plan.summary.completed} max={plan.summary.total || 1} /><dl><div><dt>可以开始</dt><dd>{plan.summary.available}</dd></div><div><dt>待补充内容</dt><dd>{plan.summary.needs_content}</dd></div></dl><p>这里是学习流程进度，不是考试成绩或能力认证。</p></section>
+      {plan.learning_contract && <section className="learning-model-summary" aria-label="课程目标评价"><h2>课程目标尚未评价</h2><p>{plan.learning_contract.note}</p></section>}
       <section className="learning-tip-card"><Lightbulb size={20} /><h2>卡住也没关系</h2><p>先回顾讲解，再尝试一道基础检查。AI 学伴可以帮你理解当前课程的概念和公开反馈。</p><Link to={`/chat?course=${encodeURIComponent(plan.course_id)}&edition=${encodeURIComponent(plan.edition_id)}`}>请学伴帮我理解<ArrowRight size={14} /></Link><Link to={`/courses/${plan.course_id}/chapters?edition=${plan.edition_id}`}>自由浏览课程目录<ArrowRight size={14} /></Link></section>
       {plan.notices.length > 0 && <section className="learning-notices" aria-label="规划说明"><h2>本次规划说明</h2><ul>{plan.notices.map((notice, i) => <li key={i}>{notice}</li>)}</ul></section>}
     </aside></div>

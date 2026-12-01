@@ -1,0 +1,179 @@
+{
+  "date": "2026-12-01",
+  "source_baseline": "28b6444",
+  "fixture": "test_mock, fresh isolated SQLite, zero initial attempts",
+  "pytest": {
+    "tests": 992,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "pytest_seconds": 349.47,
+  "frontend": {
+    "files": 69,
+    "tests": 662,
+    "passed": 662,
+    "success": true
+  },
+  "ruff": "passed: app seed tests tools postgres_acceptance",
+  "build": "TypeScript/Vite passed; Vite 9.12 seconds; existing large chunks warning remains",
+  "browser": {
+    "run_id": "20261201T055407090Z-3d17867e",
+    "status": "passed",
+    "kind": "real_browser_api",
+    "fixture": "test_mock",
+    "checks": [
+      "fresh course has no invented ability or course goal attainment",
+      "real failed answer appears in both student and teacher support",
+      "same-day correction retains one passed check without adding independent evidence; teacher follow-up remains",
+      "new independent success clears follow-up without claiming mastery or losing completion",
+      "failure after completion reopens support; same-day correction retains completed status and independent counts",
+      "a fresh fill-blank check resolves the reopened episode while completed progress remains",
+      "other learner unchanged; private evidence absent; no page errors or code execution"
+    ],
+    "errors": [],
+    "executionRequests": []
+  },
+  "cleanup": {
+    "credentials_absent": true,
+    "database_retained": true,
+    "updated_at": "2026-12-01T05:54:36.1021799Z",
+    "processes": [
+      {
+        "role": "api",
+        "stopped": true,
+        "pid": 1672
+      },
+      {
+        "role": "web",
+        "stopped": true,
+        "pid": 48416
+      }
+    ],
+    "run_id": "20261201T055407090Z-3d17867e",
+    "environment_restored": true,
+    "issues": []
+  },
+  "visual_review": {
+    "screenshots": 5,
+    "result": "correction, fresh independent check, and completed-unit regression checked on actual screenshots"
+  },
+  "not_accepted": [
+    "real elapsed 24h or 180-day follow-up; controlled test_mock time tests only",
+    "Judge0 reacceptance in stage2; deliberately disabled, stage1 evidence remains separate",
+    "teaching tasks, durable teacher intervention records, course goal dimensions",
+    "production deployment, capacity, long-term classroom calibration and learning outcomes"
+  ],
+  "evidence": [
+    {
+      "path": "output/verification/optimization-stage2/backend-pytest.xml",
+      "sha256": "29253a8393b8733740eb9bfa779ab8bf6f22a8a68aac0573ca3ca40a2bd45db7",
+      "bytes": 156288
+    },
+    {
+      "path": "output/verification/optimization-stage2/backend-pytest.log",
+      "sha256": "f37f09292715ef79344e7c3f02ff229e4bed149b937866f9f817c803856556e1",
+      "bytes": 1264
+    },
+    {
+      "path": "output/verification/optimization-stage2/ruff.log",
+      "sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0",
+      "bytes": 20
+    },
+    {
+      "path": "output/verification/optimization-stage2/frontend-tests.json",
+      "sha256": "7d5cb4dd3113f7a8f8d45dac5d2ccbaab54f5d96cd454e781cafb73f7ee4afff",
+      "bytes": 216365
+    },
+    {
+      "path": "output/verification/optimization-stage2/frontend-tests.log",
+      "sha256": "9d92f38c6e367b769ce059e8c3ff19d2720e3bf24d0016c07db743a2e8655532",
+      "bytes": 28038
+    },
+    {
+      "path": "output/verification/optimization-stage2/frontend-build.log",
+      "sha256": "3c3266d2adf5abe30fc26dce20ce8e4243fbd668c1ab67e19e4c0bba56e7bb7b",
+      "bytes": 7422
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/run-results.json",
+      "sha256": "928e9c8a3ee4bf8a3a270ce5d8f86f86ba5218a30799481fc5c85ac19d8b7739",
+      "bytes": 386
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/browser-results.json",
+      "sha256": "0e7b99646b0352468b6085ccae3bd946d019307e78ab570ac5a347e02057e31f",
+      "bytes": 836
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/cleanup.json",
+      "sha256": "2b49c20018e0b5c3dea3a97af7e9ca1cc4f8a7d8e0a740a42f2b56d6920fd4a9",
+      "bytes": 394
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/student-corrected.json",
+      "sha256": "04ec63142780c35dbff6f7076af9c0c922f29ac1c157e591b424b18bbbe555f6",
+      "bytes": 15070
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/student-independent-check.json",
+      "sha256": "9c90b275dddf12fee6a54e9ad46c6ddad1c7872c6ab99aa9dea6e8e6c7637cc4",
+      "bytes": 15008
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/teacher-pending.json",
+      "sha256": "415592dd8e2372f9b0cc5ff58b6d8f858d4474ce347561e42bfeb6be67f82467",
+      "bytes": 3554
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/teacher-resolved.json",
+      "sha256": "cbd4e467843bc8e5682582122a9e4492a88086cdc029a44712471f431d901892",
+      "bytes": 2753
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/student-completed-correction.json",
+      "sha256": "08c640fb342bee86c1944d866e823b9b1f2ee13aefdfa30bb9f0f2876008e7b5",
+      "bytes": 15024
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/teacher-completed-pending.json",
+      "sha256": "4d7f8a9ccb4a49e2ccc76041cf77a3300e47acde85e8bf88ad4ec3725bde4116",
+      "bytes": 3548
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/student-completed-independent-check.json",
+      "sha256": "f20c31b1fa5ec0329d381b15203973fb3bfc2d72350fd5582f69253903008cb3",
+      "bytes": 15010
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/teacher-completed-resolved.json",
+      "sha256": "cbd4e467843bc8e5682582122a9e4492a88086cdc029a44712471f431d901892",
+      "bytes": 2753
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/student-corrected.png",
+      "sha256": "44a53d7c625af82f39856cb29142e21139a6fabb9fd4c36bbb2f8a2c57ce47e5",
+      "bytes": 233124
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/student-independent-check.png",
+      "sha256": "cd3fb6f8aedcd40129dacc817471d686a7d3e477028512eed11e0f28834e22ad",
+      "bytes": 265520
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/teacher-pending.png",
+      "sha256": "e0483040006cee7daa950425c80ee4480e67c6bce346535ca94846b040c7d72d",
+      "bytes": 150942
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/student-completed-correction.png",
+      "sha256": "f6a1766e324a1c9a85f387b0d1514624464a7fc3b29be9a25ec2f371bc5df643",
+      "bytes": 271867
+    },
+    {
+      "path": "output/playwright/optimization-stage2/20261201T055407090Z-3d17867e/teacher-completed-pending.png",
+      "sha256": "500ec0488f52a9c74fc0e41792b5e8accb3a658894d304a5dad00f75f4675025",
+      "bytes": 151160
+    }
+  ]
+}

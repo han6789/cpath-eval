@@ -105,6 +105,30 @@ def _evidence(db, user_id, context, round_start=None):
                 ) if event["last_check_at"] else None
                 latest[key] = event
                 totals[key] = dict(attempts=fact["attempts"], correct=fact["correct"] or 0)
+        # Keep a stable correction anchor outside the ten-event display window.
+        # A same-day pass -> failure -> correction may have no model failure at
+        # all, and later successful practice must not move the first correction.
+        scalars = statement.with_only_columns(*(statement.selected_columns[name]
+            for name in ("event_id", "target_id", "at", "passed", "outcome"))).subquery()
+        semantic = select(scalars.c.event_id, scalars.c.target_id, scalars.c.at, scalars.c.passed).where(
+            scalars.c.outcome != "compile_error").subquery()
+        failures = select(semantic, func.row_number().over(partition_by=semantic.c.target_id,
+            order_by=[semantic.c.at.desc(), semantic.c.event_id.desc()]).label("failure_rank")).where(
+                semantic.c.passed.is_not(True)).subquery()
+        triggers = select(failures).where(failures.c.failure_rank == 1).subquery()
+        corrections = select(semantic, func.row_number().over(partition_by=semantic.c.target_id,
+            order_by=[semantic.c.at, semantic.c.event_id]).label("correction_rank")).join(
+                triggers, semantic.c.target_id == triggers.c.target_id).where(
+                    semantic.c.passed.is_(True), or_(semantic.c.at > triggers.c.at,
+                        and_(semantic.c.at == triggers.c.at, semantic.c.event_id > triggers.c.event_id))).subquery()
+        corrected = select(corrections).where(corrections.c.correction_rank == 1).subquery()
+        for fact in db.execute(select(triggers.c.target_id, triggers.c.event_id, triggers.c.at,
+            corrected.c.event_id.label("corrected_event_id"), corrected.c.at.label("corrected_at")).outerjoin(
+                corrected, corrected.c.target_id == triggers.c.target_id)).mappings():
+            key = kind + ":" + fact["target_id"]
+            latest[key]["last_failure"] = dict(key=key, kind=kind, event_id=fact["event_id"], at=_utc(fact["at"]))
+            latest[key]["correction"] = dict(key=key, kind=kind, event_id=fact["corrected_event_id"],
+                at=_utc(fact["corrected_at"])) if fact["corrected_at"] else None
 
     questions = context["questions"]
     if questions:
@@ -210,6 +234,54 @@ def _model_evidence(db, user_id, context, at):
     return events
 
 
+def _follow_up(tasks, latest, ability):
+    """An event-backed follow-up projection, separate from progress and ability.
+
+    Uncorrected errors take precedence over another task's success. Once each
+    error is corrected, a later retained check on this concept can resolve its
+    follow-up. Revisiting that same exposed item additionally needs 24h spacing
+    from the first correction; subsequent practice never shifts that anchor.
+    """
+    def position(event):
+        return event["at"], event["event_id"]
+
+    def reference(event):
+        if event is None:
+            return None
+        kind, task_id = event["key"].split(":", 1)
+        return dict(kind=kind, id=event["event_id"], task_id=task_id, at=event["at"].isoformat())
+
+    episodes = []
+    for task in tasks:
+        fact = latest.get(task["key"], {})
+        trigger, correction = fact.get("last_failure"), fact.get("correction")
+        if trigger is None:
+            continue
+        resolved = None
+        if correction is not None:
+            resolved = next((event for event in ability["_retained_events"] if event["passed"] and
+                position(event) > position(correction) and (event["key"] != task["key"] or
+                    event["at"] - correction["at"] >= timedelta(days=1))), None)
+        state = ("needs_correction" if correction is None else
+                 "awaiting_independent_check" if resolved is None else "independently_checked")
+        episodes.append((state, trigger, correction, resolved))
+    if not episodes:
+        return dict(state="none", reason="当前题目修订没有待跟进的错误记录。", trigger=None,
+                    corrected_at=None, resolved_by=None)
+    priority = {"needs_correction": 0, "awaiting_independent_check": 1, "independently_checked": 2}
+    state = min(episodes, key=lambda item: priority[item[0]])[0]
+    _, trigger, correction, resolved = max((item for item in episodes if item[0] == state),
+                                           key=lambda item: position(item[1]))
+    reasons = {
+        "needs_correction": "最近检查仍需订正；其他题答对不替代这道检查的订正。",
+        "awaiting_independent_check": "已完成订正；当前保留的独立证据中尚无订正后检查，历史独立证据过期时也需重新核对。"
+            "本轮进度保留，可以继续当前学习路线。",
+        "independently_checked": "订正后已通过一次独立检查；这不代表已掌握，后续仍按复习安排回访。",
+    }
+    return dict(state=state, reason=reasons[state], trigger=reference(trigger),
+                corrected_at=correction["at"].isoformat() if correction else None, resolved_by=reference(resolved))
+
+
 def _ordered(data):
     nodes = {n.id: n for n in data.nodes}
 
@@ -293,6 +365,9 @@ def _build(db, user, course_id, head, row=None, context=None):
                 revision=row.revision if row else 0, mode=mode, round=round_number, preferred_level=preferred,
                 round_label=ROUND_LABELS[round_number] if mode == "spiral" else "逐点闯关",
                 evidence_note=EVIDENCE_NOTE, round_started_at=_utc(round_start).isoformat() if round_start else None,
+                learning_contract=dict(progress="current_round_activity", ability="uncalibrated_evidence_estimate",
+                    course_goal_attainment="not_evaluated",
+                    note="本轮流程完成、独立作答证据与课程目标达成分别判断；课程尚未配置必要能力维度，不能凭路线完成确认课程目标达成。"),
                 model=dict(version=learner_model.MODEL_VERSION, method="按知识点的离散贝叶斯能力估计与预测信息选题",
                     calibration="uncalibrated_policy", note=learner_model.POLICY_NOTE,
                     evidence_half_life_days=learner_model.HALF_LIFE_DAYS,
@@ -335,6 +410,7 @@ def _build(db, user, course_id, head, row=None, context=None):
             parent = nodes.get(parent.parent_id)
         selected = [t for t in tasks if node.id in t["knowledge_ids"]]
         ability = learner_model.estimate(selected, observations, at)
+        follow_up = _follow_up(selected, latest, ability)
         local_events = [latest[task["key"]] for task in selected if task["key"] in latest]
         latest_at = max((event["at"] for event in local_events), default=None)
         check_at = max((event["last_check_at"] for event in local_events if event["last_check_at"]), default=None)
@@ -411,6 +487,7 @@ def _build(db, user, course_id, head, row=None, context=None):
             required_checks=required, passed_checks=len(passed_tasks),
             ability=learner_model.public_estimate(ability), level=level, level_label=LEVEL_LABELS[level],
             execution_support=execution_support,
+            follow_up=follow_up,
             level_reason=reason, target_success=target,
             evidence=dict(attempts=sum(totals[k]["attempts"] for k in keys if k in totals),
                           correct=sum(totals[k]["correct"] for k in keys if k in totals and k.startswith("objective:")),
@@ -679,6 +756,8 @@ def overview(db, user, course_id, class_id=None):
                    any(task["latest_check_status"] == "retry" for task in unit["tasks"])]
         code_support = [unit for unit in plan["units"] if unit.get("execution_support")]
         review_due = [unit for unit in plan["units"] if unit["ability"]["review_due"]]
+        pending = [unit for unit in plan["units"] if unit["follow_up"]["state"] == "awaiting_independent_check"]
+        pending_ids = {unit["id"] for unit in pending}
         support_ids, observed_ids = {unit["id"] for unit in support}, {unit["id"] for unit in observed}
         details = "/teacher/analytics?" + urlencode(dict(course=course_id, student=learner.id))
         students.append(dict(id=learner.id, display_name=learner.display_name,
@@ -687,22 +766,26 @@ def overview(db, user, course_id, class_id=None):
             completed=plan["summary"]["completed"], total=plan["summary"]["total"],
             current_title=current["title"] if current and started else None,
             needs_support=bool(support or code_support), review_due_count=len(review_due),
+            needs_attention=bool(support or code_support or pending), pending_reassessment_count=len(pending),
             support_concepts=len(support), observed_concepts=len(observed),
             execution_support_count=len(code_support),
             data_available=not unreadable, detail_href=details, actions=[dict(label="查看学生记录", href=details)]))
         for unit in plan["units"]:
             entry = gaps.setdefault(unit["id"], dict(title=unit["title"], students=0, support_students=0,
                 review_due_students=0, code_support_students=0, observed_students=0, distinct_checks=0,
+                pending_reassessment_students=0,
                 available_checks=len(unit["tasks"]), available_difficulties=sorted({task["difficulty"] for task in unit["tasks"]}),
                 recommended_difficulties=set(), actions=[_teacher_actions(course_id, unit["section_id"])["edit"],
                     _teacher_actions(course_id)["questions"]]))
             needs_support = unit["id"] in support_ids
             due = unit["ability"]["review_due"]
             code_needed = unit.get("execution_support", False)
-            entry["students"] += int(needs_support or due or code_needed)
+            reassessment_needed = unit["id"] in pending_ids
+            entry["students"] += int(needs_support or due or code_needed or reassessment_needed)
             entry["support_students"] += int(needs_support)
             entry["review_due_students"] += int(due)
             entry["code_support_students"] += int(code_needed)
+            entry["pending_reassessment_students"] += int(reassessment_needed)
             entry["observed_students"] += int(unit["id"] in observed_ids)
             entry["distinct_checks"] += unit["ability"]["distinct_items"]
             if needs_support or due:
@@ -710,7 +793,9 @@ def overview(db, user, course_id, class_id=None):
     return dict(version="adaptive-overview.v1", course_id=course_id, edition_id=head.id if head else None,
                 students=students, summary=dict(students=len(students),
                     started=sum(s["status"] == "active" for s in students),
-                    needs_support=sum(s["needs_support"] for s in students)),
+                    needs_support=sum(s["needs_support"] for s in students),
+                    needs_attention=sum(s["needs_attention"] for s in students),
+                    pending_reassessment=sum(s["pending_reassessment_count"] > 0 for s in students)),
                 gaps=[dict(knowledge_id=kid, **{**value, "recommended_difficulties": sorted(value["recommended_difficulties"])})
                       for kid, value in sorted(gaps.items(), key=lambda pair: (-pair[1]["students"], pair[0])) if value["students"]],
                 content_gaps=content_gaps,

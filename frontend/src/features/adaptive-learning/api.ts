@@ -27,6 +27,12 @@ export type AdaptiveTask = {
   latest_outcome?: string | null;
   latest_check_status?: "unattempted" | "retry" | "passed";
 };
+export type EvidenceReference = { kind: string; id: string; task_id: string; at: string };
+export type LearningFollowUp = {
+  state: "none" | "needs_correction" | "awaiting_independent_check" | "independently_checked";
+  reason: string; trigger: EvidenceReference | null; corrected_at: string | null;
+  resolved_by: EvidenceReference | null;
+};
 export type AdaptiveUnit = {
   id: string; title: string; section_id: string | null; href: string | null;
   status: "completed" | "current" | "available" | "locked" | "needs_content";
@@ -37,6 +43,7 @@ export type AdaptiveUnit = {
   ability?: LearnerAbility; level?: LearningLevel; level_label?: string; level_reason?: string;
   target_success?: number;
   execution_support?: boolean;
+  follow_up?: LearningFollowUp;
 };
 export type AdaptivePlan = {
   version: "adaptive-plan.v1"; course_id: string; edition_id: string | null; revision: number;
@@ -47,6 +54,8 @@ export type AdaptivePlan = {
   round_started_at?: string | null; next_action?: LearningAction;
   model?: { version: string; method: string; calibration: "uncalibrated_policy"; note: string;
     evidence_half_life_days: number; evidence_policy: string };
+  learning_contract?: { progress: "current_round_activity"; ability: "uncalibrated_evidence_estimate";
+    course_goal_attainment: "not_evaluated"; note: string };
 };
 export type PlanWrite = {
   edition_id: string; revision: number; mode: LearningMode;
@@ -97,17 +106,17 @@ export const saveAdaptivePlan = async (courseId: string, value: PlanWrite) =>
 
 export type AdaptiveOverview = {
   course_id: string; edition_id: string;
-  summary: { students: number; started: number; needs_support: number };
+  summary: { students: number; started: number; needs_support: number; needs_attention?: number; pending_reassessment?: number };
   students: { id: string; display_name: string; status: "not_started" | "active";
     mode: LearningMode | null; level: LearningLevel | null; completed: number; total: number;
     current_title: string | null; needs_support: boolean; observed_concepts?: number;
     support_concepts?: number; review_due_count?: number; detail_href?: string;
     actions?: { label: string; href: string }[]; data_available?: boolean;
-    execution_support_count?: number }[];
+    execution_support_count?: number; pending_reassessment_count?: number; needs_attention?: boolean }[];
   gaps: { knowledge_id: string; title: string; students: number; support_students?: number;
     review_due_students?: number; observed_students?: number; distinct_checks?: number;
     available_checks?: number; available_difficulties?: number[]; recommended_difficulties?: number[];
-    code_support_students?: number;
+    code_support_students?: number; pending_reassessment_students?: number;
     actions?: { label: string; href: string }[] }[]; notices: string[];
   content_gaps?: { id: string; knowledge_id: string | null; title: string; section_id: string | null;
     kind: "structure" | "reading" | "checks" | "deepening" | "publication"; reason: string;
