@@ -3,6 +3,7 @@ import { teacherHref } from "../../app/navigation";
 import { Badge, Empty, ErrorBox, Loading } from "../../components";
 import AbilityEvidence from "./AbilityEvidence";
 import FollowUpEvidence from "./FollowUpEvidence";
+import { followUpTaskHref } from "../teaching-tasks/api";
 import { MODE_LABEL, useTeacherLearnerPlan, type AdaptiveUnit } from "./api";
 import "./adaptive-learning.css";
 
@@ -46,6 +47,9 @@ export default function TeacherLearnerProfile({ courseId, studentId, classId, ed
           {unit.level_reason && <p>{unit.level_reason}</p>}
           <AbilityEvidence ability={unit.ability} title={unit.title} />
           <FollowUpEvidence followUp={unit.follow_up} title={unit.title} />
+          {unit.follow_up?.trigger && ["needs_correction", "awaiting_independent_check"].includes(unit.follow_up.state)
+            && ["objective", "programming"].includes(unit.follow_up.trigger.kind)
+            && <Link className="text-link" to={followUpTaskHref(plan.course_id, plan.edition_id, studentId, unit.id, unit.follow_up.trigger, classId)}>安排定向跟进 →</Link>}
           {unit.execution_support && <p>该知识点有代码执行问题需要订正；它与知识理解证据分别记录。</p>}
           {!!unit.tasks.length && <details><summary>查看本知识点的公开检查记录</summary><ul>{unit.tasks.map(task => <li key={`${task.kind}:${task.id}`}>{task.title} · 难度 {task.difficulty} · {taskStatus(task, task.round_passed)} · 最近检查{latestLabel[task.latest_check_status || task.latest_status]}{task.recommended ? " · 当前建议检查" : ""}</li>)}</ul></details>}
           <nav><Link className="text-link" to={teacherHref("graph", scope, mapContext)}>在知识地图定位 →</Link><Link className="text-link" to={teacherHref("problems", scope, context)}>查看本课题目 →</Link></nav>

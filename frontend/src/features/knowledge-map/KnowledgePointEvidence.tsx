@@ -4,6 +4,7 @@ import { ErrorBox, Loading } from "../../components";
 import { teacherHref } from "../../app/navigation";
 import AbilityEvidence from "../adaptive-learning/AbilityEvidence";
 import FollowUpEvidence from "../adaptive-learning/FollowUpEvidence";
+import { followUpTaskHref } from "../teaching-tasks/api";
 import { MODE_LABEL, planHref, useAdaptivePlan, useTeacherLearnerPlan } from "../adaptive-learning/api";
 import type { AdaptivePlan, AdaptiveUnit, TeacherLearnerPlan } from "../adaptive-learning/api";
 import "../adaptive-learning/adaptive-learning.css";
@@ -15,8 +16,8 @@ const statusLabel: Record<AdaptiveUnit["status"], string> = {
 type Scope = { course: string; edition: string; node: string };
 type TeacherScope = Scope & { student: string; classId: string | null };
 
-function PointEvidence({ plan, node, student, detailHref }: {
-  plan: AdaptivePlan; node: string; student?: string; detailHref?: string;
+function PointEvidence({ plan, node, student, detailHref, studentId, classId }: {
+  plan: AdaptivePlan; node: string; student?: string; detailHref?: string; studentId?: string; classId?: string | null;
 }) {
   const unit = plan.units.find(item => item.id === node);
   if (!unit) return <p role="status">当前发布版的学习规划中没有该知识点，暂不展示个人学习证据。</p>;
@@ -27,6 +28,9 @@ function PointEvidence({ plan, node, student, detailHref }: {
     <p>本轮通过 {unit.passed_checks} / {unit.required_checks} 项检查</p>
     <AbilityEvidence ability={unit.ability} title={unit.title} />
     <FollowUpEvidence followUp={unit.follow_up} title={unit.title} />
+    {studentId && unit.follow_up?.trigger && ["needs_correction", "awaiting_independent_check"].includes(unit.follow_up.state)
+      && ["objective", "programming"].includes(unit.follow_up.trigger.kind)
+      && <Link className="km-child" to={followUpTaskHref(plan.course_id, plan.edition_id, studentId, unit.id, unit.follow_up.trigger, classId)}>安排定向跟进 →</Link>}
     {unit.execution_support && <p>需要订正代码执行问题；编译错误不计入知识能力观察。</p>}
     {!!unit.prerequisite_ids.length && <><h3>学习路线中的先修要求</h3><ul>{unit.prerequisite_ids.map(id => {
       const prerequisite = plan.units.find(item => item.id === id);
@@ -58,7 +62,7 @@ function TeacherPointEvidence({ course, edition, node, student, classId }: Teach
   if (query.isLoading) return <Loading />;
   const extra = new URLSearchParams({ student, map_node: node });
   if (classId) extra.set("class", classId);
-  return plan ? <PointEvidence plan={plan} node={node} student={plan.subject.display_name}
+  return plan ? <PointEvidence plan={plan} node={node} student={plan.subject.display_name} studentId={student} classId={classId}
     detailHref={teacherHref("overview", { courseId: course, editionId: edition }, extra)} />
     : <p role="status">暂时无法读取该生学习证据。</p>;
 }

@@ -1,0 +1,304 @@
+{
+  "date": "2026-12-03",
+  "stage": "4",
+  "status": "accepted_isolated",
+  "source_baseline": "ae24ca0",
+  "branch": "codex/product-refactor",
+  "fixture": "test_mock with fresh isolated SQLite, no initial attempts, no teaching task, and no invented course-goal attainment",
+  "backend": {
+    "environment": "Miniconda cpatheval",
+    "full_suite": {
+      "tests": 1056,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 1056,
+      "seconds": 398.669
+    },
+    "stage4_follow_up": {
+      "tests": 18,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 18,
+      "seconds": 10.496
+    },
+    "migration_regression": {
+      "status": "passed_in_isolated_tests",
+      "scope": "0020 to 0021 to 0020 preserves existing rows; follow-up regression included in stage4_follow_up; no formal database migration"
+    },
+    "ruff": "passed: app, tests, seed, tools, postgres_acceptance"
+  },
+  "frontend": {
+    "files": 74,
+    "tests": 716,
+    "passed": 716,
+    "failed": 0,
+    "pending": 0,
+    "build": "TypeScript/Vite passed",
+    "warnings": [
+      "Existing React fixture duplicate-key and two submission-query fixture warnings, jsdom performance suggestion, and Vite chart/CodeEditor chunks over 500 kB remain."
+    ]
+  },
+  "browser": {
+    "run_id": "20261202T153908905Z-0db2fbe1",
+    "status": "passed",
+    "kind": "real_browser_api",
+    "browser": "Chrome",
+    "fixture": "test_mock",
+    "checks_passed": 8,
+    "checks": [
+      "fresh learner has no attempts, no task, and no invented course-goal attainment",
+      "teacher discovers an actual original-page error in the profile and map, then publishes an exactly scoped fixed-trigger task without changing learning evidence",
+      "non-target learner, other teacher, and learner-role writes are denied; closure before correction is rejected",
+      "same-item correction completes task activity while preserving the fixed error, Bayesian observations, and pending independent-check action",
+      "a distinct new-item success adds one independent observation, advances the original checkpoint, and enables teacher feedback",
+      "teacher closes from independently checked evidence; idempotent replay is stable, altered content and stale revision fail, and learning facts remain identical",
+      "student reads the same persisted feedback and review time; non-target learner cannot retrieve it",
+      "a later real failure appears as new adaptive difficulty while the original trigger and closed feedback remain intact"
+    ],
+    "errors": [],
+    "execution_requests": [],
+    "boundaries": [
+      "Real Chrome with real Uvicorn/Vite and production APIs in a fresh explicitly test_mock SQLite; zero initial attempts, no seeded grades, and no network interception.",
+      "The browser performs actual objective-page failures and successes. Teacher publication, student actions, and feedback use the real UI and API; supplementary permission, early-close, idempotency, and revision probes use real APIs.",
+      "Evidence JSON contains allow-listed public references and metric snapshots, never credentials, submitted answers, request bodies, code, hidden tests, or private model events.",
+      "Judge0, worker, LLM, and Embedding are disabled. This objective-task scenario does not replace stage 1 live Judge0 evidence or establish classroom learning effects or production capacity.",
+      "Course replacement, roster epoch changes, and question revision invalidation are covered by backend automation rather than this browser scenario."
+    ],
+    "visual_review": {
+      "generated_screenshots": 11,
+      "reviewed_screenshots": 3,
+      "files": [
+        "05-activity-completed-independent-check-remains.png",
+        "08-teacher-feedback-closed.png",
+        "09-student-reads-persisted-teacher-feedback.png"
+      ],
+      "directory": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1",
+      "result": "Reviewed pending independent reassessment, teacher feedback closure, and persisted student feedback in this final run. The earlier successful run had all 11 screenshots reviewed."
+    }
+  },
+  "cleanup": {
+    "run_id": "20261202T153908905Z-0db2fbe1",
+    "api_and_web_stopped": true,
+    "temporary_credentials_absent": true,
+    "environment_restored": true,
+    "database_retained_as_isolated_evidence": true,
+    "issues": []
+  },
+  "attempt_history": [
+    {
+      "run_id": "20261202T144324618Z-de8db404",
+      "status": "failed_script_scope_assumption",
+      "checks_passed_before_failure": 1,
+      "reason": "The browser script treated the course-level map path as a student-scope query parameter. The script now checks the actual course route and carries learner scope through the profile entry.",
+      "cleanup": "API/Web stopped, temporary credentials absent, environment restored, issues=[]"
+    },
+    {
+      "run_id": "20261202T144826431Z-65eb9d3b",
+      "status": "failed_time_varying_assertion",
+      "checks_passed_before_failure": 3,
+      "reason": "The assertion compared a time-varying ability state label. It now compares the posterior value and evidence counts required by the contract; the final run still verifies that correction does not add independent evidence.",
+      "cleanup": "API/Web stopped, temporary credentials absent, environment restored, issues=[]"
+    },
+    {
+      "run_id": "20261202T144945671Z-79d03a7c",
+      "status": "passed_prior_to_final_CAS_regression",
+      "checks_passed": 8,
+      "screenshots_reviewed": 11,
+      "cleanup": "API/Web stopped, temporary credentials absent, environment restored, issues=[]"
+    },
+    {
+      "run_id": "backend-conda-output-forwarding",
+      "status": "unreliable_test_output",
+      "reason": "Windows GBK UnicodeEncodeError in conda output forwarding; reran with the cpatheval interpreter and UTF-8 output. Not counted as acceptance."
+    },
+    {
+      "run_id": "backend-first-CAS-regression",
+      "status": "failed_regression",
+      "reason": "The added test compared SQLAlchemy table object identity and did not intercept an annotated Update. Corrected interception to match Update and table name, asserted one interception, and tested matching request and changed request/payload. Final full suite and targeted 18 tests passed."
+    }
+  ],
+  "not_accepted": [
+    "Production database migration or formal downgrade; migration 0021 was exercised in isolated migration regression only.",
+    "Judge0, worker, LLM, and Embedding execution in this objective-task browser run.",
+    "Long-term calibration, teaching effectiveness, learning gains, production authorization matrix, load capacity, and deployment recovery."
+  ],
+  "evidence": [
+    {
+      "path": "output/verification/optimization-stage4/pytest-full-final.xml",
+      "sha256": "9786c6dae75ed703c366d550ae279ef8bb67ae133579096b9dbd5cad89be02c9",
+      "bytes": 165644
+    },
+    {
+      "path": "output/verification/optimization-stage4/pytest-full-final.log",
+      "sha256": "67eb00d5c986d08674a07bb3c071f4186e2e6672a9fe51d56f78f375b6782367",
+      "bytes": 1349
+    },
+    {
+      "path": "output/verification/optimization-stage4/ruff-final.log",
+      "sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0",
+      "bytes": 20
+    },
+    {
+      "path": "output/verification/optimization-stage4/frontend-tests-full.log",
+      "sha256": "cf5057740bb49bcaa1ac5915df53fa19a0c6fad0e5a6df95c5df75d7ab1fff92",
+      "bytes": 577
+    },
+    {
+      "path": "output/verification/optimization-stage4/frontend-build.log",
+      "sha256": "639438af539cdd067246ce6d06053fb66172c4d5f0d495d9b4d1a6b5278a7753",
+      "bytes": 7754
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/browser-results.json",
+      "sha256": "42bbae9b0dcc6f46498e6b72763c2b7ac3e9b220a3ea29e2aec3caebe3f623d5",
+      "bytes": 2527
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/run-results.json",
+      "sha256": "96c1413ff53a16dad256096c6d7a6ef9a3fe4c8b13f05669657597bec28205e2",
+      "bytes": 418
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/cleanup.json",
+      "sha256": "c92ff23cdaa9a2bc07f81420b8de8c781be2a0f0efcf3c0f1229355063199874",
+      "bytes": 395
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/fresh-learning.json",
+      "sha256": "6504ff464e560d4514d8394cfd1e5368ebdc3099c2d625854409c14a1cb58152",
+      "bytes": 2824
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/fixed-error-task-published.json",
+      "sha256": "45a85201c0b6418bf89366ff752952ae16c1167f585600747847524c6b967e74",
+      "bytes": 1476
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/corrected-activity-not-independent.json",
+      "sha256": "45ebd063d66052f6cb676bba73e0c6b8f943dec8db81864b71e32dff3be43411",
+      "bytes": 4895
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/independent-success-awaits-feedback.json",
+      "sha256": "efeba8579b5c7335f0935cdd20d043e7eecbdd4468afadcbbea13fec69ea4628",
+      "bytes": 4499
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/teacher-feedback-closed.json",
+      "sha256": "71dd676569239cddf4fa9855253d7394e9e986241a1c4aaa0225d49d063a263e",
+      "bytes": 9210
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/student-feedback-visible.json",
+      "sha256": "87c9e726d81fb1e9352e5948b3aa419ef9c0f2bc7c602656b5acd8f8d1e01520",
+      "bytes": 1053
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/new-difficulty-preserves-closed-history.json",
+      "sha256": "3ea3be838ed660cdea733239851215c6dfdde6b3b109bd4951aad86b298138b7",
+      "bytes": 5252
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/permission-and-conflict-results.json",
+      "sha256": "efe43980bf81856fac3e7d3755c2e1ddc5c3de5cb0e5109ac8efe8e9c9f4b9f8",
+      "bytes": 314
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/01-teacher-discovers-real-difficulty.png",
+      "sha256": "afdf13e291f731abebc04a71ad2ac3d67e15baf13ac175c4f6ff72f155693389",
+      "bytes": 275208
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/02-map-targets-the-same-learner-and-error.png",
+      "sha256": "ab2ec03e1f01cd9cb881f91187b85790b2258a258fb29cd43551d17b968c0881",
+      "bytes": 174412
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/03-teacher-published-fixed-error-task.png",
+      "sha256": "fafa42af0c47847057f8a25979b0189abba1fa5302169ed098f5526085f348a3",
+      "bytes": 198297
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/04-student-receives-correction-task.png",
+      "sha256": "bc15c048448098a92d0d827f166236b8d5fa516f9afee4ced130a318b4b34037",
+      "bytes": 113376
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/05-activity-completed-independent-check-remains.png",
+      "sha256": "e9abf01e8943cbf84aac6f413ff141d86d9e77c89af5d39972585229558e001c",
+      "bytes": 122027
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/06-independent-success-awaits-teacher-feedback.png",
+      "sha256": "4b85d57fbf28706928a400559cdf6d7aa2f9fe6271486ddabdfe549713e3642f",
+      "bytes": 125710
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/07-teacher-checks-real-independent-evidence.png",
+      "sha256": "2a0d4d6c94f0c88fab4271b0a1cd20e7907b007a562b30bde475d49896d47cef",
+      "bytes": 225950
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/08-teacher-feedback-closed.png",
+      "sha256": "e9da518782fc2026e35bcc68e7329096fe482bf2b1276ed17bf7d675534414b2",
+      "bytes": 231307
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/09-student-reads-persisted-teacher-feedback.png",
+      "sha256": "bc03892496bcf52779eab3e1771d2f8703f39d23cc94ec6d2012f378fb9f54d9",
+      "bytes": 144226
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/10-new-difficulty-keeps-old-feedback.png",
+      "sha256": "bc03892496bcf52779eab3e1771d2f8703f39d23cc94ec6d2012f378fb9f54d9",
+      "bytes": 144226
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T153908905Z-0db2fbe1/11-teacher-sees-new-separate-difficulty.png",
+      "sha256": "299555a138812e7eb580e09224a288448354fc968e1d92c37925f8aafc00402e",
+      "bytes": 292986
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T144324618Z-de8db404/browser-results.json",
+      "sha256": "f5b45945f6c6e6167f81fe86e2cc7a812fa2d1934f0228a873ba6699d7ae6dfa",
+      "bytes": 1473
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T144324618Z-de8db404/run-results.json",
+      "sha256": "30cf0b5483d78048bf8af1c6ca5661fc0296cb3e7ed7a4df353b5cb1204cf2f4",
+      "bytes": 471
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T144324618Z-de8db404/cleanup.json",
+      "sha256": "d0b3a14f17aa5d7819676c87d22bd9b2a3a62e4a01ec10da3a6c2852d2199209",
+      "bytes": 394
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T144826431Z-65eb9d3b/browser-results.json",
+      "sha256": "843175ba83823dbef83a6eb1e98d187d1f9a6257f4c6ff98a55230a13a506ff9",
+      "bytes": 1994
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T144826431Z-65eb9d3b/run-results.json",
+      "sha256": "3fe21042b5b94bc7d5b1012d1b9b60c1de4addbf09df415704bc64542bff3016",
+      "bytes": 471
+    },
+    {
+      "path": "output/playwright/optimization-stage4/20261202T144826431Z-65eb9d3b/cleanup.json",
+      "sha256": "e51e7d4b94ceca63eafce3c3e9c468d04845e9fc5c5d3d72336459d2b6e29812",
+      "bytes": 395
+    },
+    {
+      "path": "output/verification/optimization-stage4/pytest-followups-final.xml",
+      "sha256": "ecc1c394a4a2206d7d02881cee5b34c6757ad48964f4b3392af43f2ff1866ffe",
+      "bytes": 2874
+    },
+    {
+      "path": "output/verification/optimization-stage4/pytest-followups-final.log",
+      "sha256": "ecfad3a025d2aa90588c184f19a2b5a0ee4a03993775834f64a80f9ccab4c17c",
+      "bytes": 207
+    }
+  ]
+}

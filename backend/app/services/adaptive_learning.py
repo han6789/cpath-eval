@@ -15,6 +15,7 @@ from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.algorithms import adaptive as learner_model
+from app.algorithms.follow_up import evaluate_episode, position, reference
 from app.course_contract import parse_curriculum
 from app.models import (
     AdaptiveLearningPlan, CourseLearningProgress,
@@ -242,28 +243,13 @@ def _follow_up(tasks, latest, ability):
     follow-up. Revisiting that same exposed item additionally needs 24h spacing
     from the first correction; subsequent practice never shifts that anchor.
     """
-    def position(event):
-        return event["at"], event["event_id"]
-
-    def reference(event):
-        if event is None:
-            return None
-        kind, task_id = event["key"].split(":", 1)
-        return dict(kind=kind, id=event["event_id"], task_id=task_id, at=event["at"].isoformat())
-
     episodes = []
     for task in tasks:
         fact = latest.get(task["key"], {})
         trigger, correction = fact.get("last_failure"), fact.get("correction")
         if trigger is None:
             continue
-        resolved = None
-        if correction is not None:
-            resolved = next((event for event in ability["_retained_events"] if event["passed"] and
-                position(event) > position(correction) and (event["key"] != task["key"] or
-                    event["at"] - correction["at"] >= timedelta(days=1))), None)
-        state = ("needs_correction" if correction is None else
-                 "awaiting_independent_check" if resolved is None else "independently_checked")
+        state, resolved = evaluate_episode(trigger, correction, ability["_retained_events"])
         episodes.append((state, trigger, correction, resolved))
     if not episodes:
         return dict(state="none", reason="当前题目修订没有待跟进的错误记录。", trigger=None,
@@ -355,9 +341,9 @@ def _context(db, head):
                 tasks=tasks, questions=questions, problems=problems, availability=availability)
 
 
-def _build(db, user, course_id, head, row=None, context=None):
+def _build(db, user, course_id, head, row=None, context=None, *, model_events=None, at=None, ability_cache=None):
     mode, round_number, preferred = (row.mode, row.round, row.preferred_level) if row else ("checkpoint", 1, "auto")
-    at = now()
+    at = at or now()
     # Existing v1 rows have no trustworthy historical boundary. Use their last
     # explicit write as a conservative anchor until the next round transition.
     round_start = (row.round_started_at or row.updated_at) if row and mode == "spiral" and round_number > 1 else None
@@ -383,7 +369,7 @@ def _build(db, user, course_id, head, row=None, context=None):
     ordered, nodes = context["ordered"], context["nodes"]
     prerequisites, invalid = context["prerequisites"], context["invalid"]
     tasks, events, latest, totals = _evidence(db, user.id, context, round_start)
-    observations = _model_evidence(db, user.id, context, at)
+    observations = _model_evidence(db, user.id, context, at) if model_events is None else model_events
     if "progress_by_user" in context:
         progress = context["progress_by_user"].get(user.id)
     else:
@@ -410,6 +396,8 @@ def _build(db, user, course_id, head, row=None, context=None):
             parent = nodes.get(parent.parent_id)
         selected = [t for t in tasks if node.id in t["knowledge_ids"]]
         ability = learner_model.estimate(selected, observations, at)
+        if ability_cache is not None:
+            ability_cache[node.id] = ability
         follow_up = _follow_up(selected, latest, ability)
         local_events = [latest[task["key"]] for task in selected if task["key"] in latest]
         latest_at = max((event["at"] for event in local_events), default=None)

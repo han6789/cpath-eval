@@ -825,3 +825,28 @@ class TeachingTaskRecipient(Record, Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     enrollment_id: Mapped[str] = mapped_column(String(80))
     __table_args__ = (UniqueConstraint("task_id", "user_id"),)
+
+
+class TeachingTaskFollowUp(Record, Base):
+    """A fixed error episode and teacher closure, never a duplicate assessment."""
+
+    __tablename__ = "teaching_task_follow_ups"
+    recipient_id: Mapped[str] = mapped_column(ForeignKey("teaching_task_recipients.id"), index=True)
+    knowledge_id: Mapped[str] = mapped_column(String(80))
+    trigger_kind: Mapped[str] = mapped_column(String(20))
+    trigger_event_id: Mapped[str] = mapped_column(String(80))
+    trigger_target_id: Mapped[str] = mapped_column(String(80))
+    trigger_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    trigger_revision: Mapped[str] = mapped_column(String(100))
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    reviewed_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    review_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    review_request_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    review_request_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    __table_args__ = (
+        UniqueConstraint("recipient_id", "knowledge_id"),
+        CheckConstraint("trigger_kind in ('objective','programming')"),
+        CheckConstraint("revision >= 0"),
+    )

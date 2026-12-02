@@ -12,7 +12,7 @@ from app.models import (
     CourseEdition, Enrollment, ObjectiveAttempt, ObjectiveQuestion, Problem,
     Submission, TeachingTask, TeachingTaskRecipient, User, now,
 )
-from app.services import adaptive_learning, course_scope, curriculum, teaching_scope
+from app.services import adaptive_learning, course_scope, curriculum, teaching_followups, teaching_scope
 
 ACTIVITY_NOTE = "任务完成仅表示发布后完成指定知识点练习，不等于知识掌握、独立能力验证或课程目标达成；不改变自主学习路线的进度与先修规则。"
 
@@ -29,12 +29,13 @@ def _owned(db, user, task_id):
     return task
 
 
-def _snapshot(db, head, knowledge_ids):
-    data = parse_curriculum(head.payload)
+def _snapshot(db, head, knowledge_ids, context=None):
+    data = context["data"] if context is not None else parse_curriculum(head.payload)
     nodes = {n.id: n for n in data.nodes if n.kind == "KnowledgePoint"}
     if not set(knowledge_ids) <= nodes.keys():
         raise HTTPException(422, "任务知识点必须属于当前发布课程")
-    pool, questions, problems = adaptive_learning._task_pool(db, head, data)
+    pool, questions, problems = ((context["tasks"], context["questions"], context["problems"])
+                                if context is not None else adaptive_learning._task_pool(db, head, data))
     items = []
     for kid in knowledge_ids:
         checks = []
@@ -54,7 +55,11 @@ def create(db, user, course_id, payload):
     curriculum.access(db, user, course_id, manage=True)
     curriculum.lock(db, course_id)
     classroom = teaching_scope.classes(db, user, course_id, payload.class_id)[0]
-    fingerprint = curriculum.fingerprint(dict(course_id=course_id, **payload.model_dump(mode="json")))
+    request_data = payload.model_dump(mode="json")
+    if not payload.follow_ups:
+        # Preserve idempotent retries of ordinary tasks published before 0021.
+        request_data.pop("follow_ups")
+    fingerprint = curriculum.fingerprint(dict(course_id=course_id, **request_data))
     existing = db.scalar(select(TeachingTask).where(
         TeachingTask.created_by == user.id, TeachingTask.request_id == payload.request_id))
     if existing:
@@ -68,15 +73,23 @@ def create(db, user, course_id, payload):
         Enrollment.class_id == classroom.id, Enrollment.user_id.in_(payload.student_ids), User.role == "student"))}
     if set(payload.student_ids) != members.keys():
         raise HTTPException(422, "任务接收人必须是所选教学班的在班学生")
+    context = adaptive_learning._context(db, head) if payload.follow_ups else None
+    knowledge = _snapshot(db, head, payload.knowledge_ids, context)
+    follow_ups = teaching_followups.prepare(db, head, knowledge, payload.follow_ups, now(), context)
     task = TeachingTask(course_id=course_id, edition_id=head.id, class_id=classroom.id, created_by=user.id,
         title=payload.title, instruction=payload.instruction, kind=payload.kind,
-        knowledge=_snapshot(db, head, payload.knowledge_ids), due_at=payload.due_at,
+        knowledge=knowledge, due_at=payload.due_at,
         request_id=payload.request_id, request_hash=fingerprint)
     db.add(task)
     try:
         db.flush()
-        db.add_all(TeachingTaskRecipient(task_id=task.id, user_id=sid, enrollment_id=members[sid].id)
-                   for sid in payload.student_ids)
+        recipients = {sid: TeachingTaskRecipient(task_id=task.id, user_id=sid, enrollment_id=members[sid].id)
+                      for sid in payload.student_ids}
+        db.add_all(recipients.values())
+        db.flush()
+        for sid, follow_up in follow_ups:
+            follow_up.recipient_id = recipients[sid].id
+            db.add(follow_up)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -174,6 +187,7 @@ def _project(db, task, recipients):
     if status == "active" and changed:
         status = "needs_review"
     progress = []
+    follow_up_summaries = teaching_followups.summaries(db, recipients)
     for recipient in recipients:
         withdrawn = recipient.user_id not in active_ids
         knowledge = [dict(knowledge_id=k["knowledge_id"], name=k["name"],
@@ -191,6 +205,7 @@ def _project(db, task, recipients):
             completed = []
         progress.append(dict(student_id=recipient.user_id, display_name=names.get(recipient.user_id, "学生"),
             status=state, completed_knowledge_ids=completed, knowledge=knowledge,
+            follow_up_summary=follow_up_summaries.get(recipient.id, dict(total=0, closed=0)),
             completed_count=len(completed), total_count=len(knowledge)))
     return dict(id=task.id, course_id=task.course_id, edition_id=task.edition_id, class_id=task.class_id,
         title=task.title, instruction=task.instruction, kind=task.kind,

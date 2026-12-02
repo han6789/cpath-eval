@@ -17,3 +17,9 @@
 .teaching-task-progress li small { display: block; color: var(--muted, #63736a); margin-top: 4px; }
 .teaching-task-progress li a { display: inline-flex; margin-top: 6px; }
 .teaching-task-pagination { justify-content: flex-end; margin-top: 18px; }
+.task-follow-ups, .task-follow-up, .task-follow-up-review, .task-fixed-trigger { display: grid; gap: 12px; }
+.task-follow-up { border: 1px solid var(--line, #dce4de); border-radius: 10px; padding: 16px; margin-top: 12px; }
+.task-follow-up h4, .task-follow-up h5 { margin: 0; }
+.task-follow-up-review label:not(.task-choice) { display: grid; gap: 6px; }
+.task-follow-up-review textarea { min-height: 100px; }
+.task-follow-up-review button, .task-follow-ups > button { justify-self: start; }
