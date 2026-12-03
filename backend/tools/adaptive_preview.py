@@ -59,6 +59,7 @@ def main():
     parser.add_argument("--reuse", action="store_true")
     parser.add_argument("--lesson-resources", action="store_true", help="Seed explicit test_mock lesson-resource browser cases")
     parser.add_argument("--teacher-profiles", action="store_true", help="Seed test_mock multi-class profile permission cases")
+    parser.add_argument("--remediation", action="store_true", help="Include test_mock published common-difficulty relations, no learner evidence")
     parser.add_argument("--judge0-live", action="store_true", help="Use configured real Judge0, in isolated DB only")
     parser.add_argument("--worker", action="store_true", help="Run the real worker against this fixture (requires --reuse)")
     args = parser.parse_args()
@@ -130,6 +131,11 @@ def main():
         payload = dict(version="course-ontology.v2", nodes=nodes, lessons=lessons, relations=relations, resources=[
             dict(kind="problem", target_id="test_mock_sum", knowledge_ids=["test_mock_k3"], visibility="student", source=source)])
         payload["lessons"][2]["resource_links"] = [dict(kind="problem", target_id="test_mock_sum")]
+        if args.remediation:
+            payload["nodes"].append(dict(id="test_mock_loop_boundary", kind="ErrorPattern", name="循环边界核对（演示候选）",
+                description="课程作者整理的常见困难，不是对学生错因的判定。", source=source, is_demo=True))
+            payload["relations"].append(dict(source="test_mock_loop_boundary", target="test_mock_k3", kind="INDICATES_GAP_IN",
+                reason="课程作者建议核对循环初值、条件与更新。", provenance=source))
         if args.lesson_resources:
             payload["resources"].append(dict(kind="card", target_id="test_mock_resource_teacher_card",
                 knowledge_ids=["test_mock_k1"], visibility="teacher", source=source))

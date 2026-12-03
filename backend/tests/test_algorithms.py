@@ -1,5 +1,5 @@
 import pytest
-from app.algorithms.assessment import score_submission
+from app.algorithms.assessment import rule_feedback, score_submission
 from seed.build import build_seed, validate_seed
 
 
@@ -32,3 +32,12 @@ def test_weighted_score_gated_by_correctness():
     assert score_submission([{"passed": False}], {"correctness": 0.5, "style": 0.5}, "return 0;\n", 2) == (0, 0)
     with pytest.raises(ValueError):
         score_submission(rows, {"correctness": 2}, "", 2)
+
+
+@pytest.mark.parametrize("level", [1, 2, 3])
+@pytest.mark.parametrize("ratio", [None, 0, 1])
+def test_compile_status_gives_compilation_guidance_without_private_diagnostics(level, ratio):
+    message = rule_feedback("compile_error", ratio, [], level=level)
+    assert "编译" in message or "报错行" in message
+    assert "部分测试未通过" not in message
+    assert rule_feedback("wrong_answer", 0, [], level=1).startswith("部分测试未通过")

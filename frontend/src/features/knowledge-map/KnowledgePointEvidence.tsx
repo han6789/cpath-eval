@@ -4,6 +4,7 @@ import { ErrorBox, Loading } from "../../components";
 import { teacherHref } from "../../app/navigation";
 import AbilityEvidence from "../adaptive-learning/AbilityEvidence";
 import FollowUpEvidence from "../adaptive-learning/FollowUpEvidence";
+import RemediationEvidence from "../adaptive-learning/RemediationEvidence";
 import { followUpTaskHref } from "../teaching-tasks/api";
 import { MODE_LABEL, planHref, useAdaptivePlan, useTeacherLearnerPlan } from "../adaptive-learning/api";
 import type { AdaptivePlan, AdaptiveUnit, TeacherLearnerPlan } from "../adaptive-learning/api";
@@ -28,6 +29,7 @@ function PointEvidence({ plan, node, student, detailHref, studentId, classId }: 
     <p>本轮通过 {unit.passed_checks} / {unit.required_checks} 项检查</p>
     <AbilityEvidence ability={unit.ability} title={unit.title} />
     <FollowUpEvidence followUp={unit.follow_up} title={unit.title} />
+    <RemediationEvidence unit={unit} plan={plan} teacher={studentId ? { studentId, classId } : undefined} />
     {studentId && unit.follow_up?.trigger && ["needs_correction", "awaiting_independent_check"].includes(unit.follow_up.state)
       && ["objective", "programming"].includes(unit.follow_up.trigger.kind)
       && <Link className="km-child" to={followUpTaskHref(plan.course_id, plan.edition_id, studentId, unit.id, unit.follow_up.trigger, classId)}>安排定向跟进 →</Link>}

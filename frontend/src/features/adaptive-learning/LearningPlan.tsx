@@ -11,6 +11,7 @@ import { LEVEL_LABEL, MODE_LABEL, planHref, saveAdaptivePlan, useAdaptiveLearner
 import type { AdaptivePlan, AdaptiveTask, AdaptiveUnit, LearningMode, PlanWrite } from "./api";
 import AbilityEvidence from "./AbilityEvidence";
 import FollowUpEvidence from "./FollowUpEvidence";
+import RemediationEvidence from "./RemediationEvidence";
 import "./adaptive-learning.css";
 
 const modeDescription = {
@@ -69,6 +70,7 @@ function UnitContent({ unit, plan }: { unit: AdaptiveUnit; plan: AdaptivePlan })
       {unit.level && <p className="learning-unit-level"><span className={`learning-level ${unit.level}`}>{unit.level_label || LEVEL_LABEL[unit.level]}</span> {unit.level_reason}</p>}
       <AbilityEvidence ability={unit.ability} title={unit.title} />
       <FollowUpEvidence followUp={unit.follow_up} title={unit.title} />
+      <RemediationEvidence unit={unit} plan={plan} />
       {names.length > 0 && <p className="learning-prerequisites">先修知识：{names.join("、")}</p>}
       {unit.status === "needs_content" && <div className="learning-content-gap" role="status"><strong>本关需要教师补充内容或检查题</strong><p>{unit.reason}</p><small>可以复习已有课程内容；补充完成前，本关不会自动记为通过。</small></div>}
       <div className="learning-unit-actions">{!locked && unit.href && <Link className="secondary" to={unit.href}><BookOpen size={15} />{unit.status === "needs_content" ? "复习已有课程内容" : unit.reading_complete ? "回顾讲解" : "学习这个知识点"}<ArrowRight size={14} /></Link>}

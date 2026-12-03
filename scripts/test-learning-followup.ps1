@@ -2,7 +2,7 @@ param(
     [int]$ApiPort = 8022,
     [int]$WebPort = 5184,
     [ValidateSet('chrome', 'msedge', 'chromium')][string]$Browser = 'chrome',
-    [ValidateSet('followup', 'teacher-profile', 'teaching-tasks', 'interventions')][string]$Scenario = 'followup'
+    [ValidateSet('followup', 'teacher-profile', 'teaching-tasks', 'interventions', 'remediation')][string]$Scenario = 'followup'
 )
 # Real browser/API acceptance in a new test_mock database; no worker or judge.
 $ErrorActionPreference = 'Stop'
@@ -14,12 +14,14 @@ $stageFolder = switch ($Scenario) {
     'teacher-profile' { 'optimization-stage3a' }
     'teaching-tasks' { 'optimization-stage3b' }
     'interventions' { 'optimization-stage4' }
+    'remediation' { 'optimization-stage5a' }
     default { 'optimization-stage2' }
 }
 $browserScript = switch ($Scenario) {
     'teacher-profile' { 'e2e/teacher-profile-acceptance.cjs' }
     'teaching-tasks' { 'e2e/teaching-tasks-acceptance.cjs' }
     'interventions' { 'e2e/intervention-acceptance.cjs' }
+    'remediation' { 'e2e/remediation-acceptance.cjs' }
     default { 'e2e/learning-followup-acceptance.cjs' }
 }
 $evidence = Join-Path $root ('output/playwright/' + $stageFolder + '/' + $runId)
@@ -90,7 +92,8 @@ try {
     Write-RunResult 'running' 'api_startup'
     $env:PYTHONIOENCODING = 'utf-8'
     $previewArguments = @('tools/adaptive_preview.py', '--database', ('"' + $database + '"'), '--port', $ApiPort)
-    if ($Scenario -in @('teacher-profile', 'teaching-tasks', 'interventions')) { $previewArguments += '--teacher-profiles' }
+    if ($Scenario -in @('teacher-profile', 'teaching-tasks', 'interventions', 'remediation')) { $previewArguments += '--teacher-profiles' }
+    if ($Scenario -eq 'remediation') { $previewArguments += '--remediation' }
     $api = Start-Process -FilePath $python -ArgumentList $previewArguments -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $evidence 'api.stdout.log') -RedirectStandardError (Join-Path $evidence 'api.stderr.log')
     $ownedProcesses += @{role = 'api'; process = $api}

@@ -32,9 +32,9 @@ def posterior(alpha: float, beta: float) -> dict:
 def rule_feedback(status: str, ratio: float | None, diagnostics: list, level: int = 1) -> str:
     if status == "service_error":
         return "评测服务当前不可用，本次没有评分，也不会更新知识掌握度。请查看服务错误后重试。"
-    if ratio == 1:
+    if ratio == 1 and status != "compile_error":
         return "所有功能测试通过。建议解释算法与边界处理；功能通过并不证明所有知识点已完全掌握。"
-    if any(d.get("error_pattern") == "compile" for d in diagnostics):
+    if status == "compile_error" or any(d.get("error_pattern") == "compile" for d in diagnostics):
         return [
             "编译未通过。先定位第一条编译错误附近的声明、分号与类型。",
             "尝试把报错行缩小成最小例子，核对变量作用域和函数原型。",

@@ -361,3 +361,9 @@
   .learning-mode-option, .learning-unit > summary, .learning-unit-chevron, .learning-coverage-unit { transition: none; }
   .learning-scaffold { scroll-behavior: auto; }
 }
+.learning-remediation ul { margin: .75rem 0; padding-left: 1.25rem; }
+.learning-remediation li + li { margin-top: .9rem; }
+.learning-remediation h5 { margin: 0; font-size: inherit; }
+.learning-remediation small { display: block; margin-top: .35rem; }
+.learning-remediation-actions { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin-top: .5rem; }
+.learning-remediation details { margin-top: .75rem; }

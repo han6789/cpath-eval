@@ -15,6 +15,7 @@ from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.algorithms import adaptive as learner_model
+from app.algorithms import remediation
 from app.algorithms.follow_up import evaluate_episode, position, reference
 from app.course_contract import parse_curriculum
 from app.models import (
@@ -385,7 +386,7 @@ def _build(db, user, course_id, head, row=None, context=None, *, model_events=No
         read_sections[section_id] = bool(availability["availability"] == "available" and block_ids and
             stored.get("content_revision") == availability["content_revision"] and
             set(block_ids) <= set(stored.get("read_block_ids") or []))
-    units, complete = [], set()
+    units, complete, recent_success_ids = [], set(), set()
     for node in ordered:
         section, parent, seen = None, node, set()
         while parent is not None and parent.id not in seen:
@@ -396,6 +397,8 @@ def _build(db, user, course_id, head, row=None, context=None, *, model_events=No
             parent = nodes.get(parent.parent_id)
         selected = [t for t in tasks if node.id in t["knowledge_ids"]]
         ability = learner_model.estimate(selected, observations, at)
+        if any(event["passed"] for event in ability["_retained_events"]):
+            recent_success_ids.add(node.id)
         if ability_cache is not None:
             ability_cache[node.id] = ability
         follow_up = _follow_up(selected, latest, ability)
@@ -507,6 +510,9 @@ def _build(db, user, course_id, head, row=None, context=None, *, model_events=No
                 blocked_reason = f"先完成前一关“{unit['title']}”的真实检查，再继续此关。"
         else:
             unit["status"], unit["reason"] = "available", "可以回访学习和练习。"
+    remediation_by_id = remediation.project(context["data"], units, recent_success_ids)
+    for unit in units:
+        unit["remediation"] = remediation_by_id[unit["id"]]
     notices = []
     if any(t["status"] == "passed" and t["latest_status"] == "retry" for t in tasks):
         notices.append("部分已通过检查在最近复习中答错，已优先推荐复习；当前题目修订的既有通过记录保留，不撤销已完成关卡。")

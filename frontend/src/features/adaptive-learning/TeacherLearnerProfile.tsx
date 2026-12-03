@@ -3,6 +3,7 @@ import { teacherHref } from "../../app/navigation";
 import { Badge, Empty, ErrorBox, Loading } from "../../components";
 import AbilityEvidence from "./AbilityEvidence";
 import FollowUpEvidence from "./FollowUpEvidence";
+import RemediationEvidence from "./RemediationEvidence";
 import { followUpTaskHref } from "../teaching-tasks/api";
 import { MODE_LABEL, useTeacherLearnerPlan, type AdaptiveUnit } from "./api";
 import "./adaptive-learning.css";
@@ -47,6 +48,7 @@ export default function TeacherLearnerProfile({ courseId, studentId, classId, ed
           {unit.level_reason && <p>{unit.level_reason}</p>}
           <AbilityEvidence ability={unit.ability} title={unit.title} />
           <FollowUpEvidence followUp={unit.follow_up} title={unit.title} />
+          <RemediationEvidence unit={unit} plan={plan} teacher={{ studentId, classId }} />
           {unit.follow_up?.trigger && ["needs_correction", "awaiting_independent_check"].includes(unit.follow_up.state)
             && ["objective", "programming"].includes(unit.follow_up.trigger.kind)
             && <Link className="text-link" to={followUpTaskHref(plan.course_id, plan.edition_id, studentId, unit.id, unit.follow_up.trigger, classId)}>安排定向跟进 →</Link>}

@@ -1,0 +1,247 @@
+{
+  "date": "2026-12-03",
+  "stage": "5A",
+  "status": "accepted_isolated",
+  "source_baseline": "9c4885e",
+  "branch": "codex/product-refactor",
+  "fixture": "Fresh isolated test_mock SQLite, zero initial learner attempts; actual objective-page answers through production APIs",
+  "backend": {
+    "environment": "Miniconda cpatheval",
+    "full_suite": {
+      "tests": 1081,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 1081,
+      "seconds": 396.992
+    },
+    "ruff": "passed: app, seed, tests, tools, postgres_acceptance"
+  },
+  "frontend": {
+    "files": 75,
+    "tests": 724,
+    "passed": 724,
+    "failed": 0,
+    "seconds": 27.88,
+    "build": "TypeScript/Vite passed",
+    "vite_seconds": 15.54,
+    "warnings": [
+      "Existing React duplicate-key and submission-query fixture warnings, jsdom performance suggestion and Vite charts/CodeEditor chunks over 500 kB remain."
+    ]
+  },
+  "browser": {
+    "run_id": "20261202T162014888Z-8f5c9d2d",
+    "status": "passed",
+    "kind": "real_browser_api",
+    "browser": "Chrome",
+    "fixture": "test_mock",
+    "checks_passed": 5,
+    "checks": [
+      "fresh isolated course has no invented evidence, diagnosis, or course-goal attainment",
+      "actual downstream failure backtraces two published prerequisite levels and preserves prior success as counterevidence",
+      "teacher profile reads the same projection and opens ordinary prerequisite practice without borrowing the downstream error trigger",
+      "map uses the same learner scope; repeated reads leave learning facts unchanged and unauthorized class scope is denied",
+      "same-item correction retains pending support without an extra independent observation; distinct successful check removes current candidates"
+    ],
+    "errors": [],
+    "execution_requests": [],
+    "boundaries": [
+      "Fresh isolated test_mock SQLite, zero initial attempts and real Chrome/Uvicorn/Vite with production APIs; no network interception.",
+      "Actual objective-page successes, failure, correction and independent success; course ErrorPattern fixture is authored content, never a student diagnosis.",
+      "No code, answers, hidden tests, credentials, private model events, or request bodies retained in evidence JSON.",
+      "Judge0/worker/LLM/Embedding disabled. This does not replace stage1 formal Judge0, PostgreSQL, production load/deployment or teaching-effect evidence.",
+      "Unknown prerequisites, graph truncation/cycles and malformed graphs are covered by automated tests rather than this browser scenario."
+    ],
+    "visual_review": {
+      "generated_screenshots": 4,
+      "reviewed_screenshots": 4,
+      "files": [
+        "02-student-bounded-prerequisite-candidates.png",
+        "03-teacher-same-prerequisite-candidates.png",
+        "04-map-same-personal-prerequisite-candidates.png",
+        "05-correction-retains-candidates-and-independent-check.png"
+      ],
+      "directory": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d",
+      "result": "Reviewed student failure and corrected pending-independent-check states, teacher profile and selected-learner map; candidate states, success counterevidence, links and layout readable."
+    }
+  },
+  "cleanup": {
+    "run_id": "20261202T162014888Z-8f5c9d2d",
+    "api_and_web_stopped": true,
+    "temporary_credentials_absent": true,
+    "environment_restored": true,
+    "issues": [],
+    "database_retained_in_ignored_output": true
+  },
+  "failure_history": [
+    {
+      "kind": "browser_assertion",
+      "run_id": "20261202T161854838Z-67baff36",
+      "status": "failed",
+      "checks_before_failure": 3,
+      "failure": "Expected values to be strictly equal:\n\n404 !== 403\n",
+      "resolution": "Existing foreign teacher-owned class returns 404 under the established non-disclosure permission contract. Corrected mistaken 403 assertion and added learner-role 403 assertion; production permission logic unchanged.",
+      "cleanup_verified": true
+    },
+    {
+      "kind": "frontend_targeted_assertion",
+      "failure": "Initial test expected /teacher/courses/c/tasks, but existing teacherHref navigation uses /teacher/tasks?course=c.",
+      "resolution": "Corrected test to existing navigation contract; targeted 8 tests and final complete 724 tests passed."
+    },
+    {
+      "kind": "console_output_encoding",
+      "failure": "A post-test log-summary command encountered Windows GBK UnicodeEncodeError when printing the successful build log.",
+      "resolution": "Used UTF-8 for subsequent summaries. The original full-suite and build processes had already completed successfully."
+    }
+  ],
+  "semantics": [
+    "Read-only server projection after original final route status; no new endpoint, table, migration, score, learner record or posterior.",
+    "Only current pending correction/reassessment with a real trigger activates published prerequisite BFS; depth 2, up to 8 unique points, stable shortest paths and explicit truncation.",
+    "Unknown is not weak; recent successes come from the same Bayes retained events as counterevidence. Downstream failure changes no prerequisite posterior or teacher gap count.",
+    "Course-authored ErrorPattern candidates are never personal diagnosis and always observed=false; no answers, code, hidden tests, provenance excerpts or private model events in response.",
+    "All three views use the same projection. Teacher candidate links prefill ordinary knowledge practice and never transplant a downstream failure as prerequisite trigger."
+  ],
+  "not_accepted": [
+    "Remaining stage 5 entry diagnosis, strong-learner reduction and differentiated content.",
+    "Necessary course-goal capability dimensions and educational calibration; course_goal_attainment remains not_evaluated.",
+    "No new live Judge0, worker, LLM, Embedding, PostgreSQL, deployment, production load, backup recovery or teaching-effect acceptance in this objective-task slice."
+  ],
+  "rollback": "No database migration or formal data mutation; revert this slice code while preserving existing teaching permission protections.",
+  "artifacts": [
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/01-fresh-no-diagnosis.json",
+      "bytes": 1665,
+      "sha256": "b701bcbb0c2ff81483e393460bedf6833506ead718b5a367be32e7d2e1cd77bb"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/02-real-failure-prerequisite-candidates.json",
+      "bytes": 4494,
+      "sha256": "9be18da85dee26e6e45a2957eb383e86268c31f665e8e2d84dd9ee98f02bc93e"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/02-student-bounded-prerequisite-candidates.png",
+      "bytes": 294429,
+      "sha256": "6e82ea88ad501e81b465f3f3e436c7e382c3f5eebdab5082eef6a659fbb65aca"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/03-teacher-same-prerequisite-candidates.png",
+      "bytes": 349044,
+      "sha256": "f9beebd7f521ba63b0198d4eef7aee883602c501589d8ed50bcff99c7e7b1fdb"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/04-map-same-personal-prerequisite-candidates.png",
+      "bytes": 228336,
+      "sha256": "fb7ae325fe8dbe0201e17310195e52f3b651beb99c203765658d948c1305d7ee"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/browser-results.json",
+      "bytes": 580,
+      "sha256": "f34b6bf5de4dc4103bf30a54a325bb49d2b0efe4a99e27e750004632035adae3"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/cleanup.json",
+      "bytes": 395,
+      "sha256": "ea69292e0b305628f0b3d98ee6baeab583afc92c4b24b5544d6e3b6df9aa9218"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/failed-context-0.png",
+      "bytes": 294434,
+      "sha256": "0e9c035dfd1330c5cf21c370789811b0c14110e5b24fc4ed82dad5aadaacb2ac"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/failed-context-1.png",
+      "bytes": 228292,
+      "sha256": "6f7097aea6caafb15f652adb0086de9e678211663803750b9d93be55c55a87e5"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/failed-context-2.png",
+      "bytes": 161781,
+      "sha256": "2278b6e669b81c6b770b274525f6ebb33b027ac1bd5482f43ead1cd143c0eb14"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T161854838Z-67baff36/run-results.json",
+      "bytes": 470,
+      "sha256": "cb173554e76282cdd287c3c8038dc9e9d288b84094a9d1e8e47cc741846c2286"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/01-fresh-no-diagnosis.json",
+      "bytes": 1665,
+      "sha256": "b701bcbb0c2ff81483e393460bedf6833506ead718b5a367be32e7d2e1cd77bb"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/02-real-failure-prerequisite-candidates.json",
+      "bytes": 4494,
+      "sha256": "67b1c22c180abdee782336c7158d2c45115936ef120ef55407817be1ac85b688"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/02-student-bounded-prerequisite-candidates.png",
+      "bytes": 294429,
+      "sha256": "6e82ea88ad501e81b465f3f3e436c7e382c3f5eebdab5082eef6a659fbb65aca"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/03-teacher-same-prerequisite-candidates.png",
+      "bytes": 349493,
+      "sha256": "c593603189015770ad5d96df40b50295208f9c33680fc2626de75fb2a3c4eaff"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/04-map-same-personal-prerequisite-candidates.png",
+      "bytes": 228336,
+      "sha256": "fb7ae325fe8dbe0201e17310195e52f3b651beb99c203765658d948c1305d7ee"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/04-read-only-and-scope.json",
+      "bytes": 4241,
+      "sha256": "16489398fa5733bf96a076bed848459c03c64c74b08b569b512374255b25ae2f"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/05-correction-and-independent-check.json",
+      "bytes": 4554,
+      "sha256": "85adc2148a912c4c1a6d81d7c9db0d4b3082ba83a5c75cfa9b6969527094a079"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/05-correction-retains-candidates-and-independent-check.png",
+      "bytes": 296681,
+      "sha256": "859b500a3e6c1ab51e1001d0032c067013ae064e59fdefdcbb4a4e19b568389f"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/browser-results.json",
+      "bytes": 1549,
+      "sha256": "f4fa3894c3a5f0712a6c2e8e51964e6c8343bdb46d78482d62b54de2dfeddd85"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/cleanup.json",
+      "bytes": 394,
+      "sha256": "01fffc24284371935a00cf18d3229aa51fe410a33dd67663eb23c403229b2d0a"
+    },
+    {
+      "path": "output/playwright/optimization-stage5a/20261202T162014888Z-8f5c9d2d/run-results.json",
+      "bytes": 417,
+      "sha256": "7dd0aa8a3d9c214a1c7f2247123c3dd2ae5ef9eda693dd139c8a25fc307227f6"
+    },
+    {
+      "path": "output/verification/optimization-stage5a/frontend-build.log",
+      "bytes": 7755,
+      "sha256": "1c060d86fef0bc9bc3e9b8bf90991aa3246f901bb8b00e8a204d8d6d0b112971"
+    },
+    {
+      "path": "output/verification/optimization-stage5a/frontend-tests-full.log",
+      "bytes": 9836,
+      "sha256": "26655b9d2732cb2ce9d62aa9ce7db598d314bc121febdd6f1372397997e6adc1"
+    },
+    {
+      "path": "output/verification/optimization-stage5a/pytest-full.log",
+      "bytes": 1425,
+      "sha256": "e2eb362c0eb7ec3497e144ff1a025d900f5e5638b9741b918e16839befbf31ed"
+    },
+    {
+      "path": "output/verification/optimization-stage5a/pytest-full.xml",
+      "bytes": 169382,
+      "sha256": "4d3532bf3e3925af7959a91f7faf6e081e47612c211d4300d56ee1113e72a436"
+    },
+    {
+      "path": "output/verification/optimization-stage5a/ruff.log",
+      "bytes": 20,
+      "sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0"
+    }
+  ]
+}

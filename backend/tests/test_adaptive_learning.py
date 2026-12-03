@@ -83,6 +83,99 @@ def counts(factory):
                 (AdaptiveLearningPlan, Submission, ObjectiveAttempt, MasteryEvidence, KnowledgeState)]
 
 
+def test_remediation_is_read_only_published_graph_context_with_same_model_gates_and_teacher_gaps(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    student, teacher = headers(), headers("teacher")
+    with factory() as db:
+        published = db.get(CourseEdition, EDITION)
+        payload = deepcopy(published.payload)
+        payload["nodes"].append(dict(id="remediation-pattern", kind="ErrorPattern", name="课程常见边界错误",
+            description="PRIVATE_PATTERN_DESCRIPTION", source={**SOURCE, "locator": "PRIVATE_PATTERN_SOURCE"}))
+        payload["relations"].append(dict(source="remediation-pattern", target="adaptive-kp-2",
+            kind="INDICATES_GAP_IN", reason="公开课程边界关联", provenance={**SOURCE, "locator": "PRIVATE_EXCERPT"}))
+        published.payload = payload
+        db.add(CourseEdition(id="remediation-unpublished", course_id=COURSE, number=2, author_id="teacher",
+            status="draft", revision=1, payload={**payload, "relations": [dict(source="adaptive-kp-2",
+                target="adaptive-kp-1", kind="PREREQUISITE_OF", reason="PRIVATE_DRAFT_RELATION", provenance=SOURCE)]}))
+        db.commit()
+    before = counts(factory)
+    assert all(unit["remediation"] is None for unit in get_plan(client, student)["units"])
+    assert counts(factory) == before
+    answer(client, student, 2, correct=False, request="remediation-target-failed")
+    before = counts(factory)
+    plan = get_plan(client, student)
+    assert counts(factory) == before
+    first, target = plan["units"]
+    assert first["ability"]["estimate"] is None and first["remediation"] is None
+    assert target["status"] == "locked" and target["remediation"]["trigger"] == target["follow_up"]["trigger"]
+    value = target["remediation"]
+    assert value["candidates"][0]["knowledge_id"] == "adaptive-kp-1"
+    assert value["candidates"][0]["evidence_state"] == "unobserved"
+    assert value["candidates"][0]["status"] == "current"
+    assert value["common_patterns"] == [dict(id="remediation-pattern", title="课程常见边界错误",
+        reason="公开课程边界关联", observed=False)]
+    assert "PRIVATE_" not in str(plan)
+    endpoint = f"/api/v1/teacher/courses/{COURSE}/adaptive-overview"
+    overview = client.get(endpoint, headers=teacher).json()["data"]
+    original = adaptive_learning.remediation.project
+    with monkeypatch.context() as patch:
+        patch.setattr(adaptive_learning.remediation, "project", lambda data, units, successes: {u["id"]: None for u in units})
+        without = get_plan(client, student)
+        without_overview = client.get(endpoint, headers=teacher).json()["data"]
+    assert adaptive_learning.remediation.project is original
+    assert {**plan, "units": [{**unit, "remediation": None} for unit in plan["units"]]} == without
+    assert overview["gaps"] == without_overview["gaps"]
+    assert overview["summary"] == without_overview["summary"]
+    assert counts(factory) == before
+    answer(client, student, 1, request="remediation-prerequisite-real-success")
+    updated = get_plan(client, student)
+    assert updated["units"][1]["remediation"]["candidates"][0]["evidence_state"] == "recent_success"
+    assert updated["units"][1]["remediation"]["trigger"] == value["trigger"]
+    assert updated["units"][1]["status"] == "current"
+
+
+def test_remediation_tracks_original_correction_and_exits_only_after_independent_check(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    student = headers()
+    with factory() as db:
+        _follow_up_question(db, "remediation-independent", "adaptive-kp-2")
+        _follow_up_attempt(db, "remediation-failure", at - timedelta(hours=3), False, question="adaptive-q-2")
+        _follow_up_attempt(db, "remediation-correction", at - timedelta(hours=2), True, question="adaptive-q-2")
+        db.commit()
+    target = get_plan(client, student)["units"][1]
+    assert target["follow_up"]["state"] == "awaiting_independent_check"
+    assert target["remediation"]["trigger"]["id"] == "remediation-failure"
+    assert target["remediation"]["candidates"][0]["evidence_state"] == "unobserved"
+    with factory() as db:
+        _follow_up_attempt(db, "remediation-independent-success", at - timedelta(hours=1), True,
+                           question="remediation-independent")
+        db.commit()
+    target = get_plan(client, student)["units"][1]
+    assert target["follow_up"]["state"] == "independently_checked" and target["remediation"] is None
+
+
+def test_remediation_recent_success_requires_model_retained_events_not_raw_passed_activity(
+    client, headers, factory, adaptive_course, monkeypatch,
+):
+    at = datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(adaptive_learning, "now", lambda: at)
+    with factory() as db:
+        _follow_up_attempt(db, "remediation-expired-success", at - timedelta(days=181), True)
+        _follow_up_attempt(db, "remediation-future-success", at + timedelta(hours=1), True)
+        _follow_up_attempt(db, "remediation-current-target-failure", at - timedelta(hours=1), False,
+                           question="adaptive-q-2")
+        db.commit()
+    plan = get_plan(client, headers())
+    prerequisite, target = plan["units"]
+    assert prerequisite["ability"]["independent_observations"] == 0
+    assert prerequisite["ability"]["estimate"] is None
+    assert target["remediation"]["candidates"][0]["evidence_state"] == "historical_only"
+
+
 def test_get_is_read_only_default_and_rejects_other_course_or_role(client, headers, factory, adaptive_course):
     student = headers()
     before = counts(factory)

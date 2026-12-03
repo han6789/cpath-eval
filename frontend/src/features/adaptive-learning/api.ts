@@ -33,6 +33,16 @@ export type LearningFollowUp = {
   reason: string; trigger: EvidenceReference | null; corrected_at: string | null;
   resolved_by: EvidenceReference | null;
 };
+export type PrerequisiteRemediation = {
+  version: "prerequisite-remediation.v1"; trigger: EvidenceReference; reason: string;
+  candidates: { knowledge_id: string; title: string; depth: number; path: string[];
+    relation_reasons: string[];
+    evidence_state: "needs_correction" | "awaiting_independent_check" | "execution_support" | "recent_success" | "observed" | "historical_only" | "unobserved";
+    reason: string; href: string | null; check: { title: string; href: string } | null;
+    status: AdaptiveUnit["status"] }[];
+  common_patterns: { id: string; title: string; reason: string; observed: false }[];
+  truncated: boolean; limits: { max_depth: number; max_candidates: number };
+};
 export type AdaptiveUnit = {
   id: string; title: string; section_id: string | null; href: string | null;
   status: "completed" | "current" | "available" | "locked" | "needs_content";
@@ -44,6 +54,7 @@ export type AdaptiveUnit = {
   target_success?: number;
   execution_support?: boolean;
   follow_up?: LearningFollowUp;
+  remediation?: PrerequisiteRemediation | null;
 };
 export type AdaptivePlan = {
   version: "adaptive-plan.v1"; course_id: string; edition_id: string | null; revision: number;
